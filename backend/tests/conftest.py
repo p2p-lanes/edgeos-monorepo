@@ -17,14 +17,21 @@ from app.api.popup.schemas import PopupStatus
 from app.api.shared.enums import SaleType, UserRole
 from app.api.tenant.models import Tenants
 from app.api.user.models import Users
+from app.core.config import settings
 from app.core.dependencies.users import get_session
 from app.core.security import (
     THIRD_PARTY_TOKEN_SCOPES_MAX,
     create_access_token,
 )
 from app.core.tenant_db import ensure_tenant_credentials, tenant_connection_manager
-from app.main import application
-from tests._flow_helpers import seed_default_steps
+
+# Error tracking starts whenever SENTRY_DSN is set, and settings also read the
+# shared root .env. Clear the DSN before app.main is imported so test runs never
+# report the errors they trigger on purpose.
+settings.SENTRY_DSN = None
+
+from app.main import application  # noqa: E402
+from tests._flow_helpers import seed_default_steps  # noqa: E402
 
 
 @pytest.fixture(scope="session")
