@@ -220,7 +220,7 @@ def _build_application_portal_public(
 
 
 @router.get("", response_model=ListModel[ApplicationPublic])
-async def list_applications(
+def list_applications(
     db: AdminOrApiKeySession_ApplicationsRead,
     current_user: AdminOrApiKey_ApplicationsRead,
     control_db: SessionDep,

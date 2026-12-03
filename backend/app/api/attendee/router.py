@@ -534,7 +534,7 @@ async def delete_my_attendee_for_popup(
 
 
 @router.get("", response_model=ListModel[AttendeeListItem])
-async def list_attendees(
+def list_attendees(
     db: CheckInOrApiKeySession_AttendeesRead,
     current_user: CheckInOrApiKey_AttendeesRead,
     application_id: uuid.UUID | None = None,

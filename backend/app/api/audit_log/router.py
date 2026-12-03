@@ -13,7 +13,7 @@ router = APIRouter(prefix="/audit-logs", tags=["audit-logs"])
 
 
 @router.get("", response_model=ListModel[AuditLogPublic])
-async def list_audit_logs(
+def list_audit_logs(
     db: TenantSession,
     _current_user: CurrentAdmin,
     popup_id: uuid.UUID | None = None,

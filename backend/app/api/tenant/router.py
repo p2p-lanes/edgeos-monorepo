@@ -80,7 +80,7 @@ def _validate_smtp_state(
 
 
 @router.get("/public/by-domain/{domain}", response_model=TenantAnonymousPublic)
-async def get_tenant_by_domain(
+def get_tenant_by_domain(
     domain: str,
     db: SessionDep,
 ) -> TenantAnonymousPublic:

@@ -63,7 +63,7 @@ router = APIRouter(prefix="/humans", tags=["humans"])
 
 
 @router.get("", response_model=ListModel[HumanPublic])
-async def list_humans(
+def list_humans(
     db: AdminOrApiKeySession_HumansRead,
     _: AdminOrApiKey_HumansRead,
     search: str | None = None,
@@ -168,7 +168,7 @@ async def create_human(
     summary="Get your profile",
     dependencies=[needs("portal:profile:read")],
 )
-async def get_current_human_info(
+def get_current_human_info(
     current_user: CurrentHuman,
 ) -> HumanSelfPublic:
     return HumanSelfPublic.model_validate(current_user.model_dump())
