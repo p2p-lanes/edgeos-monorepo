@@ -232,7 +232,7 @@ async def update_current_human(
     summary="Get your directory privacy settings for a popup",
     dependencies=[needs("portal:profile:read")],
 )
-async def get_my_directory_settings(
+def get_my_directory_settings(
     popup_id: uuid.UUID,
     current_human: CurrentHuman,
     db: HumanTenantSession,
@@ -266,7 +266,7 @@ async def get_my_directory_settings(
     summary="Update your directory privacy settings for a popup",
     dependencies=[needs("portal:profile:write")],
 )
-async def update_my_directory_settings(
+def update_my_directory_settings(
     popup_id: uuid.UUID,
     data: HumanDirectorySettingsUpdate,
     current_human: CurrentHuman,
@@ -279,6 +279,9 @@ async def update_my_directory_settings(
         settings = crud.update_directory_settings(db, human, popup_id, data)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    from app.api.application.directory_cache import directory_cache
+
+    directory_cache.invalidate_popup(popup_id)
     from app.api.application.directory import directory_fields_for_popup
     from app.api.popup.models import Popups
 
