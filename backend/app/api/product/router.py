@@ -70,7 +70,7 @@ async def list_product_categories(
 
 
 @router.get("", response_model=ListModel[ProductPublic])
-async def list_products(
+def list_products(
     db: AdminOrApiKeySession_ProductsRead,
     _: AdminOrApiKey_ProductsRead,
     popup_id: uuid.UUID | None = None,

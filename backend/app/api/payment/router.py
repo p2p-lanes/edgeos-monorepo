@@ -435,7 +435,7 @@ def _require_external_id(external_id: str | None) -> str:
 
 
 @router.get("", response_model=ListModel[PaymentPublic])
-async def list_payments(
+def list_payments(
     db: AdminOrApiKeySession_PaymentsRead,
     _: AdminOrApiKey_PaymentsRead,
     popup_id: uuid.UUID | None = None,

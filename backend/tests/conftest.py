@@ -27,6 +27,18 @@ from app.main import application
 from tests._flow_helpers import seed_default_steps
 
 
+@pytest.fixture(autouse=True)
+def _directory_cache_disabled(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """Tests mutate rows between directory reads, so caching is opt-in per test."""
+    from app.api.application.directory_cache import directory_cache
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "DIRECTORY_CACHE_TTL_SECONDS", 0)
+    directory_cache.clear()
+    yield
+    directory_cache.clear()
+
+
 @pytest.fixture(scope="session")
 def postgres_container() -> Generator[PostgresContainer, None, None]:
     with PostgresContainer(

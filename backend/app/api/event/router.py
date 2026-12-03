@@ -952,7 +952,7 @@ def _calendar_publicize(
         ),
     ],
 )
-async def list_public_calendar(
+def list_public_calendar(
     db: SessionDep,
     tenant: PublicTenant,
     popup_slug: str,
@@ -1237,7 +1237,7 @@ async def public_calendar_ics(
 
 
 @router.get("", response_model=ListModel[EventPublic])
-async def list_events(
+def list_events(
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
     popup_id: uuid.UUID | None = None,
@@ -3186,7 +3186,7 @@ def _filter_rsvped_events(db, events: list, human_id: uuid.UUID) -> list:
 
 
 @router.get("/portal/events", response_model=ListModel[EventPublic])
-async def list_portal_events(
+def list_portal_events(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -3514,7 +3514,7 @@ async def portal_calendar_summary(
 
 
 @router.get("/portal/events/{event_id}", response_model=EventPublic)
-async def get_portal_event(
+def get_portal_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -3694,7 +3694,7 @@ async def detach_portal_occurrence(
 
 
 @router.get("/portal/events/{event_id}/admin-notes", response_model=EventAdminNotes)
-async def get_portal_event_admin_notes(
+def get_portal_event_admin_notes(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentPortalStaff,

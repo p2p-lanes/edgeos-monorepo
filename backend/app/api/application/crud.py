@@ -1074,15 +1074,14 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 )
             )
 
-        # Count
-        count_statement = select(func.count()).select_from(base_statement.subquery())
-        total = session.exec(count_statement).one()
-
+        # The window count is evaluated before LIMIT/OFFSET, so the page query
+        # also returns the full total and the privacy filter runs only once.
         # Eager load: the attendee's tickets+products, its category, the parent
         # application (for main-applicant masking/custom_fields). human is
         # already selectin-loaded on the relationship.
         statement = (
-            base_statement.options(
+            base_statement.add_columns(func.count().over().label("directory_total"))
+            .options(
                 selectinload(Attendees.attendee_products).selectinload(  # type: ignore[arg-type]
                     AttendeeProducts.product  # type: ignore[arg-type]
                 ),
@@ -1097,7 +1096,19 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
             .offset(skip)
             .limit(limit)
         )
-        results = list(session.exec(statement).all())
+        # execute(): SQLModel's exec() would collapse the rows to the entity.
+        rows = session.execute(statement).all()
+        results = [row[0] for row in rows]
+
+        if rows:
+            total = rows[0][1]
+        elif skip == 0:
+            total = 0
+        else:
+            # A page past the end has no row to carry the window count.
+            total = session.exec(
+                select(func.count()).select_from(base_statement.subquery())
+            ).one()
 
         return results, total
 

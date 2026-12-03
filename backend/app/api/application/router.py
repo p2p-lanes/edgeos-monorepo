@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from loguru import logger
 
 from app.api.application import crud
+from app.api.application.directory_cache import directory_cache
 from app.api.application.history_crud import build_previous_applications
 from app.api.application.models import ApplicationComment, Applications
 from app.api.application.schemas import (
@@ -58,6 +59,7 @@ from app.api.attendee.schemas import (
 from app.api.popup.guards import CallerToken, ensure_api_key_popup
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.config import settings
 from app.core.dependencies.users import (
     AdminOrApiKey_ApplicationsRead,
     AdminOrApiKey_ApplicationsWrite,
@@ -218,7 +220,7 @@ def _build_application_portal_public(
 
 
 @router.get("", response_model=ListModel[ApplicationPublic])
-async def list_applications(
+def list_applications(
     db: AdminOrApiKeySession_ApplicationsRead,
     current_user: AdminOrApiKey_ApplicationsRead,
     control_db: SessionDep,
@@ -717,7 +719,7 @@ async def list_my_applications(
     summary="List your tickets",
     dependencies=[needs("portal:applications:read")],
 )
-async def list_my_tickets(
+def list_my_tickets(
     db: HumanTenantSession,
     current_human: CurrentHuman,
 ) -> list[AttendeeWithTickets]:
@@ -1605,10 +1607,10 @@ def _ensure_attendee_directory_enabled(
     summary="List the attendees directory for a popup",
     dependencies=[needs("portal:directory:read")],
 )
-async def list_attendees_directory(
+def list_attendees_directory(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
@@ -1625,23 +1627,31 @@ async def list_attendees_directory(
     in the response but do not determine portal row visibility. The default
     listing and CSV export do not apply the empty-row filter.
     """
+    # Access checks run on every request; only the caller-independent page
+    # below is cached.
     ensure_api_key_popup(token_payload, popup_id)
     _ensure_attendee_directory_enabled(db, popup_id)
 
-    attendees, total = crud.applications_crud.find_directory(
-        db,
+    def compute() -> ListModel[AttendeesDirectoryEntry]:
+        attendees, total = crud.applications_crud.find_directory(
+            db,
+            popup_id=popup_id,
+            skip=skip,
+            limit=limit,
+            q=q,
+            hide_empty_rows=hide_empty_rows,
+        )
+        return ListModel[AttendeesDirectoryEntry](
+            results=[_build_directory_entry(a) for a in attendees],
+            paging=Paging(offset=skip, limit=limit, total=total),
+        )
+
+    return directory_cache.get_or_compute(
+        tenant_id=current_human.tenant_id,
         popup_id=popup_id,
-        skip=skip,
-        limit=limit,
-        q=q,
-        hide_empty_rows=hide_empty_rows,
-    )
-
-    results = [_build_directory_entry(a) for a in attendees]
-
-    return ListModel[AttendeesDirectoryEntry](
-        results=results,
-        paging=Paging(offset=skip, limit=limit, total=total),
+        params=(skip, limit, q or None, hide_empty_rows),
+        ttl_seconds=settings.DIRECTORY_CACHE_TTL_SECONDS,
+        compute=compute,
     )
 
 
@@ -1651,18 +1661,20 @@ async def list_attendees_directory(
     summary="Update your popup-specific directory data",
     dependencies=[needs("portal:profile:write")],
 )
-async def update_my_directory_values(
+def update_my_directory_values(
     popup_id: uuid.UUID,
     body: DirectoryValuesUpdate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
 ) -> dict[str, str]:
     try:
-        return crud.applications_crud.update_directory_values(
+        values = crud.applications_crud.update_directory_values(
             db, popup_id, current_human.id, body.values
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    directory_cache.invalidate_popup(popup_id)
+    return values
 
 
 @router.get(
@@ -1671,7 +1683,7 @@ async def update_my_directory_values(
     summary="Get your popup-specific directory data",
     dependencies=[needs("portal:profile:read")],
 )
-async def get_my_directory_values(
+def get_my_directory_values(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1696,7 +1708,7 @@ async def get_my_directory_values(
         }
     },
 )
-async def export_attendees_directory_csv(
+def export_attendees_directory_csv(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,

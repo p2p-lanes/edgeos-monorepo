@@ -89,7 +89,7 @@ def _participants_with_names(db, participants: list) -> list[EventParticipantPub
 
 
 @router.get("", response_model=ListModel[EventParticipantPublic])
-async def list_participants(
+def list_participants(
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
     token_payload: CallerToken,
