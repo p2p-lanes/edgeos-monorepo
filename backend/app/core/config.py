@@ -124,6 +124,7 @@ class Settings(BaseSettings):
         return bool(self.STORAGE_ACCESS_KEY and self.STORAGE_SECRET_KEY)
 
     REDIS_URL: str | None = None
+    OUTBOUND_WEBHOOKS_ALLOW_PRIVATE: bool = False
 
     # AI Translation (Gemini)
     GEMINI_API_KEY: str | None = None

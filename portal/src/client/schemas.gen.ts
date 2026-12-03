@@ -22526,6 +22526,357 @@ export const OpenTicketingPurchaseResponseSchema = {
     description: 'Response schema for POST /checkout/{slug}/{flow_slug}/purchase.'
 } as const;
 
+export const OutboundWebhookCreateSchema = {
+    properties: {
+        popup_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Popup Id'
+        },
+        name: {
+            type: 'string',
+            maxLength: 100,
+            minLength: 1,
+            title: 'Name'
+        },
+        url: {
+            type: 'string',
+            maxLength: 4096,
+            minLength: 1,
+            format: 'password',
+            title: 'Url',
+            writeOnly: true
+        },
+        event_types: {
+            items: {
+                type: 'string',
+                const: 'payment.approved'
+            },
+            type: 'array',
+            maxItems: 1,
+            minItems: 1,
+            title: 'Event Types'
+        },
+        enabled: {
+            type: 'boolean',
+            title: 'Enabled'
+        }
+    },
+    type: 'object',
+    required: ['name', 'url', 'event_types', 'enabled'],
+    title: 'OutboundWebhookCreate'
+} as const;
+
+export const OutboundWebhookCreatedSchema = {
+    properties: {
+        signing_secret: {
+            type: 'string',
+            title: 'Signing Secret'
+        },
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        popup_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Popup Id'
+        },
+        popup_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Popup Name'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        url_display: {
+            type: 'string',
+            title: 'Url Display'
+        },
+        event_types: {
+            items: {
+                type: 'string',
+                const: 'payment.approved'
+            },
+            type: 'array',
+            title: 'Event Types'
+        },
+        enabled: {
+            type: 'boolean',
+            title: 'Enabled'
+        },
+        created_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Created At'
+        },
+        updated_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Updated At'
+        },
+        last_delivery_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Delivery At'
+        },
+        last_delivery_status: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Delivery Status'
+        }
+    },
+    type: 'object',
+    required: ['signing_secret', 'id', 'popup_id', 'popup_name', 'name', 'url_display', 'event_types', 'enabled', 'created_at', 'updated_at', 'last_delivery_at', 'last_delivery_status'],
+    title: 'OutboundWebhookCreated'
+} as const;
+
+export const OutboundWebhookPublicSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        popup_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Popup Id'
+        },
+        popup_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Popup Name'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        url_display: {
+            type: 'string',
+            title: 'Url Display'
+        },
+        event_types: {
+            items: {
+                type: 'string',
+                const: 'payment.approved'
+            },
+            type: 'array',
+            title: 'Event Types'
+        },
+        enabled: {
+            type: 'boolean',
+            title: 'Enabled'
+        },
+        created_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Created At'
+        },
+        updated_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Updated At'
+        },
+        last_delivery_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Delivery At'
+        },
+        last_delivery_status: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Delivery Status'
+        }
+    },
+    type: 'object',
+    required: ['id', 'popup_id', 'popup_name', 'name', 'url_display', 'event_types', 'enabled', 'created_at', 'updated_at', 'last_delivery_at', 'last_delivery_status'],
+    title: 'OutboundWebhookPublic'
+} as const;
+
+export const OutboundWebhookSecretSchema = {
+    properties: {
+        signing_secret: {
+            type: 'string',
+            title: 'Signing Secret'
+        }
+    },
+    type: 'object',
+    required: ['signing_secret'],
+    title: 'OutboundWebhookSecret'
+} as const;
+
+export const OutboundWebhookTestResultSchema = {
+    properties: {
+        status_code: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Status Code'
+        },
+        ok: {
+            type: 'boolean',
+            title: 'Ok'
+        },
+        error: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Error'
+        }
+    },
+    type: 'object',
+    required: ['status_code', 'ok'],
+    title: 'OutboundWebhookTestResult'
+} as const;
+
+export const OutboundWebhookUpdateSchema = {
+    properties: {
+        popup_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Popup Id'
+        },
+        name: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 100,
+                    minLength: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Name'
+        },
+        url: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 4096,
+                    minLength: 1,
+                    format: 'password',
+                    writeOnly: true
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Url'
+        },
+        event_types: {
+            anyOf: [
+                {
+                    items: {
+                        type: 'string',
+                        const: 'payment.approved'
+                    },
+                    type: 'array',
+                    maxItems: 1,
+                    minItems: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Event Types'
+        },
+        enabled: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Enabled'
+        }
+    },
+    type: 'object',
+    title: 'OutboundWebhookUpdate'
+} as const;
+
 export const PagingSchema = {
     properties: {
         limit: {

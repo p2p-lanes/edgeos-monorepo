@@ -24,6 +24,11 @@ class AuditAction:
     COUPON_CREATED = "coupon.created"
     COUPON_UPDATED = "coupon.updated"
 
+    OUTBOUND_WEBHOOK_CREATED = "outbound_webhook.created"
+    OUTBOUND_WEBHOOK_UPDATED = "outbound_webhook.updated"
+    OUTBOUND_WEBHOOK_DELETED = "outbound_webhook.deleted"
+    OUTBOUND_WEBHOOK_SECRET_ROTATED = "outbound_webhook.secret_rotated"
+
     # Credit movements on an application (grant, debit, restore).
     CREDIT_GRANTED = "credit.granted"
     CREDIT_APPLIED = "credit.applied"
@@ -57,3 +62,4 @@ class AuditEntityType:
     BASE_FIELD_CONFIG = "base_field_config"
     SALES_FLOW = "sales_flow"
     POPUP = "popup"
+    OUTBOUND_WEBHOOK = "outbound_webhook"

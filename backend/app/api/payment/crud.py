@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import HTTPException, status
 from loguru import logger
 from sqlalchemy import desc, not_, or_, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, func, select
 
@@ -67,6 +68,19 @@ from app.utils.checkout_signing import (
 
 # Decimal precision for money calculations
 MONEY_PRECISION = Decimal("0.01")
+
+
+def _schedule_committed_webhooks(session: Session, payment: Payments) -> None:
+    try:
+        from app.services.outbound_webhooks import schedule_payment_approved
+
+        schedule_payment_approved(session, payment, datetime.now(UTC))
+    except Exception as exc:
+        if isinstance(exc, SQLAlchemyError):
+            # The approval has committed; clear any aborted read transaction so
+            # callers can still read and return the approved payment.
+            session.rollback()
+        logger.warning("Could not schedule payment webhooks: {}", type(exc).__name__)
 
 
 def _classify_product_unit(line: PaymentProducts) -> str | None:
@@ -1685,6 +1699,8 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 coupons_crud.use_coupon(session, payment.coupon_id)
             session.commit()
             session.refresh(payment)
+            if simplefi_response.status == PaymentStatus.APPROVED.value:
+                _schedule_committed_webhooks(session, payment)
             # Paid flow: SimpleFi performs the success redirect itself (to the
             # signed success_url built above), so redirect_url is None.
             return payment, simplefi_response.checkout_url, None
@@ -4162,6 +4178,8 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
 
         session.commit()
         session.refresh(payment)
+        if simplefi_response.status == PaymentStatus.APPROVED.value:
+            _schedule_committed_webhooks(session, payment)
 
         logger.info(
             "Pass payment persisted: payment_id={} application_id={} external_id={} status={} amount={} product_count={}",
@@ -4295,6 +4313,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
             # The row lock above determines the transition winner, including
             # callers that preloaded stale PENDING state before another approval.
             # Notify only after commit; tracking must never undo payment success.
+            _schedule_committed_webhooks(session, payment)
             try:
                 from app.services.purchase_events import schedule_purchase_events
 
@@ -5680,10 +5699,11 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                         payment=payment,
                     )
 
-        if (
+        first_approval = (
             new_status == PaymentStatus.APPROVED
             and old_status != PaymentStatus.APPROVED.value
-        ):
+        )
+        if first_approval:
             self._enforce_payment_recipient_limits_for_approval(session, payment)
 
         payment.status = new_status.value
@@ -5692,13 +5712,14 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
             self._reconcile_payment_fulfillment(
                 session,
                 payment,
-                replace_access=payment.edit_passes
-                and old_status != PaymentStatus.APPROVED.value,
+                replace_access=payment.edit_passes and first_approval,
             )
 
         session.add(payment)
         session.commit()
         session.refresh(payment)
+        if first_approval:
+            _schedule_committed_webhooks(session, payment)
 
         return payment
 

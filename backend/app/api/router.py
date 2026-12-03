@@ -34,6 +34,7 @@ from app.api import (
     group,
     human,
     invite,
+    outbound_webhook,
     payment,
     popup,
     popup_reviewer,
@@ -70,6 +71,7 @@ api_router.include_router(trial.router)
 api_router.include_router(human.router)
 api_router.include_router(api_key.router)
 api_router.include_router(admin_api_key.router)
+api_router.include_router(outbound_webhook.router)
 api_router.include_router(ai_conversation.router)
 api_router.include_router(ai_execution.router)
 # Discovery endpoints (whoami / docs / openapi.json) MUST register BEFORE the
