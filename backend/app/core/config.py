@@ -155,6 +155,10 @@ class Settings(BaseSettings):
     # This is a global safety net; per-popup `installments_max` may set a lower cap.
     MAX_ALLOWED_INSTALLMENTS: int = 12
 
+    # Seconds a computed portal attendees-directory page is reused for later
+    # callers of the same tenant. 0 disables the cache.
+    DIRECTORY_CACHE_TTL_SECONDS: int = Field(default=30, ge=0, le=300)
+
     # ---------------------------------------------------------------------------
     # Pending payment sweeper + supersede (ADR-5; global, not per-popup)
     # These are provider-level operational constants, not per-tenant product flags.
