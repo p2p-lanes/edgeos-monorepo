@@ -18,8 +18,11 @@ def test_outbound_webhook_migration_rls_and_downgrade(
         == PREVIOUS
     )
     tenant_id, popup_id = migration_tenant_popup_ids
-    with migration_test_engine.begin() as connection:
+    # The shared migration database may sit at an older revision left by other
+    # migration tests, so start from this revision and roll everything back.
+    with migration_test_engine.connect() as connection, connection.begin() as tx:
         config.attributes["connection"] = connection
+        command.upgrade(config, REVISION)
         command.downgrade(config, PREVIOUS)
         assert not inspect(connection).has_table("outbound_webhooks")
         command.upgrade(config, REVISION)
@@ -60,5 +63,4 @@ def test_outbound_webhook_migration_rls_and_downgrade(
             == 0
         )
         connection.exec_driver_sql("RESET ROLE")
-        connection.exec_driver_sql("DELETE FROM outbound_webhooks")
-        command.upgrade(config, "head")
+        tx.rollback()
