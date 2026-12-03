@@ -4860,6 +4860,65 @@ export type OpenTicketingPurchaseResponse = {
     currency: string;
 };
 
+export type OutboundWebhookCreate = {
+    popup_id?: (string | null);
+    name: string;
+    url: string;
+    event_types: [
+        "payment.approved"
+    ];
+    enabled: boolean;
+};
+
+export type OutboundWebhookCreated = {
+    signing_secret: string;
+    id: string;
+    popup_id: (string | null);
+    popup_name: (string | null);
+    name: string;
+    url_display: string;
+    event_types: Array<("payment.approved")>;
+    enabled: boolean;
+    created_at: string;
+    updated_at: string;
+    last_delivery_at: (string | null);
+    last_delivery_status: (string | null);
+};
+
+export type OutboundWebhookPublic = {
+    id: string;
+    popup_id: (string | null);
+    popup_name: (string | null);
+    name: string;
+    url_display: string;
+    event_types: Array<("payment.approved")>;
+    enabled: boolean;
+    created_at: string;
+    updated_at: string;
+    last_delivery_at: (string | null);
+    last_delivery_status: (string | null);
+};
+
+export type OutboundWebhookSecret = {
+    signing_secret: string;
+};
+
+export type OutboundWebhookTestResult = {
+    status_code: (number | null);
+    ok: boolean;
+    error?: (string | null);
+};
+
+export type OutboundWebhookUpdate = {
+    popup_id?: (string | null);
+    name?: (string | null);
+    url?: (string | null);
+    event_types?: ([
+    "payment.approved"
+] | null);
+    enabled?: (boolean | null);
+};
+
 export type Paging = {
     limit: number;
     offset: number;
@@ -10502,6 +10561,48 @@ export type InvitesDeleteMyLinkData = {
 };
 
 export type InvitesDeleteMyLinkResponse = (void);
+
+export type OutboundWebhooksListOutboundWebhooksData = {
+    xTenantId?: (string | null);
+};
+
+export type OutboundWebhooksListOutboundWebhooksResponse = (Array<OutboundWebhookPublic>);
+
+export type OutboundWebhooksCreateOutboundWebhookData = {
+    requestBody: OutboundWebhookCreate;
+    xTenantId?: (string | null);
+};
+
+export type OutboundWebhooksCreateOutboundWebhookResponse = (OutboundWebhookCreated);
+
+export type OutboundWebhooksUpdateOutboundWebhookData = {
+    requestBody: OutboundWebhookUpdate;
+    webhookId: string;
+    xTenantId?: (string | null);
+};
+
+export type OutboundWebhooksUpdateOutboundWebhookResponse = (OutboundWebhookPublic);
+
+export type OutboundWebhooksDeleteOutboundWebhookData = {
+    webhookId: string;
+    xTenantId?: (string | null);
+};
+
+export type OutboundWebhooksDeleteOutboundWebhookResponse = (void);
+
+export type OutboundWebhooksRotateOutboundWebhookSecretData = {
+    webhookId: string;
+    xTenantId?: (string | null);
+};
+
+export type OutboundWebhooksRotateOutboundWebhookSecretResponse = (OutboundWebhookSecret);
+
+export type OutboundWebhooksTestOutboundWebhookData = {
+    webhookId: string;
+    xTenantId?: (string | null);
+};
+
+export type OutboundWebhooksTestOutboundWebhookResponse = (OutboundWebhookTestResult);
 
 export type PaymentsGetMyFormResponsesData = {
     paymentId: string;
