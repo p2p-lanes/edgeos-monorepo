@@ -123,7 +123,7 @@ async def list_groups(
 
 
 @router.get("/{group_id}", response_model=GroupWithMembers)
-async def get_group(
+def get_group(
     group_id: uuid.UUID,
     db: AdminOrApiKeySession_GroupsRead,
     _: AdminOrApiKey_GroupsRead,
