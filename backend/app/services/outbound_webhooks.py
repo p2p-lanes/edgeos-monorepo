@@ -363,6 +363,10 @@ async def deliver(
         )
         result = OutboundWebhookTestResult(status_code=None, ok=False, error="error")
 
+    if test:
+        # The caller shows the TEST result directly; recording it would hide the
+        # outcome of the last live delivery.
+        return result
     if result.status_code is not None:
         status = str(result.status_code)
     else:

@@ -184,8 +184,9 @@ def test_webhook_crud_permissions_and_test_send(
         ).hex()
     )
     listing = client.get(BASE, headers=admin).json()[0]
-    assert listing["last_delivery_status"] == "204"
-    assert listing["last_delivery_at"] is not None
+    # TEST sends never overwrite the last live delivery outcome.
+    assert listing["last_delivery_status"] is None
+    assert listing["last_delivery_at"] is None
     assert "signing_secret" not in listing
 
     assert client.delete(path, headers=admin).status_code == 204

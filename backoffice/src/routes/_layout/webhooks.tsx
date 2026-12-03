@@ -174,7 +174,7 @@ function WebhookFormDialog({
   const [eventTypes, setEventTypes] = useState<string[]>(
     webhook?.event_types ?? ["payment.approved"],
   )
-  const [enabled, setEnabled] = useState(webhook?.enabled ?? true)
+  const [enabled, setEnabled] = useState(webhook?.enabled ?? false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const { data: popups } = useQuery({
@@ -343,7 +343,9 @@ function WebhookFormDialog({
               <div>
                 <Label htmlFor="webhook-enabled">Enabled</Label>
                 <p className="text-xs text-muted-foreground">
-                  Turn off to pause deliveries.
+                  {webhook
+                    ? "Turn off to pause deliveries."
+                    : "Send a test first, then turn it on to start deliveries."}
                 </p>
               </div>
               <Switch
