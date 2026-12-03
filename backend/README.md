@@ -298,12 +298,33 @@ See the root `.env.example` for a complete list with defaults. Key variables:
 | `STORAGE_SECRET_KEY` | `minioadmin` | S3 secret key |
 | `STORAGE_BUCKET` | `edgeos` | S3 bucket name |
 | `REDIS_URL` | `redis://redis:6379` | Redis connection URL |
+| `OUTBOUND_WEBHOOKS_ALLOW_PRIVATE` | `false` | In the `dev` environment only, allow HTTP and non-public webhook destinations |
 | `SENTRY_DSN` | - | Sentry DSN for error tracking |
 | `THIRD_PARTY_ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | SSO and third-party OTP JWT lifetime (1–60 minutes); old `SSO_ACCESS_TOKEN_EXPIRE_MINUTES` env name accepted as fallback |
 | `THIRD_PARTY_REFRESH_TOKEN_IDLE_DAYS` | `8` | Refresh inactivity window (1–30 days), capped at absolute grant expiry |
 | `THIRD_PARTY_GRANT_EXPIRE_DAYS` | `30` | Absolute third-party authorization lifetime (1–90 days), never extended by refresh |
 
 For local development with Docker, all defaults work out of the box. For production, see the main README.
+
+### Outbound webhooks
+
+Tenant admins can configure an HTTPS destination for `payment.approved` and
+limit it to a gathering or receive events for all gatherings. Slack incoming
+webhook URLs work directly: Slack renders the payload's `text` field. Create
+the webhook disabled, send a **TEST** delivery from the backoffice, then enable
+it. Keep the URL private; the backoffice displays only the destination origin.
+
+Live events follow the first committed approval, including manual approvals.
+Free orders, admin grants, and application fees are excluded. Each event
+contains the full order amount in its original currency, purchased items,
+ticket count, and sale time, with no buyer information.
+
+For custom receivers, verify `X-EdgeOS-Signature` (`t=<unix>,v1=<hex>`) using
+HMAC-SHA256 and the exact bytes `t + "." + raw_body`. The signing secret is
+shown only when created or rotated. Deduplicate by the `X-EdgeOS-Delivery` UUID;
+it stays stable across retries. EdgeOS retries HTTP 429, 5xx, and connection
+failures, but not ambiguous read or write failures. Delivery is best-effort;
+Redis must be available for new live sends so that replays cannot double-post.
 
 ### Third-party refresh tokens
 

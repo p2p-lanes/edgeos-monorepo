@@ -31,8 +31,8 @@ from app.core.db import engine
 from app.services.background_tasks import drain
 from app.services.pending_payment_sweeper import sweep_pending_payments
 
-# Purchase notifications use a 5s HTTP timeout; leave room for decrypt and DNS.
-BACKGROUND_DRAIN_TIMEOUT_SECONDS = 15.0
+# Outbound webhooks can make three attempts with capped Retry-After waits.
+BACKGROUND_DRAIN_TIMEOUT_SECONDS = 60.0
 
 
 async def _sweep_and_drain(db: Session) -> dict:
@@ -43,8 +43,7 @@ async def _sweep_and_drain(db: Session) -> dict:
             batch_size=settings.PENDING_SWEEP_BATCH_SIZE,
         )
     finally:
-        # Approvals schedule Purchase notifications as tasks; asyncio.run
-        # cancels anything still pending once this coroutine returns.
+        # asyncio.run cancels pending notification tasks when the sweep returns.
         await drain(BACKGROUND_DRAIN_TIMEOUT_SECONDS)
 
 

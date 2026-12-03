@@ -1,22 +1,30 @@
 """Purchase follows committed confirmation, including checkout return recovery."""
 
+import asyncio
+import hmac
+import json
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from threading import Barrier
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
+from uuid import UUID, uuid5
 
+import httpx
 import pytest
 from fastapi import HTTPException
-from sqlmodel import Session, select
+from sqlmodel import Session, select, text
 
 from app.api.attendee.models import AttendeeProducts
+from app.api.outbound_webhook.models import OutboundWebhook
 from app.api.payment.crud import payments_crud
 from app.api.payment.models import PaymentProducts, Payments
 from app.api.payment.schemas import PaymentStatus
 from app.core.security import create_access_token
-from app.services import ga4_mp, meta_capi, payment_notifications
+from app.services import ga4_mp, meta_capi, outbound_webhooks, payment_notifications
+from app.services.background_tasks import drain
 from app.services.simplefi.client import CancelOutcome
+from app.utils.encryption import encrypt
 from tests.api.payment.test_payment_idempotency import (
     _make_app_and_attendee,
     _make_free_product,
@@ -36,6 +44,12 @@ def confirmed_purchase(client, db, test_engine, tenant_a, monkeypatch):
     product = _make_free_product(db, popup)
     product.price = Decimal("100")
     payment = _make_pending_payment(db, tenant_a, popup, application_id=application.id)
+    payment.buyer_human_id = human.id
+    payment.buyer_snapshot = {
+        "name": "Private Buyer",
+        "email": "buyer@example.invalid",
+        "form_answers": {"private": "Private Answer"},
+    }
     payment.ga_client_id = "123.456"
     payment.ga_session_id = "789"
     db.add(payment)
@@ -48,6 +62,7 @@ def confirmed_purchase(client, db, test_engine, tenant_a, monkeypatch):
         product_name=product.name,
         product_price=product.price,
         product_category="ticket",
+        purchase_metadata={"recipient_key": "Private Recipient Key"},
     )
     db.add(line)
     db.commit()
@@ -102,12 +117,12 @@ def confirmed_purchase(client, db, test_engine, tenant_a, monkeypatch):
             headers=headers,
         )
 
-    def webhook():
+    def webhook(event_type="new_card_payment"):
         return client.post(
             "/api/v1/payments/webhook/simplefi",
             json={
                 "id": f"evt-{external_id}",
-                "event_type": "new_card_payment",
+                "event_type": event_type,
                 "entity_type": "payment_request",
                 "entity_id": external_id,
                 "data": {
@@ -231,3 +246,166 @@ def test_failed_fulfillment_does_not_dispatch_purchase(
     db.expire_all()
     assert db.get(Payments, payment_id).status == "pending"
     assert dict(events) == {}
+
+
+def test_webhook_lookup_failure_does_not_undo_confirmation(
+    confirmed_purchase, monkeypatch
+):
+    payment_id, _, events, _, webhook = confirmed_purchase
+
+    def fail(session, _payment, _sale_time):
+        session.exec(text("SELECT 1 / 0"))
+
+    monkeypatch.setattr(outbound_webhooks, "schedule_payment_approved", fail)
+    assert webhook("new_payment").json() == {
+        "message": "Payment status updated successfully"
+    }
+    assert dict(events) == {"meta": [payment_id], "ga4": [payment_id]}
+
+
+@pytest.fixture
+def outbound_posts(confirmed_purchase, db, test_engine, tenant_b, monkeypatch):
+    payment_id, *_ = confirmed_purchase
+    payment = db.get(Payments, payment_id)
+    popup_elsewhere = _make_popup(db, payment.tenant, slug_prefix="unrelated")
+    targets = [
+        (payment.tenant_id, payment.popup_id, True, "popup"),
+        (payment.tenant_id, None, True, "tenant"),
+        (payment.tenant_id, popup_elsewhere.id, True, "other-popup"),
+        (payment.tenant_id, payment.popup_id, False, "disabled"),
+        (tenant_b.id, None, True, "foreign-tenant"),
+    ]
+    hooks = {}
+    for tenant_id, popup_id, enabled, name in targets:
+        hook = OutboundWebhook(
+            tenant_id=tenant_id,
+            popup_id=popup_id,
+            enabled=enabled,
+            name=name,
+            url_encrypted=encrypt(f"http://127.0.0.1:8080/{name}"),
+            signing_secret_encrypted=encrypt(f"signing-{name}"),
+            event_types=["payment.approved"],
+        )
+        hooks[f"/{name}"] = hook.id
+        db.add(hook)
+    db.commit()
+    monkeypatch.setattr(
+        "app.core.config.settings.OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", True
+    )
+    monkeypatch.setattr(outbound_webhooks, "engine", test_engine)
+    # Grant every claim so these tests exercise the DB transition guard.
+    monkeypatch.setattr(outbound_webhooks, "_claim_delivery", Mock(return_value=True))
+    post = Mock(return_value=httpx.Response(204))
+    monkeypatch.setattr(
+        outbound_webhooks.httpx,
+        "AsyncHTTPTransport",
+        lambda **_: httpx.MockTransport(post),
+    )
+    yield post, hooks
+    with Session(test_engine) as session:
+        for hook_id in hooks.values():
+            session.delete(session.get(OutboundWebhook, hook_id))
+        session.commit()
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_outbound_webhooks_send_once_when_approval_repeats(
+    confirmed_purchase, test_engine, outbound_posts, manual
+):
+    payment_id, *_ = confirmed_purchase
+
+    async def approve_twice():
+        with Session(test_engine) as session:
+            for _ in range(2):
+                payment = (
+                    payments_crud.update_status(
+                        session, payment_id, PaymentStatus.APPROVED
+                    )
+                    if manual
+                    else payments_crud.approve_payment(session, payment_id)
+                )
+                assert payment.status == PaymentStatus.APPROVED.value
+        await drain(2.0)
+
+    asyncio.run(approve_twice())
+    post, _ = outbound_posts
+    assert sorted(call.args[0].url.path for call in post.call_args_list) == [
+        "/popup",
+        "/tenant",
+    ]
+
+
+def test_simplefi_webhook_replay_delivers_one_event_per_match(
+    confirmed_purchase, client, test_engine, outbound_posts
+):
+    payment_id, _, _, _, webhook = confirmed_purchase
+    assert webhook("new_payment").json() == {
+        "message": "Payment status updated successfully"
+    }
+    assert webhook("new_payment").json() == {"message": "Payment status unchanged"}
+    client.portal.call(drain, 2.0)
+
+    post, hooks = outbound_posts
+    requests = {call.args[0].url.path: call.args[0] for call in post.call_args_list}
+    assert post.call_count == 2
+    assert requests.keys() == {"/popup", "/tenant"}
+    payload = json.loads(requests["/popup"].content)
+    assert payload["type"] == "payment.approved"
+    assert payload["test"] is False
+    for path, request in requests.items():
+        timestamp, signature = request.headers["x-edgeos-signature"].split(",")
+        assert (
+            signature
+            == "v1="
+            + hmac.digest(
+                f"signing-{path[1:]}".encode(),
+                timestamp.removeprefix("t=").encode() + b"." + request.content,
+                "sha256",
+            ).hex()
+        )
+        assert UUID(request.headers["x-edgeos-delivery"]) == uuid5(
+            hooks[path], str(payment_id)
+        )
+        assert request.headers["x-edgeos-event"] == "payment.approved"
+        assert request.headers["Content-Type"] == "application/json"
+        for private in (
+            b"Private Buyer",
+            b"buyer@example.invalid",
+            b"Private Answer",
+            b"Private Recipient Key",
+        ):
+            assert private not in request.content
+    with Session(test_engine) as session:
+        payment = session.get(Payments, payment_id)
+        assert payment.status == PaymentStatus.APPROVED.value
+        assert payload["text"].splitlines()[:3] == [
+            f"*{payment.popup.name}* — 100.00 ARS",
+            f"1 × {payment.products_snapshot[0].product_name}",
+            "Tickets: 1",
+        ]
+        for path, hook_id in hooks.items():
+            row = session.get(OutboundWebhook, hook_id)
+            assert row.last_delivery_status == ("204" if path in requests else None)
+        assert payload["data"] == {
+            "payment_id": str(payment.id),
+            "popup": {
+                "id": str(payment.popup_id),
+                "name": payment.popup.name,
+                "slug": payment.popup.slug,
+            },
+            "amount": "100.00",
+            "currency": "ARS",
+            "items": [
+                {
+                    "product_id": str(payment.products_snapshot[0].product_id),
+                    "name": payment.products_snapshot[0].product_name,
+                    "category": "ticket",
+                    "quantity": 1,
+                }
+            ],
+            "ticket_count": 1,
+            "sale_time": payload["created_at"],
+            "time_zone": "UTC",
+        }
+        assert payment.external_id.encode() not in requests["/popup"].content
+    assert payload["text"].endswith(" UTC")
