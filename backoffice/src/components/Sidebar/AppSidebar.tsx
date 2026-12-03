@@ -29,6 +29,7 @@ import {
   User,
   Users,
   UsersRound,
+  Webhook,
   Workflow,
 } from "lucide-react"
 import { useMemo } from "react"
@@ -216,6 +217,7 @@ export function AppSidebar() {
     ...(isAdmin
       ? [
           { icon: History, title: "Activity", path: "/activity" },
+          { icon: Webhook, title: "Webhooks", path: "/webhooks" },
           { icon: ListChecks, title: "Tasks", path: "/tasks" },
         ]
       : []),

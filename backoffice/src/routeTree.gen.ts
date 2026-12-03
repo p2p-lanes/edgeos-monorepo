@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LayoutRouteImport } from './routes/_layout'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
+import { Route as LayoutWebhooksRouteImport } from './routes/_layout/webhooks'
 import { Route as LayoutThirdPartyAppsRouteImport } from './routes/_layout/third-party-apps'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutPaymentsRouteImport } from './routes/_layout/payments'
@@ -101,6 +102,11 @@ const LayoutRoute = LayoutRouteImport.update({
 const LayoutIndexRoute = LayoutIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutWebhooksRoute = LayoutWebhooksRouteImport.update({
+  id: '/webhooks',
+  path: '/webhooks',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutThirdPartyAppsRoute = LayoutThirdPartyAppsRouteImport.update({
@@ -516,6 +522,7 @@ export interface FileRoutesByFullPath {
   '/payments': typeof LayoutPaymentsRoute
   '/settings': typeof LayoutSettingsRoute
   '/third-party-apps': typeof LayoutThirdPartyAppsRoute
+  '/webhooks': typeof LayoutWebhooksRoute
   '/admin/new': typeof LayoutAdminNewRoute
   '/applications/$id': typeof LayoutApplicationsIdRoute
   '/applications/review-queue': typeof LayoutApplicationsReviewQueueRoute
@@ -595,6 +602,7 @@ export interface FileRoutesByTo {
   '/payments': typeof LayoutPaymentsRoute
   '/settings': typeof LayoutSettingsRoute
   '/third-party-apps': typeof LayoutThirdPartyAppsRoute
+  '/webhooks': typeof LayoutWebhooksRoute
   '/': typeof LayoutIndexRoute
   '/admin/new': typeof LayoutAdminNewRoute
   '/applications/$id': typeof LayoutApplicationsIdRoute
@@ -677,6 +685,7 @@ export interface FileRoutesById {
   '/_layout/payments': typeof LayoutPaymentsRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/third-party-apps': typeof LayoutThirdPartyAppsRoute
+  '/_layout/webhooks': typeof LayoutWebhooksRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/admin/new': typeof LayoutAdminNewRoute
   '/_layout/applications/$id': typeof LayoutApplicationsIdRoute
@@ -760,6 +769,7 @@ export interface FileRouteTypes {
     | '/payments'
     | '/settings'
     | '/third-party-apps'
+    | '/webhooks'
     | '/admin/new'
     | '/applications/$id'
     | '/applications/review-queue'
@@ -839,6 +849,7 @@ export interface FileRouteTypes {
     | '/payments'
     | '/settings'
     | '/third-party-apps'
+    | '/webhooks'
     | '/'
     | '/admin/new'
     | '/applications/$id'
@@ -920,6 +931,7 @@ export interface FileRouteTypes {
     | '/_layout/payments'
     | '/_layout/settings'
     | '/_layout/third-party-apps'
+    | '/_layout/webhooks'
     | '/_layout/'
     | '/_layout/admin/new'
     | '/_layout/applications/$id'
@@ -1016,6 +1028,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof LayoutIndexRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/webhooks': {
+      id: '/_layout/webhooks'
+      path: '/webhooks'
+      fullPath: '/webhooks'
+      preLoaderRoute: typeof LayoutWebhooksRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/third-party-apps': {
@@ -1563,6 +1582,7 @@ interface LayoutRouteChildren {
   LayoutPaymentsRoute: typeof LayoutPaymentsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutThirdPartyAppsRoute: typeof LayoutThirdPartyAppsRoute
+  LayoutWebhooksRoute: typeof LayoutWebhooksRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
   LayoutAdminNewRoute: typeof LayoutAdminNewRoute
   LayoutApplicationsIdRoute: typeof LayoutApplicationsIdRoute
@@ -1643,6 +1663,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutPaymentsRoute: LayoutPaymentsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutThirdPartyAppsRoute: LayoutThirdPartyAppsRoute,
+  LayoutWebhooksRoute: LayoutWebhooksRoute,
   LayoutIndexRoute: LayoutIndexRoute,
   LayoutAdminNewRoute: LayoutAdminNewRoute,
   LayoutApplicationsIdRoute: LayoutApplicationsIdRoute,

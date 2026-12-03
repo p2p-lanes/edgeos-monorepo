@@ -149,6 +149,7 @@ from app.api.human.schemas import HumanCreate, HumanPublic, HumanUpdate
 
 # Invite and Referral models (groups-rework)
 from app.api.invite.models import Invites
+from app.api.outbound_webhook.models import OutboundWebhook
 
 # Payment models
 from app.api.payment.models import (
@@ -288,6 +289,7 @@ __all__ = [
     "ProductPublic",
     "ProductUpdate",
     "PopupPublishableKeys",
+    "OutboundWebhook",
     "Coupons",
     "CouponCreate",
     "CouponPublic",
