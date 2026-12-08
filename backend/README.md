@@ -364,6 +364,14 @@ The setting does not enable TLS on PostgreSQL, publish a port, or change the
 backend's internal `POSTGRES_SERVER`, `POSTGRES_PORT`, or `POSTGRES_SSL_MODE`.
 Leave it unset to preserve the existing credentials response and copied URL.
 
+## Ops read-only database role
+
+`scripts/ops_readonly_role.py` creates, audits, rotates, disables and drops a
+SELECT-only login role (`edgeos_ops_readonly`) that the EdgeOS Ops assistant
+uses to read every app table across all tenants. See the runbook in
+[docs/ops-readonly-role.md](docs/ops-readonly-role.md) before running it
+against a real environment.
+
 ## Scheduled jobs
 
 Some features rely on a background job that runs on a recurring schedule.
