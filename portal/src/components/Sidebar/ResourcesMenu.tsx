@@ -14,11 +14,14 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   useSidebar,
 } from "./SidebarComponents"
+import SidebarExternalLink, {
+  isRenderableSidebarLink,
+  type SidebarExternalLinkConfig,
+} from "./SidebarExternalLink"
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
 
 const statusColor = (status: string) => {
@@ -106,7 +109,7 @@ const ResourcesMenu = () => {
               title?: string
               group?: "commerce" | "checkouts" | "community"
               items: string[]
-              links?: { id: string; label: string; url: string }[]
+              links?: SidebarExternalLinkConfig[]
             }
           | { id: string; type: "item"; resource: string }
         )[]
@@ -218,16 +221,12 @@ const ResourcesMenu = () => {
     title?: string
     group?: ResourceGroup
     items: string[]
-    links?: { id: string; label: string; url: string }[]
+    links?: SidebarExternalLinkConfig[]
   }) => {
     const children = section.items.flatMap((key) =>
       renderResource(key, section.id),
     )
-    const links = (section.links ?? []).filter(
-      (link) =>
-        link.url.trim() !== "" &&
-        !/^(javascript|data|vbscript):/i.test(link.url.trim()),
-    )
+    const links = (section.links ?? []).filter(isRenderableSidebarLink)
     if (children.length === 0 && links.length === 0) return null
     const labelId = `portal-navigation-${section.id}`
     return (
@@ -245,13 +244,7 @@ const ResourcesMenu = () => {
           <SidebarMenu>
             {children}
             {links.map((link) => (
-              <SidebarMenuItem key={link.id}>
-                <SidebarMenuButton asChild tooltip={link.label}>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer">
-                    <span>{link.label}</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <SidebarExternalLink key={link.id} link={link} />
             ))}
           </SidebarMenu>
         </SidebarGroupContent>

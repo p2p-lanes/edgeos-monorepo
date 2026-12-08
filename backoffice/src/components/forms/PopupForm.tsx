@@ -54,6 +54,8 @@ import {
 import { PopupHomeEditor } from "@/components/forms/PopupHomeEditor"
 import {
   DEFAULT_POPUP_SIDEBAR_CONFIG,
+  hasInvalidSidebarLinks,
+  normalizeSidebarConfigLinks,
   type PopupSidebarConfig,
   PopupSidebarEditor,
 } from "@/components/forms/PopupSidebarEditor"
@@ -355,6 +357,18 @@ export function PopupForm({
         )
         return
       }
+      const sidebarChanged =
+        JSON.stringify(sidebarConfigRef.current) !==
+        JSON.stringify(savedSidebarConfigRef.current)
+      if (
+        canCustomizeSidebar &&
+        sidebarChanged &&
+        hasInvalidSidebarLinks(sidebarConfigRef.current)
+      ) {
+        setActiveTab("sidebar")
+        showErrorToast("Fix the highlighted sidebar links before saving.")
+        return
+      }
       const toCalendarDate = (dateStr: string) =>
         dateStr ? dateStr.slice(0, 10) : null
       const payload = {
@@ -412,11 +426,11 @@ export function PopupForm({
           value.show_attendee_directory,
         directory_fields: value.directory_fields,
         group_private_events_enabled: value.group_private_events_enabled,
-        ...(canCustomizeSidebar
+        ...(canCustomizeSidebar && (!isEdit || sidebarChanged)
           ? {
               sidebar_config: isEdit
                 ? sidebarConfig
-                  ? {
+                  ? normalizeSidebarConfigLinks({
                       ...sidebarConfig,
                       layout: sidebarConfig.layout.filter(
                         (block) =>
@@ -424,7 +438,7 @@ export function PopupForm({
                           block.items.length > 0 ||
                           block.links.length > 0,
                       ),
-                    }
+                    })
                   : null
                 : (sidebarConfig ?? DEFAULT_POPUP_SIDEBAR_CONFIG),
             }

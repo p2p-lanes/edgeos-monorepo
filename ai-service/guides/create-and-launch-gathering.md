@@ -23,7 +23,7 @@ roles: operator
 - "Commerce": currency, "Payment Pricing" adjustments, "Integrations" (the SimpleFi API key), "Invoice Settings".
 - "Features": portal visibility, self check-in, directory, badges, events module, pass editing.
 - "Branding": images and links.
-- "Portal sidebar": admin only.
+- "Portal sidebar": admin only. Reorder sections and menu options, or add a section with external links. Each link needs a name (up to 80 characters) and a full `https://` URL, and can have an icon (House, Calendar, Map pin, Link). Use the arrows to reorder links within a section. Links show wherever the portal menu shows and open in a new tab. Saved with "Save Changes".
 - "Home page": custom portal home, third-party apps.
 - "Languages".
 

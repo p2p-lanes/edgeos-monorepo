@@ -83,7 +83,12 @@ let configuredSidebar: {
         type: "section"
         title: string
         items: string[]
-        links?: { id: string; label: string; url: string }[]
+        links?: {
+          id: string
+          label: string
+          url: string
+          icon?: "house" | "calendar" | "map-pin" | "link" | null
+        }[]
       }
     | { id: string; type: "item"; resource: string }
   )[]
@@ -357,6 +362,110 @@ describe("ResourcesMenu", () => {
     expect(navigation.lastElementChild?.getAttribute("data-testid")).toBe(
       "nav-separator",
     )
+  })
+
+  it("renders configured links in order with icons, safe target/rel, and drops unsafe ones", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "external",
+          type: "section",
+          title: "Venue links",
+          items: [],
+          links: [
+            {
+              id: "a",
+              label: "Map",
+              url: "https://example.com/map",
+              icon: "map-pin",
+            },
+            { id: "b", label: "Plain", url: "https://example.com/plain" },
+            { id: "c", label: "Http", url: "http://example.com" },
+            { id: "d", label: "Script", url: "javascript:alert(1)" },
+            { id: "e", label: "Creds", url: "https://user:pw@example.com" },
+            { id: "f", label: "Space", url: "https://example.com/a b" },
+            { id: "g", label: "Backslash", url: "https://example.com\\evil" },
+            { id: "h", label: "Relative", url: "/portal/summit" },
+            { id: "i", label: "Control", url: "https://example.com/\u0007" },
+            {
+              id: "j",
+              label: "Long",
+              url: `https://example.com/${"a".repeat(2048)}`,
+            },
+            { id: "k", label: "  ", url: "https://example.com/blank" },
+            {
+              id: "l",
+              label: "Cal",
+              url: "https://example.com/cal",
+              icon: "calendar",
+            },
+          ],
+        },
+      ],
+    }
+
+    const { container } = render(<ResourcesMenu />)
+
+    const links = screen.getAllByRole("link")
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Map",
+      "Plain",
+      "Cal",
+    ])
+    for (const link of links) {
+      expect(link.getAttribute("target")).toBe("_blank")
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+    }
+    expect(links[0].getAttribute("href")).toBe("https://example.com/map")
+    expect(links[0].querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    )
+    expect(links[1].querySelector("svg")).toBeNull()
+    expect(container.querySelectorAll("svg")).toHaveLength(2)
+  })
+
+  it("closes the mobile sheet on external link click without intercepting navigation", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "external",
+          type: "section",
+          title: "Venue links",
+          items: [],
+          links: [{ id: "a", label: "Venue", url: "https://example.com" }],
+        },
+      ],
+    }
+
+    render(<ResourcesMenu />)
+
+    const notPrevented = fireEvent.click(
+      screen.getByRole("link", { name: "Venue" }),
+    )
+
+    expect(notPrevented).toBe(true)
+    expect(navigation.setOpenMobile).toHaveBeenCalledWith(false)
+    expect(navigation.push).not.toHaveBeenCalled()
+  })
+
+  it("shows links when Home is replaced by a custom page", () => {
+    includeCheckoutResources = false
+    configuredSidebar = {
+      layout: [
+        {
+          id: "external",
+          type: "section",
+          title: "Venue links",
+          items: [],
+          links: [{ id: "a", label: "Venue", url: "https://example.com" }],
+        },
+      ],
+    }
+
+    render(<ResourcesMenu />)
+
+    expect(screen.getByRole("link", { name: "Venue" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Home" })).toBeNull()
   })
 
   it("places Home outside sections and hides selected community options", () => {
