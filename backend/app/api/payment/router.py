@@ -1,13 +1,15 @@
 import json
 import re
 import uuid
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from ipaddress import ip_address
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.api.attendee.models import AttendeeProducts
 from app.api.audit_log.actor import actor_from_human
@@ -55,7 +57,7 @@ from app.core.dependencies.users import (
     TenantSession,
     needs,
 )
-from app.core.redis import WebhookCache
+from app.core.redis import WebhookCache, WebhookClaim
 from app.services.email_helpers import send_application_status_email
 
 # Email notification helpers live in app.services.payment_notifications to
@@ -65,6 +67,7 @@ from app.services.email_helpers import send_application_status_email
 from app.services.payment_notifications import (  # noqa: F401
     _build_payment_confirmed_context,
     _send_payment_confirmed_email,
+    send_payment_approval_review_alert_best_effort,
 )
 from app.services.payment_notifications import (
     send_payment_confirmed_email_best_effort as _send_payment_confirmed_email_best_effort,
@@ -481,6 +484,131 @@ def _require_application_id(application_id: uuid.UUID | None) -> uuid.UUID:
             detail="Application id is required",
         )
     return application_id
+
+
+def _lock_payment(db: Session, payment: Payments) -> None:
+    """Reload ``payment`` under a row lock so concurrent writers serialize.
+
+    Webhook deliveries (duplicates, installment/activation/completion events
+    for the same plan) and portal-return confirmation can race on the same
+    payment. Every webhook handler locks the row before reading its status or
+    recorded installments, which makes the database the source of truth for
+    idempotency: the status transition, the installment count and the
+    confirmation email each happen exactly once.
+    """
+    db.refresh(payment, with_for_update=True)
+
+
+# Local states from which a provider approval is not applied automatically.
+_CLOSED_PAYMENT_STATUSES = frozenset(
+    {
+        PaymentStatus.EXPIRED.value,
+        PaymentStatus.CANCELLED.value,
+        PaymentStatus.REJECTED.value,
+    }
+)
+
+
+async def _record_approval_on_closed_payment(
+    db: Session,
+    payment: Payments,
+    *,
+    event_type: str,
+    external_payment_id: str,
+    amount_charged: Decimal | None,
+) -> dict:
+    """Record a provider approval that arrived after the payment was closed.
+
+    The payment is not approved automatically: its stock, coupon and credit
+    holds were already released when it was closed. The event is logged and
+    stored as an audit entry so an admin can resolve it. Recording is
+    idempotent per provider charge, so retries do not duplicate the entry.
+    Platform superadmins get an email alert once, when the entry is first
+    created; the alert is best-effort and sent after the commit.
+    Must be called with the payment row locked.
+    """
+    from datetime import UTC, datetime
+
+    from loguru import logger
+
+    from app.api.audit_log.actor import actor_from_system
+    from app.api.audit_log.constants import AuditAction, AuditEntityType
+    from app.api.audit_log.crud import audit_logs_crud
+    from app.api.audit_log.models import AuditLog
+
+    logger.error(
+        "SimpleFI approved a charge for payment {} which is '{}' locally; "
+        "not approving automatically, manual review required "
+        "(event_type={} external_payment_id={})",
+        payment.id,
+        payment.status,
+        event_type,
+        external_payment_id,
+    )
+
+    already_recorded = db.exec(
+        select(AuditLog.id).where(
+            AuditLog.tenant_id == payment.tenant_id,
+            AuditLog.action == AuditAction.PAYMENT_APPROVAL_NEEDS_REVIEW,
+            AuditLog.entity_id == payment.id,
+            col(AuditLog.details)["external_payment_id"].astext == external_payment_id,
+        )
+    ).first()
+    created = already_recorded is None
+    occurred_at = datetime.now(UTC)
+    amount = str(amount_charged) if amount_charged is not None else None
+    if created:
+        audit_logs_crud.record(
+            db,
+            tenant_id=payment.tenant_id,
+            actor=actor_from_system(),
+            action=AuditAction.PAYMENT_APPROVAL_NEEDS_REVIEW,
+            entity_type=AuditEntityType.PAYMENT,
+            entity_id=payment.id,
+            entity_label=payment.external_id,
+            popup_id=payment.popup_id,
+            details={
+                "payment_status": payment.status,
+                "provider": "SimpleFI",
+                "event_type": event_type,
+                "external_payment_id": external_payment_id,
+                "amount_charged": amount,
+                "currency": payment.currency,
+            },
+        )
+    db.commit()
+
+    if created:
+        await send_payment_approval_review_alert_best_effort(
+            db,
+            payment,
+            provider="SimpleFI",
+            event_type=event_type,
+            external_payment_id=external_payment_id,
+            amount=amount,
+            occurred_at=occurred_at,
+        )
+    return {"message": "Payment approval requires manual review"}
+
+
+def _recorded_installments_count(payment: Payments) -> int:
+    return len(getattr(payment, "installments", None) or [])
+
+
+def _synced_installments_paid(payment: Payments, reported_paid: int | None) -> int:
+    """Counter value for plan-level events (activation / completion).
+
+    ``installments_paid`` must track the recorded ``payment_installments``
+    rows regardless of event order. Plan-level events never lower the counter
+    and never push it past the recorded rows; SimpleFI's
+    ``paid_installments_count`` is only used while no installment row exists
+    yet (the installment webhook then converges via ``max``).
+    """
+    current = payment.installments_paid or 0
+    recorded = _recorded_installments_count(payment)
+    if recorded:
+        return max(current, recorded)
+    return max(current, reported_paid or 0)
 
 
 def _require_external_id(external_id: str | None) -> str:
@@ -1134,6 +1262,19 @@ async def create_direct_payment_gone() -> None:
     )
 
 
+# SimpleFI webhook events EdgeOS processes; any other event is a 2xx no-op.
+_SIMPLEFI_HANDLED_EVENT_TYPES = frozenset(
+    {
+        "new_payment",
+        "new_card_payment",
+        "payment_request_expired",
+        "installment_plan_activated",
+        "installment_plan_completed",
+        "installment_plan_cancelled",
+    }
+)
+
+
 @router.post("/webhook/simplefi", status_code=status.HTTP_200_OK)
 async def simplefi_webhook(
     request: Request,
@@ -1163,9 +1304,6 @@ async def simplefi_webhook(
             detail="Invalid webhook payload",
         )
 
-    payment = _verify_simplefi_webhook_or_raise(raw_body, db)
-    raw_body = await _provider_verified_webhook_body(raw_body, payment, db)
-
     event_type = raw_body.get("event_type")
     logger.info(
         "SimpleFI webhook received: event_type={} entity_type={} entity_id={}",
@@ -1174,51 +1312,138 @@ async def simplefi_webhook(
         raw_body.get("entity_id"),
     )
 
-    if event_type == "installment_plan_completed":
-        return await _handle_installment_plan_completed(raw_body, db, webhook_cache)
-
-    if event_type == "installment_plan_activated":
-        return await _handle_installment_plan_activated(raw_body, db, webhook_cache)
-
-    if event_type == "installment_plan_cancelled":
-        return await _handle_installment_plan_cancelled(raw_body, db, webhook_cache)
-
-    if event_type == "payment_request_expired":
-        payload = SimpleFIWebhookPayload(**raw_body)
-        return await _handle_payment_request_expired(payload, db, webhook_cache)
-
-    if event_type not in ("new_payment", "new_card_payment"):
+    # Events EdgeOS does not act on are acknowledged before verification: they
+    # change nothing, and some (e.g. installment_plan_expired) carry no
+    # identifier the verification can resolve, so rejecting them would only
+    # make the provider retry a no-op.
+    if event_type not in _SIMPLEFI_HANDLED_EVENT_TYPES:
         logger.info("Unhandled event type: {}. Ignoring.", event_type)
         return {"message": f"Event type {event_type} not handled"}
 
+    payment = _verify_simplefi_webhook_or_raise(raw_body, db)
+    raw_body = await _provider_verified_webhook_body(raw_body, payment, db)
+
+    plan_handlers = {
+        "installment_plan_completed": _handle_installment_plan_completed,
+        "installment_plan_activated": _handle_installment_plan_activated,
+        "installment_plan_cancelled": _handle_installment_plan_cancelled,
+    }
+    if event_type in plan_handlers:
+        plan_handler = plan_handlers[event_type]
+        return await _process_webhook_once(
+            f"simplefi:{event_type}:{raw_body.get('entity_id')}",
+            lambda: plan_handler(raw_body, db),
+            webhook_cache,
+            db,
+        )
+
     # Parse the full payload for payment events
     payload = SimpleFIWebhookPayload(**raw_body)
+    fingerprint = f"simplefi:{event_type}:{payload.data.payment_request.id}"
+
+    if event_type == "payment_request_expired":
+        return await _process_webhook_once(
+            fingerprint,
+            lambda: _handle_payment_request_expired(payload, db),
+            webhook_cache,
+            db,
+        )
 
     # Check if this is an installment payment
     if payload.data.payment_request.installment_plan_id:
-        return await _handle_installment_payment(payload, db, webhook_cache)
+        return await _process_webhook_once(
+            fingerprint,
+            lambda: _handle_installment_payment(payload, db),
+            webhook_cache,
+            db,
+        )
 
     # Regular payment flow
-    return await _handle_regular_payment(payload, db, webhook_cache)
+    return await _process_webhook_once(
+        fingerprint,
+        lambda: _handle_regular_payment(payload, db),
+        webhook_cache,
+        db,
+    )
+
+
+async def _process_webhook_once(
+    fingerprint: str,
+    process: Callable[[], Awaitable[dict]],
+    webhook_cache: WebhookCache,
+    db: Session,
+) -> dict:
+    """Run a webhook handler under a short processing lock.
+
+    The database is the source of truth for idempotency: every handler locks
+    the payment row and no-ops when the event was already applied. The cache
+    only avoids redundant work:
+
+    - a delivery already committed successfully is acknowledged without work;
+    - a delivery currently being processed elsewhere gets a 409 so the
+      provider retries later;
+    - if processing raises, the lock is released and nothing is marked as
+      processed, so the provider's retry is processed again. Unexpected
+      errors are returned as 503 (never 200) so the provider retries.
+
+    The transaction is always ended before returning, so a payment row lock
+    is never held while the response is sent.
+    """
+    from loguru import logger
+
+    claim, token = webhook_cache.claim(fingerprint)
+    if claim == WebhookClaim.DONE:
+        logger.info(
+            "Webhook already processed (fingerprint: {}). Skipping...", fingerprint
+        )
+        return {"message": "Webhook already processed"}
+    if claim == WebhookClaim.IN_PROGRESS:
+        logger.info(
+            "Webhook in progress (fingerprint: {}). Asking to retry.", fingerprint
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Webhook is already being processed",
+            headers={"Retry-After": "60"},
+        )
+
+    processed = False
+    try:
+        result = await process()
+        processed = True
+        return result
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception(
+            "SimpleFI webhook processing failed (fingerprint: {})", fingerprint
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook processing failed",
+        ) from exc
+    finally:
+        # End the transaction so no payment row lock outlives the handler
+        # (handlers commit their own work; no-op paths only hold the lock).
+        try:
+            db.rollback()
+        except Exception:
+            logger.exception("Failed to end SimpleFI webhook transaction")
+        if processed:
+            webhook_cache.mark_done(fingerprint, token)
+        else:
+            webhook_cache.release(fingerprint, token)
 
 
 async def _handle_regular_payment(
     payload: SimpleFIWebhookPayload,
     db: Session,
-    webhook_cache: WebhookCache,
 ) -> dict:
     """Handle new_payment/new_card_payment for regular (non-installment) payments."""
     from loguru import logger
 
     payment_request_id = payload.data.payment_request.id
     event_type = payload.event_type
-
-    fingerprint = f"simplefi:{payment_request_id}:{event_type}"
-    if not webhook_cache.add(fingerprint):
-        logger.info(
-            "Webhook already processed (fingerprint: %s). Skipping...", fingerprint
-        )
-        return {"message": "Webhook already processed"}
 
     logger.info(
         "SimpleFI regular payment webhook processing: payment_request_id=%s event_type=%s provider_status=%s",
@@ -1234,6 +1459,11 @@ async def _handle_regular_payment(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Payment not found",
         )
+
+    # Serialize with concurrent deliveries and portal-return confirmation so
+    # the status read below is authoritative and the transition (and its
+    # confirmation email) happens exactly once.
+    _lock_payment(db, payment)
 
     payment_request_status = payload.data.payment_request.status
 
@@ -1256,6 +1486,18 @@ async def _handle_regular_payment(
             "Payment status unchanged (%s). Skipping...", payment_request_status
         )
         return {"message": "Payment status unchanged"}
+
+    if (
+        payment_request_status == PaymentStatus.APPROVED.value
+        and payment.status in _CLOSED_PAYMENT_STATUSES
+    ):
+        return await _record_approval_on_closed_payment(
+            db,
+            payment,
+            event_type=event_type,
+            external_payment_id=payment_request_id,
+            amount_charged=_extract_charged_amount(payload.data.payment_request),
+        )
 
     settlement_currency, settlement_rate, source = _extract_settlement_details(payload)
 
@@ -1295,18 +1537,11 @@ async def _handle_regular_payment(
 async def _handle_payment_request_expired(
     payload: SimpleFIWebhookPayload,
     db: Session,
-    webhook_cache: WebhookCache,
 ) -> dict:
     """Handle SimpleFI payment request expiration webhooks."""
     from loguru import logger
 
     payment_request_id = payload.data.payment_request.id
-    fingerprint = f"simplefi:{payment_request_id}:{payload.event_type}"
-    if not webhook_cache.add(fingerprint):
-        logger.info(
-            "Webhook already processed (fingerprint: %s). Skipping...", fingerprint
-        )
-        return {"message": "Webhook already processed"}
 
     payment = payments_crud.get_by_external_id(db, payment_request_id)
     if not payment:
@@ -1317,6 +1552,10 @@ async def _handle_payment_request_expired(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Payment not found",
         )
+
+    # Read the status under the row lock so an approval racing this expiry is
+    # never overwritten.
+    _lock_payment(db, payment)
 
     if payment.status == PaymentStatus.APPROVED.value:
         logger.warning(
@@ -1447,7 +1686,6 @@ async def _handle_fee_payment_approved(
 async def _handle_installment_payment(
     payload: SimpleFIWebhookPayload,
     db: Session,
-    webhook_cache: WebhookCache,
 ) -> dict:
     """Handle new_payment/new_card_payment for installment plans."""
     from datetime import UTC, datetime
@@ -1460,11 +1698,6 @@ async def _handle_installment_payment(
     installment_plan_id = payment_request.installment_plan_id
     new_payment = payload.data.new_payment
     payment_request_id = payment_request.id
-
-    fingerprint = f"simplefi:installment:{installment_plan_id}:{payment_request_id}"
-    if not webhook_cache.add(fingerprint):
-        logger.info("Webhook already processed. Skipping...")
-        return {"message": "Webhook already processed"}
 
     logger.info(
         "Installment payment: plan_id=%s, payment_request_id=%s",
@@ -1484,14 +1717,18 @@ async def _handle_installment_payment(
             detail="Payment not found",
         )
 
-    # Defence-in-depth dedupe: the redis-backed fingerprint above stops the
-    # common case (same webhook re-delivered), but it doesn't survive cache
-    # eviction or a deploy that clears state. If we already inserted an
-    # installment row for this payment_request_id, skip — don't double-count.
+    # Serialize with other installment/plan events for this payment so the
+    # row count below is authoritative.
+    _lock_payment(db, payment)
+
+    # Idempotency: if we already inserted an installment row for this
+    # payment_request_id, skip — don't double-count. The webhook cache only
+    # avoids redundant work; this check (under the row lock) is authoritative.
+    recorded_installments = list(payment.installments or [])
     existing = next(
         (
             i
-            for i in payment.installments
+            for i in recorded_installments
             if i.external_payment_id == payment_request_id
         ),
         None,
@@ -1504,6 +1741,15 @@ async def _handle_installment_payment(
             payment.id,
         )
         return {"message": "Installment payment already recorded"}
+
+    if payment.status in _CLOSED_PAYMENT_STATUSES:
+        return await _record_approval_on_closed_payment(
+            db,
+            payment,
+            event_type=payload.event_type,
+            external_payment_id=payment_request_id,
+            amount_charged=_installment_charged_amount(payment_request),
+        )
 
     # Extract payment details
     settlement_currency, settlement_rate, source = _extract_settlement_details(payload)
@@ -1524,8 +1770,11 @@ async def _handle_installment_payment(
         currency = new_payment.coin if new_payment else "USD"
         paid_at = datetime.now(UTC)
 
-    # Create PaymentInstallments record
-    installment_number = len(payment.installments) + 1
+    # "First installment" is decided by the recorded rows, not by the counter:
+    # activation/completion may already have synced installments_paid from
+    # SimpleFI's plan before this installment's own webhook arrives.
+    is_first_installment = not recorded_installments
+    installment_number = len(recorded_installments) + 1
     installment = PaymentInstallments(
         tenant_id=payment.tenant_id,
         payment_id=payment.id,
@@ -1536,6 +1785,18 @@ async def _handle_installment_payment(
         paid_at=paid_at,
     )
     db.add(installment)
+    try:
+        db.flush()
+    except IntegrityError:
+        # UNIQUE (payment_id, external_payment_id): a concurrent delivery
+        # already recorded this installment. Idempotent no-op.
+        db.rollback()
+        logger.info(
+            "Installment payment_request_id={} already recorded for payment {} (unique constraint); skipping",
+            payment_request_id,
+            payment.id,
+        )
+        return {"message": "Installment payment already recorded"}
 
     # Accumulate the fiat total actually charged across installments. Uses the
     # payment request's charged amount, not the raw installment row amount —
@@ -1544,10 +1805,13 @@ async def _handle_installment_payment(
         payment.amount_charged or Decimal("0")
     ) + _installment_charged_amount(payment_request)
 
+    # Count = recorded rows. ``max`` keeps this idempotent and never lowers a
+    # value another event already synced.
+    payment.installments_paid = max(payment.installments_paid or 0, installment_number)
+
     # First installment: approve payment to assign products
-    is_first_installment = (payment.installments_paid or 0) == 0
     payment_approved = False
-    if is_first_installment and payment.status != "approved":
+    if is_first_installment and payment.status != PaymentStatus.APPROVED.value:
         payment = payments_crud.approve_payment(
             db,
             payment.id,
@@ -1557,9 +1821,13 @@ async def _handle_installment_payment(
         )
         payment_approved = True
         logger.info("First installment received - payment {} approved", payment.id)
+        # approve_payment re-reads the row (FOR UPDATE + populate_existing) and
+        # commits; re-apply on top of whatever it read so a concurrent update
+        # can never be lowered or incremented twice.
+        payment.installments_paid = max(
+            payment.installments_paid or 0, installment_number
+        )
 
-    # Increment installments_paid
-    payment.installments_paid = (payment.installments_paid or 0) + 1
     db.commit()
 
     if payment_approved:
@@ -1579,7 +1847,6 @@ async def _handle_installment_payment(
 async def _handle_installment_plan_completed(
     raw_body: dict,
     db: Session,
-    webhook_cache: WebhookCache,
 ) -> dict:
     """Handle the installment_plan_completed webhook event."""
     from loguru import logger
@@ -1587,11 +1854,6 @@ async def _handle_installment_plan_completed(
     payload = SimpleFIInstallmentPlanPayload(**raw_body)
     entity_id = payload.entity_id
     event_type = payload.event_type
-
-    fingerprint = f"simplefi:installment:{entity_id}:{event_type}"
-    if not webhook_cache.add(fingerprint):
-        logger.info("Webhook already processed. Skipping...")
-        return {"message": "Webhook already processed"}
 
     logger.info("Installment plan completed: {}", entity_id)
 
@@ -1611,6 +1873,7 @@ async def _handle_installment_plan_completed(
         )
 
     installment_plan = payload.data.installment_plan
+    _lock_payment(db, payment)
 
     # Idempotent: if already approved, only sync installments_paid. The
     # confirmation email was sent when the first installment approved payment.
@@ -1618,15 +1881,28 @@ async def _handle_installment_plan_completed(
         logger.info(
             "Payment %s already approved, syncing installments_paid", payment.id
         )
-        payment.installments_paid = installment_plan.paid_installments_count
+        payment.installments_paid = _synced_installments_paid(
+            payment, installment_plan.paid_installments_count
+        )
         db.commit()
         return {"message": "Installment plan completed - count synced"}
+
+    if payment.status in _CLOSED_PAYMENT_STATUSES:
+        return await _record_approval_on_closed_payment(
+            db,
+            payment,
+            event_type=event_type,
+            external_payment_id=entity_id,
+            amount_charged=None,
+        )
 
     # Edge case: plan completed but payment not approved
     logger.warning(
         "Payment %s not approved when installment_plan_completed received", payment.id
     )
-    payment.installments_paid = installment_plan.paid_installments_count
+    payment.installments_paid = _synced_installments_paid(
+        payment, installment_plan.paid_installments_count
+    )
     payment = payments_crud.approve_payment(db, payment.id)
     await _send_payment_confirmed_email_best_effort(payment, db_session=db)
 
@@ -1636,19 +1912,12 @@ async def _handle_installment_plan_completed(
 async def _handle_installment_plan_activated(
     raw_body: dict,
     db: Session,
-    webhook_cache: WebhookCache,
 ) -> dict:
     """Handle the installment_plan_activated webhook event."""
     from loguru import logger
 
     payload = SimpleFIInstallmentPlanPayload(**raw_body)
     entity_id = payload.entity_id
-    event_type = payload.event_type
-
-    fingerprint = f"simplefi:installment:{entity_id}:{event_type}"
-    if not webhook_cache.add(fingerprint):
-        logger.info("Webhook already processed. Skipping...")
-        return {"message": "Webhook already processed"}
 
     logger.info("Installment plan activated: {}", entity_id)
 
@@ -1662,18 +1931,19 @@ async def _handle_installment_plan_activated(
 
     installment_plan = payload.data.installment_plan
     new_total = installment_plan.number_of_installments
-    new_paid = installment_plan.paid_installments_count
     plan_source = _plan_payment_source(installment_plan)
+    _lock_payment(db, payment)
+    new_paid = _synced_installments_paid(
+        payment, installment_plan.paid_installments_count
+    )
 
-    # Idempotent. The fingerprint above catches the redis-cached case, but if
-    # SimpleFi re-delivers after a cache eviction we should still no-op
-    # cleanly. A *changed* number_of_installments would mean the buyer somehow
+    # Idempotent: a re-delivered activation must no-op cleanly. A *changed* number_of_installments would mean the buyer somehow
     # re-picked after activation — surface that as a warning rather than
     # silently overwriting, since downstream installment-counting depends on it.
     if payment.installments_total is not None:
         if payment.installments_total == new_total:
             changed = False
-            if getattr(payment, "installments_paid", new_paid) != new_paid:
+            if payment.installments_paid != new_paid:
                 payment.installments_paid = new_paid
                 changed = True
             if (
@@ -1731,19 +2001,12 @@ async def _handle_installment_plan_activated(
 async def _handle_installment_plan_cancelled(
     raw_body: dict,
     db: Session,
-    webhook_cache: WebhookCache,
 ) -> dict:
     """Handle the installment_plan_cancelled webhook event."""
     from loguru import logger
 
     payload = SimpleFIInstallmentPlanPayload(**raw_body)
     entity_id = payload.entity_id
-    event_type = payload.event_type
-
-    fingerprint = f"simplefi:installment:{entity_id}:{event_type}"
-    if not webhook_cache.add(fingerprint):
-        logger.info("Webhook already processed. Skipping...")
-        return {"message": "Webhook already processed"}
 
     logger.info("Installment plan cancelled: {}", entity_id)
 
@@ -1755,6 +2018,9 @@ async def _handle_installment_plan_cancelled(
             detail="Payment not found",
         )
 
+    # Read the status under the row lock so a cancellation racing the first
+    # installment (or a duplicate delivery) is applied exactly once.
+    _lock_payment(db, payment)
     old_status = payment.status
 
     # Idempotent: skip if already cancelled. The early return also keeps us

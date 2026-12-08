@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block title %}Payment approved after it was closed{% endblock %}
+
+{% block content %}
+<h1>Payment needs review</h1>
+
+<p>
+    {{ provider }} approved a charge for a payment that is
+    <strong>{{ payment_status }}</strong> in {{ project_name }}. The payment was
+    <strong>not</strong> approved automatically: its stock, coupon and credit
+    holds were already released when it was closed.
+</p>
+
+<div style="background-color: #f8f9fa; border-radius: 8px; padding: 20px; margin: 20px 0;">
+    <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+            <td style="padding: 6px 0; color: #666;">Organization</td>
+            <td style="padding: 6px 0; font-weight: 600; text-align: right;">{{ tenant_name }}</td>
+        </tr>
+        {% if popup_name %}
+        <tr>
+            <td style="padding: 6px 0; color: #666;">Gathering</td>
+            <td style="padding: 6px 0; font-weight: 600; text-align: right;">{{ popup_name }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+            <td style="padding: 6px 0; color: #666;">Payment ID</td>
+            <td style="padding: 6px 0; font-family: monospace; text-align: right;">{{ payment_id }}</td>
+        </tr>
+        <tr>
+            <td style="padding: 6px 0; color: #666;">Local status</td>
+            <td style="padding: 6px 0; text-align: right;">{{ payment_status }}</td>
+        </tr>
+        {% if payment_external_id %}
+        <tr>
+            <td style="padding: 6px 0; color: #666;">{{ provider }} payment</td>
+            <td style="padding: 6px 0; font-family: monospace; text-align: right;">{{ payment_external_id }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+            <td style="padding: 6px 0; color: #666;">{{ provider }} charge</td>
+            <td style="padding: 6px 0; font-family: monospace; text-align: right;">{{ external_payment_id }}</td>
+        </tr>
+        {% if amount %}
+        <tr>
+            <td style="padding: 6px 0; color: #666;">Amount charged</td>
+            <td style="padding: 6px 0; text-align: right;">{{ amount }} {{ currency }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+            <td style="padding: 6px 0; color: #666;">Event</td>
+            <td style="padding: 6px 0; text-align: right;">{{ event_type }}</td>
+        </tr>
+        <tr>
+            <td style="padding: 6px 0; color: #666;">Received</td>
+            <td style="padding: 6px 0; text-align: right;">{{ occurred_at }}</td>
+        </tr>
+    </table>
+</div>
+
+<p>
+    <strong>Action required:</strong> decide whether to approve this payment
+    manually or refund the charge in {{ provider }}.
+</p>
+
+{% if backoffice_url %}
+<p>
+    <a href="{{ backoffice_url }}">Find the payment in the backoffice</a>
+    (select the organization and gathering above first). The event is also
+    listed under Activity as "Late payment approval (needs review)".
+</p>
+{% endif %}
+{% endblock %}

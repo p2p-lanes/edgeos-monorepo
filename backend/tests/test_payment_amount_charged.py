@@ -36,17 +36,6 @@ from app.api.payment.schemas import (
 payment_router_module = importlib.import_module("app.api.payment.router")
 
 
-class FakeWebhookCache:
-    def __init__(self) -> None:
-        self.fingerprints: set[str] = set()
-
-    def add(self, fingerprint: str) -> bool:
-        if fingerprint in self.fingerprints:
-            return False
-        self.fingerprints.add(fingerprint)
-        return True
-
-
 class FakeDBSession:
     def __init__(self) -> None:
         self.committed = 0
@@ -55,6 +44,15 @@ class FakeDBSession:
         self.committed += 1
 
     def add(self, _obj) -> None:
+        pass
+
+    def flush(self) -> None:
+        pass
+
+    def rollback(self) -> None:
+        pass
+
+    def refresh(self, _obj, **_kwargs) -> None:
         pass
 
 
@@ -210,7 +208,6 @@ def test_regular_payment_approval_records_amount_charged(monkeypatch) -> None:
         _handle_regular_payment(
             _make_regular_card_payload(pr_id, 75.0),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
 
@@ -241,7 +238,7 @@ def test_regular_payment_expiry_leaves_amount_charged_null(monkeypatch) -> None:
     payload = _make_regular_card_payload(pr_id, 75.0)
     payload.data.payment_request.status = "expired"
 
-    asyncio.run(_handle_regular_payment(payload, FakeDBSession(), FakeWebhookCache()))
+    asyncio.run(_handle_regular_payment(payload, FakeDBSession()))
 
     assert payment.status == PaymentStatus.EXPIRED.value
     assert payment.amount_charged is None
@@ -304,7 +301,6 @@ def test_installment_payments_accumulate_amount_charged(monkeypatch) -> None:
         _handle_installment_payment(
             _make_installment_payload(plan_id, "pr-charge-1", amount_paid=75.0),
             db,
-            FakeWebhookCache(),
         )
     )
     assert payment.amount_charged == Decimal("75.0")
@@ -319,7 +315,6 @@ def test_installment_payments_accumulate_amount_charged(monkeypatch) -> None:
         _handle_installment_payment(
             _make_installment_payload(plan_id, "pr-charge-2", amount_paid=75.0),
             db,
-            FakeWebhookCache(),
         )
     )
     assert payment.amount_charged == Decimal("150.0")

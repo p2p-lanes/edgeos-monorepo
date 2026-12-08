@@ -24,6 +24,7 @@ from app.services.email.templates import (
     EventUpdatedContext,
     LoginCodeHumanContext,
     LoginCodeUserContext,
+    PaymentApprovalNeedsReviewContext,
     PaymentAttendeeItem,
     PaymentConfirmedContext,
     PaymentProductItem,
@@ -57,6 +58,7 @@ __all__ = [
     "EditPassesConfirmedContext",
     "PaymentProductItem",
     "PaymentAttendeeItem",
+    "PaymentApprovalNeedsReviewContext",
     # Event contexts
     "EventInvitationContext",
     "EventUpdatedContext",

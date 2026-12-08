@@ -256,6 +256,13 @@ class PaymentInstallments(SQLModel, table=True):
     """Individual installment records for installment plan payments."""
 
     __tablename__ = "payment_installments"
+    __table_args__ = (
+        UniqueConstraint(
+            "payment_id",
+            "external_payment_id",
+            name="uq_payment_installments_payment_external_payment_id",
+        ),
+    )
 
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,

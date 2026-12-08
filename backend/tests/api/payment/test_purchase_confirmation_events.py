@@ -20,6 +20,7 @@ from app.api.outbound_webhook.models import OutboundWebhook
 from app.api.payment.crud import payments_crud
 from app.api.payment.models import PaymentProducts, Payments
 from app.api.payment.schemas import PaymentStatus
+from app.core.redis import WebhookClaim
 from app.core.security import create_access_token
 from app.services import ga4_mp, meta_capi, outbound_webhooks, payment_notifications
 from app.services.background_tasks import drain
@@ -125,7 +126,11 @@ def confirmed_purchase(client, db, test_engine, tenant_a, monkeypatch):
     monkeypatch.setattr(
         "app.services.simplefi.get_simplefi_client", lambda _key: provider
     )
-    monkeypatch.setattr("app.core.redis.webhook_cache.add", lambda _key: True)
+    # Replays must reach the handlers: the database is the idempotency guard.
+    monkeypatch.setattr(
+        "app.core.redis.webhook_cache.claim",
+        lambda _fingerprint: (WebhookClaim.ACQUIRED, "token"),
+    )
     headers = {
         "Authorization": f"Bearer {create_access_token(subject=human.id, token_type='human')}",
         "X-Tenant-Id": str(tenant_a.id),

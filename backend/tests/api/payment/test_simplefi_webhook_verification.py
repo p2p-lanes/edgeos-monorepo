@@ -23,6 +23,7 @@ from app.api.payment.simplefi_verification import (
     verified_webhook_body,
 )
 from app.api.tenant.models import Tenants
+from app.core.redis import WebhookClaim
 from tests._simplefi import (
     TEST_SIMPLEFI_API_KEY,
     TEST_SIMPLEFI_MERCHANT_ID,
@@ -540,7 +541,11 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
         return fake
 
     monkeypatch.setattr("app.services.simplefi.get_simplefi_client", factory)
-    monkeypatch.setattr("app.core.redis.webhook_cache.add", lambda _key: True)
+    # Exercise the handlers on every delivery: the database is the guard.
+    monkeypatch.setattr(
+        "app.core.redis.webhook_cache.claim",
+        lambda _fingerprint: (WebhookClaim.ACQUIRED, "token"),
+    )
     fake.api_keys = keys  # type: ignore[attr-defined]
     return fake
 

@@ -78,6 +78,19 @@ class SimpleFIPaymentRequestStatus(BaseModel):
     paid_installments_count: int | None = None
 
 
+def _log_path(endpoint: str) -> str:
+    """Endpoint path without its query string, safe to log."""
+    return urllib.parse.urlsplit(endpoint).path
+
+
+def _resource_id(data: object) -> str | None:
+    if isinstance(data, dict):
+        value = data.get("id")
+        if isinstance(value, str | int):
+            return str(value)
+    return None
+
+
 class SimpleFIClient:
     """Client for interacting with SimpleFI payment API."""
 
@@ -126,10 +139,23 @@ class SimpleFIClient:
 
         with httpx.Client(timeout=self.timeout) as client:
             response = client.request(method, url, json=json, headers=headers)
-            logger.info(
-                "SimpleFI API response status: {}, body: {}",
+            # Never log the response body: provider payloads can contain
+            # personal data (buyer emails, names, card metadata).
+            if response.is_success:
+                data = response.json()
+                logger.info(
+                    "SimpleFI {} {} -> {} id={}",
+                    method,
+                    _log_path(endpoint),
+                    response.status_code,
+                    _resource_id(data),
+                )
+                return data
+            logger.warning(
+                "SimpleFI {} {} -> {}",
+                method,
+                _log_path(endpoint),
                 response.status_code,
-                response.text,
             )
             response.raise_for_status()
             return response.json()
@@ -383,7 +409,7 @@ class SimpleFIClient:
         logger.info(
             "SimpleFI {} {} -> {}",
             method,
-            url,
+            _log_path(endpoint),
             response.status_code,
         )
         return response

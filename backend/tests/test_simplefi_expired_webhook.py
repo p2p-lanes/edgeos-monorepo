@@ -8,15 +8,11 @@ from app.api.payment.schemas import PaymentStatus, SimpleFIWebhookPayload
 payment_router_module = importlib.import_module("app.api.payment.router")
 
 
-class FakeWebhookCache:
-    def __init__(self) -> None:
-        self.fingerprints: set[str] = set()
+class _LockableDB:
+    """Stand-in session: the handler only takes a row lock on it."""
 
-    def add(self, fingerprint: str) -> bool:
-        if fingerprint in self.fingerprints:
-            return False
-        self.fingerprints.add(fingerprint)
-        return True
+    def refresh(self, _obj, **_kwargs) -> None:
+        pass
 
 
 def _make_expired_payload(payment_request_id: str) -> SimpleFIWebhookPayload:
@@ -75,8 +71,7 @@ def test_payment_request_expired_webhook_marks_pending_payment_expired(
     result = asyncio.run(
         _handle_payment_request_expired(
             _make_expired_payload(external_id),
-            object(),
-            FakeWebhookCache(),
+            _LockableDB(),
         )
     )
 
@@ -107,8 +102,7 @@ def test_payment_request_expired_webhook_does_not_expire_approved_payment(
     result = asyncio.run(
         _handle_payment_request_expired(
             _make_expired_payload(external_id),
-            object(),
-            FakeWebhookCache(),
+            _LockableDB(),
         )
     )
 
