@@ -29,15 +29,11 @@ from app.api.payment.schemas import PaymentStatus, SimpleFIWebhookPayload
 payment_router_module = importlib.import_module("app.api.payment.router")
 
 
-class FakeWebhookCache:
-    def __init__(self) -> None:
-        self.fingerprints: set[str] = set()
+class _LockableDB:
+    """Stand-in session: the handler only takes a row lock on it."""
 
-    def add(self, fingerprint: str) -> bool:
-        if fingerprint in self.fingerprints:
-            return False
-        self.fingerprints.add(fingerprint)
-        return True
+    def refresh(self, _obj, **_kwargs) -> None:
+        pass
 
 
 def _make_new_payment_payload(
@@ -109,8 +105,7 @@ def test_non_approved_new_payment_calls_update_status_not_update(monkeypatch) ->
     result = asyncio.run(
         _handle_regular_payment(
             _make_new_payment_payload(external_id, provider_status="expired"),
-            object(),
-            FakeWebhookCache(),
+            _LockableDB(),
         )
     )
 
@@ -156,8 +151,7 @@ def test_non_approved_new_card_payment_calls_update_status(monkeypatch) -> None:
                 provider_status="expired",
                 event_type="new_card_payment",
             ),
-            object(),
-            FakeWebhookCache(),
+            _LockableDB(),
         )
     )
 

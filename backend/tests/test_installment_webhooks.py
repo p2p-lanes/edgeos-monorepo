@@ -33,17 +33,6 @@ from app.api.payment.schemas import (
 payment_router_module = importlib.import_module("app.api.payment.router")
 
 
-class FakeWebhookCache:
-    def __init__(self) -> None:
-        self.fingerprints: set[str] = set()
-
-    def add(self, fingerprint: str) -> bool:
-        if fingerprint in self.fingerprints:
-            return False
-        self.fingerprints.add(fingerprint)
-        return True
-
-
 class FakeDBSession:
     """Captures commit() calls; the handlers don't otherwise touch the session."""
 
@@ -120,7 +109,6 @@ def test_cancel_pending_plan_restores_stock(monkeypatch) -> None:
         _handle_installment_plan_cancelled(
             _make_cancel_payload(plan_id),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
 
@@ -163,7 +151,6 @@ def test_cancel_approved_plan_revokes_products_and_restores_stock(
         _handle_installment_plan_cancelled(
             _make_cancel_payload(plan_id),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
 
@@ -200,7 +187,6 @@ def test_cancel_already_cancelled_plan_is_idempotent(monkeypatch) -> None:
         _handle_installment_plan_cancelled(
             _make_cancel_payload(plan_id),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
     assert result == {"message": "Payment already cancelled"}
@@ -286,7 +272,6 @@ def test_first_installment_sends_confirmation_after_commit(monkeypatch) -> None:
         _handle_installment_payment(
             _make_installment_payload(plan_id, "pr-confirm-1"),
             db,
-            FakeWebhookCache(),
         )
     )
 
@@ -331,7 +316,6 @@ def test_later_installment_does_not_send_confirmation(monkeypatch) -> None:
         _handle_installment_payment(
             _make_installment_payload(plan_id, "pr-confirm-second"),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
 
@@ -378,7 +362,6 @@ def test_installment_payment_dedupes_by_external_payment_id(monkeypatch) -> None
         _handle_installment_payment(
             _make_installment_payload(plan_id, pr_id),
             db,
-            FakeWebhookCache(),
         )
     )
 
@@ -440,9 +423,7 @@ def test_completed_plan_does_not_resend_confirmation(monkeypatch) -> None:
     db = FakeDBSession()
 
     result = asyncio.run(
-        _handle_installment_plan_completed(
-            _make_completed_payload(plan_id), db, FakeWebhookCache()
-        )
+        _handle_installment_plan_completed(_make_completed_payload(plan_id), db)
     )
 
     assert result == {"message": "Installment plan completed - count synced"}
@@ -483,9 +464,7 @@ def test_completed_plan_still_confirms_when_it_approves_payment(monkeypatch) -> 
     db = FakeDBSession()
 
     result = asyncio.run(
-        _handle_installment_plan_completed(
-            _make_completed_payload(plan_id), db, FakeWebhookCache()
-        )
+        _handle_installment_plan_completed(_make_completed_payload(plan_id), db)
     )
 
     assert result == {"message": "Installment plan payment approved successfully"}
@@ -547,7 +526,6 @@ def test_activated_idempotent_when_total_already_matches(monkeypatch) -> None:
         _handle_installment_plan_activated(
             _make_activated_payload(plan_id, 6),
             db,
-            FakeWebhookCache(),
         )
     )
     assert result == {"message": "Installment plan already activated"}
@@ -584,7 +562,6 @@ def test_activated_redelivery_syncs_paid_count_and_source(monkeypatch) -> None:
                 stripe_subscription_id="sub_123",
             ),
             db,
-            FakeWebhookCache(),
         )
     )
 
@@ -617,7 +594,7 @@ def test_activated_payload_without_plain_plan_id_is_accepted(monkeypatch) -> Non
     monkeypatch.setattr(payment_router_module, "payments_crud", FakePaymentsCRUD())
 
     db = FakeDBSession()
-    asyncio.run(_handle_installment_plan_activated(payload, db, FakeWebhookCache()))
+    asyncio.run(_handle_installment_plan_activated(payload, db))
 
     assert payment.installments_total == 5
     assert payment.installments_paid == 0
@@ -647,7 +624,6 @@ def test_activated_logs_warning_on_divergent_total(monkeypatch) -> None:
         _handle_installment_plan_activated(
             _make_activated_payload(plan_id, 6),
             db,
-            FakeWebhookCache(),
         )
     )
     assert payment.installments_total == 6
@@ -674,7 +650,6 @@ def test_activated_first_time_writes_total(monkeypatch) -> None:
         _handle_installment_plan_activated(
             _make_activated_payload(plan_id, 3),
             db,
-            FakeWebhookCache(),
         )
     )
     assert payment.installments_total == 3
@@ -705,7 +680,6 @@ def test_activated_single_installment_normalizes_flag(monkeypatch) -> None:
         _handle_installment_plan_activated(
             _make_activated_payload(plan_id, 1),
             db,
-            FakeWebhookCache(),
         )
     )
     assert payment.installments_total == 1
@@ -741,7 +715,6 @@ def test_activated_card_stripe_plan_sets_source(monkeypatch) -> None:
                 stripe_subscription_id="sub_123",
             ),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
     assert payment.source == "Stripe"
@@ -768,7 +741,6 @@ def test_activated_crypto_plan_sets_source(monkeypatch) -> None:
         _handle_installment_plan_activated(
             _make_activated_payload(plan_id, 6, payment_method="CRYPTO"),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
     assert payment.source == "Crypto"
@@ -796,7 +768,6 @@ def test_activated_without_payment_method_leaves_source(monkeypatch) -> None:
         _handle_installment_plan_activated(
             _make_activated_payload(plan_id, 6),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
     assert payment.source == "SimpleFI"
@@ -836,7 +807,6 @@ def test_installment_settlement_does_not_downgrade_source(monkeypatch) -> None:
         _handle_installment_payment(
             _make_installment_payload(plan_id, "pr-src-race-1"),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
     assert captured["source"] == "Stripe"
@@ -862,7 +832,6 @@ def test_activated_multi_installment_keeps_flag(monkeypatch) -> None:
         _handle_installment_plan_activated(
             _make_activated_payload(plan_id, 6),
             FakeDBSession(),
-            FakeWebhookCache(),
         )
     )
     assert payment.installments_total == 6

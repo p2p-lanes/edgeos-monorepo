@@ -40,6 +40,7 @@ from app.services.email.templates import (
     EventUpdatedContext,
     LoginCodeHumanContext,
     LoginCodeUserContext,
+    PaymentApprovalNeedsReviewContext,
     PaymentConfirmedContext,
     PurchaseReminderContext,
     SilentUndefined,
@@ -758,6 +759,26 @@ class EmailService:
             to=to,
             subject=subject,
             template_name=EmailTemplates.TRIAL_ENDED,
+            context=context.model_dump(exclude_none=True),
+            db_session=db_session,
+        )
+
+    async def send_payment_approval_needs_review(
+        self,
+        to: str,
+        subject: str,
+        context: PaymentApprovalNeedsReviewContext,
+        db_session: Session | None = None,
+    ) -> bool:
+        """Alert a platform superadmin about a late provider approval.
+
+        Internal, platform-level notice: always delivered via the global SMTP
+        fallback rather than the tenant's own SMTP.
+        """
+        return await self.send_template_email(
+            to=to,
+            subject=subject,
+            template_name=EmailTemplates.PAYMENT_APPROVAL_NEEDS_REVIEW,
             context=context.model_dump(exclude_none=True),
             db_session=db_session,
         )

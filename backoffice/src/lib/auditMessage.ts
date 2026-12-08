@@ -65,6 +65,8 @@ export function describeAuditAction(log: AuditLogPublic): string {
     }
     case "ticket.remove":
       return `Removed ticket "${asString(d.product_name) ?? "unknown"}"`
+    case "payment.approval_needs_review":
+      return `Payment approved by ${asString(d.provider) ?? "the provider"} after it was ${asString(d.payment_status) ?? "closed"}: needs review`
     case "ticket.grant": {
       const names = formatProductList(d.products)
       return names ? `Granted ${names}` : "Granted tickets"
@@ -121,4 +123,8 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "form.copied_to_flow", label: "Form copied to sales flow" },
   { value: "sales_flow.deleted", label: "Sales flow deleted" },
   { value: "popup.deleted", label: "Popup deleted" },
+  {
+    value: "payment.approval_needs_review",
+    label: "Late payment approval (needs review)",
+  },
 ]

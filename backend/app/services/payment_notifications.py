@@ -19,6 +19,7 @@ Internal helpers (module-private, prefixed with ``_``):
 
 from __future__ import annotations
 
+import datetime
 import uuid
 
 from loguru import logger
@@ -320,3 +321,87 @@ async def send_payment_confirmed_email_best_effort(payment, db_session=None) -> 
             "Failed to send payment confirmation email payment_id={}",
             getattr(payment, "id", ""),
         )
+
+
+async def send_payment_approval_review_alert_best_effort(
+    db_session: Session,
+    payment: Payments,
+    *,
+    provider: str,
+    event_type: str,
+    external_payment_id: str,
+    amount: str | None,
+    occurred_at: datetime.datetime,
+) -> None:
+    """Alert platform superadmins about a provider approval on a closed payment.
+
+    Called once, after the ``payment.approval_needs_review`` audit entry was
+    committed. Best-effort: any failure is logged and never propagates. The
+    alert carries payment and organization identifiers only, never the
+    buyer's personal data.
+    """
+    from urllib.parse import quote
+
+    from sqlmodel import not_
+
+    from app.api.shared.enums import UserRole
+    from app.api.tenant.models import Tenants
+    from app.api.user.models import Users
+    from app.core.config import settings
+    from app.services.email import PaymentApprovalNeedsReviewContext
+
+    try:
+        recipients = sorted(
+            set(
+                db_session.exec(
+                    select(Users.email).where(
+                        Users.role == UserRole.SUPERADMIN,
+                        not_(Users.deleted),
+                    )
+                ).all()
+            )
+        )
+        if not recipients:
+            logger.warning(
+                "No superadmin to alert about payment {} needing review", payment.id
+            )
+            return
+
+        tenant = db_session.get(Tenants, payment.tenant_id)
+        popup = payment.popup
+        backoffice = settings.BACKOFFICE_URL.rstrip("/")
+        backoffice_url = (
+            f"{backoffice}/payments?search={quote(payment.external_id, safe='')}"
+            if payment.external_id
+            else f"{backoffice}/activity"
+        )
+        context = PaymentApprovalNeedsReviewContext(
+            tenant_name=tenant.name if tenant else str(payment.tenant_id),
+            popup_name=popup.name if popup else None,
+            payment_id=str(payment.id),
+            payment_status=payment.status,
+            provider=provider,
+            event_type=event_type,
+            external_payment_id=external_payment_id,
+            payment_external_id=payment.external_id,
+            amount=amount,
+            currency=payment.currency,
+            occurred_at=occurred_at.strftime("%Y-%m-%d %H:%M UTC"),
+            backoffice_url=backoffice_url,
+        )
+        subject = f"[{settings.PROJECT_NAME}] Payment needs review: approved after {payment.status}"
+        email_service = get_email_service()
+        for to in recipients:
+            sent = await email_service.send_payment_approval_needs_review(
+                to=to,
+                subject=subject,
+                context=context,
+                db_session=db_session,
+            )
+            if not sent:
+                logger.error(
+                    "Payment review alert not delivered to a superadmin (payment {})",
+                    payment.id,
+                )
+    except Exception:  # noqa: BLE001 — alerting must never affect the webhook
+        logger.exception("Failed to send payment review alert (payment {})", payment.id)
