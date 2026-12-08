@@ -57,6 +57,15 @@ class FakeDBSession:
     def add(self, _obj) -> None:
         pass
 
+    def flush(self) -> None:
+        pass
+
+    def rollback(self) -> None:
+        pass
+
+    def refresh(self, _obj, **_kwargs) -> None:
+        pass
+
 
 def _payment_request_dict(
     pr_id: str = "pr-1",

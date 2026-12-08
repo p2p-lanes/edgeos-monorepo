@@ -56,6 +56,15 @@ class FakeDBSession:
     def add(self, _obj) -> None:  # noqa: D401 — sqlmodel compat for installment add
         pass
 
+    def flush(self) -> None:
+        pass
+
+    def rollback(self) -> None:
+        pass
+
+    def refresh(self, _obj, **_kwargs) -> None:
+        pass
+
 
 # ----------------------------------------------------------------------------
 # _handle_installment_plan_cancelled
@@ -524,6 +533,7 @@ def test_activated_idempotent_when_total_already_matches(monkeypatch) -> None:
         id="payment-act-1",
         external_id=plan_id,
         installments_total=6,
+        installments_paid=0,
     )
 
     class FakePaymentsCRUD:
@@ -596,6 +606,7 @@ def test_activated_payload_without_plain_plan_id_is_accepted(monkeypatch) -> Non
     payment = SimpleNamespace(
         id="payment-act-no-plain-id",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=None,
     )
 
@@ -621,6 +632,7 @@ def test_activated_logs_warning_on_divergent_total(monkeypatch) -> None:
     payment = SimpleNamespace(
         id="payment-act-2",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=4,
     )
 
@@ -647,6 +659,7 @@ def test_activated_first_time_writes_total(monkeypatch) -> None:
     payment = SimpleNamespace(
         id="payment-act-3",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=None,
     )
 
@@ -676,6 +689,7 @@ def test_activated_single_installment_normalizes_flag(monkeypatch) -> None:
     payment = SimpleNamespace(
         id="payment-act-payfull",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=None,
         is_installment_plan=True,
     )
@@ -706,6 +720,7 @@ def test_activated_card_stripe_plan_sets_source(monkeypatch) -> None:
     payment = SimpleNamespace(
         id="payment-act-src-stripe",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=None,
         is_installment_plan=True,
         source="SimpleFI",
@@ -737,6 +752,7 @@ def test_activated_crypto_plan_sets_source(monkeypatch) -> None:
     payment = SimpleNamespace(
         id="payment-act-src-crypto",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=None,
         is_installment_plan=True,
         source="SimpleFI",
@@ -764,6 +780,7 @@ def test_activated_without_payment_method_leaves_source(monkeypatch) -> None:
     payment = SimpleNamespace(
         id="payment-act-src-none",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=None,
         is_installment_plan=True,
         source="SimpleFI",
@@ -830,6 +847,7 @@ def test_activated_multi_installment_keeps_flag(monkeypatch) -> None:
     payment = SimpleNamespace(
         id="payment-act-multi",
         external_id=plan_id,
+        installments_paid=None,
         installments_total=None,
         is_installment_plan=True,
     )

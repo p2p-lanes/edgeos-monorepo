@@ -6,6 +6,7 @@ from ipaddress import ip_address
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
@@ -481,6 +482,37 @@ def _require_application_id(application_id: uuid.UUID | None) -> uuid.UUID:
             detail="Application id is required",
         )
     return application_id
+
+
+def _lock_payment_for_installments(db: Session, payment: Payments) -> None:
+    """Reload ``payment`` under a row lock so installment webhooks serialize.
+
+    Installment, activation and completion events for the same plan can arrive
+    concurrently. Locking the parent payment row before reading its recorded
+    installments makes the row count, ``installments_paid`` and the
+    "first installment" decision consistent across those handlers.
+    """
+    db.refresh(payment, with_for_update=True)
+
+
+def _recorded_installments_count(payment: Payments) -> int:
+    return len(getattr(payment, "installments", None) or [])
+
+
+def _synced_installments_paid(payment: Payments, reported_paid: int | None) -> int:
+    """Counter value for plan-level events (activation / completion).
+
+    ``installments_paid`` must track the recorded ``payment_installments``
+    rows regardless of event order. Plan-level events never lower the counter
+    and never push it past the recorded rows; SimpleFI's
+    ``paid_installments_count`` is only used while no installment row exists
+    yet (the installment webhook then converges via ``max``).
+    """
+    current = payment.installments_paid or 0
+    recorded = _recorded_installments_count(payment)
+    if recorded:
+        return max(current, recorded)
+    return max(current, reported_paid or 0)
 
 
 def _require_external_id(external_id: str | None) -> str:
@@ -1484,14 +1516,19 @@ async def _handle_installment_payment(
             detail="Payment not found",
         )
 
+    # Serialize with other installment/plan events for this payment so the
+    # row count below is authoritative.
+    _lock_payment_for_installments(db, payment)
+
     # Defence-in-depth dedupe: the redis-backed fingerprint above stops the
     # common case (same webhook re-delivered), but it doesn't survive cache
     # eviction or a deploy that clears state. If we already inserted an
     # installment row for this payment_request_id, skip — don't double-count.
+    recorded_installments = list(payment.installments or [])
     existing = next(
         (
             i
-            for i in payment.installments
+            for i in recorded_installments
             if i.external_payment_id == payment_request_id
         ),
         None,
@@ -1524,8 +1561,11 @@ async def _handle_installment_payment(
         currency = new_payment.coin if new_payment else "USD"
         paid_at = datetime.now(UTC)
 
-    # Create PaymentInstallments record
-    installment_number = len(payment.installments) + 1
+    # "First installment" is decided by the recorded rows, not by the counter:
+    # activation/completion may already have synced installments_paid from
+    # SimpleFI's plan before this installment's own webhook arrives.
+    is_first_installment = not recorded_installments
+    installment_number = len(recorded_installments) + 1
     installment = PaymentInstallments(
         tenant_id=payment.tenant_id,
         payment_id=payment.id,
@@ -1536,6 +1576,18 @@ async def _handle_installment_payment(
         paid_at=paid_at,
     )
     db.add(installment)
+    try:
+        db.flush()
+    except IntegrityError:
+        # UNIQUE (payment_id, external_payment_id): a concurrent delivery
+        # already recorded this installment. Idempotent no-op.
+        db.rollback()
+        logger.info(
+            "Installment payment_request_id={} already recorded for payment {} (unique constraint); skipping",
+            payment_request_id,
+            payment.id,
+        )
+        return {"message": "Installment payment already recorded"}
 
     # Accumulate the fiat total actually charged across installments. Uses the
     # payment request's charged amount, not the raw installment row amount —
@@ -1544,10 +1596,13 @@ async def _handle_installment_payment(
         payment.amount_charged or Decimal("0")
     ) + _installment_charged_amount(payment_request)
 
+    # Count = recorded rows. ``max`` keeps this idempotent and never lowers a
+    # value another event already synced.
+    payment.installments_paid = max(payment.installments_paid or 0, installment_number)
+
     # First installment: approve payment to assign products
-    is_first_installment = (payment.installments_paid or 0) == 0
     payment_approved = False
-    if is_first_installment and payment.status != "approved":
+    if is_first_installment and payment.status != PaymentStatus.APPROVED.value:
         payment = payments_crud.approve_payment(
             db,
             payment.id,
@@ -1557,9 +1612,13 @@ async def _handle_installment_payment(
         )
         payment_approved = True
         logger.info("First installment received - payment {} approved", payment.id)
+        # approve_payment re-reads the row (FOR UPDATE + populate_existing) and
+        # commits; re-apply on top of whatever it read so a concurrent update
+        # can never be lowered or incremented twice.
+        payment.installments_paid = max(
+            payment.installments_paid or 0, installment_number
+        )
 
-    # Increment installments_paid
-    payment.installments_paid = (payment.installments_paid or 0) + 1
     db.commit()
 
     if payment_approved:
@@ -1611,6 +1670,7 @@ async def _handle_installment_plan_completed(
         )
 
     installment_plan = payload.data.installment_plan
+    _lock_payment_for_installments(db, payment)
 
     # Idempotent: if already approved, only sync installments_paid. The
     # confirmation email was sent when the first installment approved payment.
@@ -1618,7 +1678,9 @@ async def _handle_installment_plan_completed(
         logger.info(
             "Payment %s already approved, syncing installments_paid", payment.id
         )
-        payment.installments_paid = installment_plan.paid_installments_count
+        payment.installments_paid = _synced_installments_paid(
+            payment, installment_plan.paid_installments_count
+        )
         db.commit()
         return {"message": "Installment plan completed - count synced"}
 
@@ -1626,7 +1688,9 @@ async def _handle_installment_plan_completed(
     logger.warning(
         "Payment %s not approved when installment_plan_completed received", payment.id
     )
-    payment.installments_paid = installment_plan.paid_installments_count
+    payment.installments_paid = _synced_installments_paid(
+        payment, installment_plan.paid_installments_count
+    )
     payment = payments_crud.approve_payment(db, payment.id)
     await _send_payment_confirmed_email_best_effort(payment, db_session=db)
 
@@ -1662,8 +1726,11 @@ async def _handle_installment_plan_activated(
 
     installment_plan = payload.data.installment_plan
     new_total = installment_plan.number_of_installments
-    new_paid = installment_plan.paid_installments_count
     plan_source = _plan_payment_source(installment_plan)
+    _lock_payment_for_installments(db, payment)
+    new_paid = _synced_installments_paid(
+        payment, installment_plan.paid_installments_count
+    )
 
     # Idempotent. The fingerprint above catches the redis-cached case, but if
     # SimpleFi re-delivers after a cache eviction we should still no-op
@@ -1673,7 +1740,7 @@ async def _handle_installment_plan_activated(
     if payment.installments_total is not None:
         if payment.installments_total == new_total:
             changed = False
-            if getattr(payment, "installments_paid", new_paid) != new_paid:
+            if payment.installments_paid != new_paid:
                 payment.installments_paid = new_paid
                 changed = True
             if (
