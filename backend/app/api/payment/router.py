@@ -67,6 +67,7 @@ from app.services.email_helpers import send_application_status_email
 from app.services.payment_notifications import (  # noqa: F401
     _build_payment_confirmed_context,
     _send_payment_confirmed_email,
+    send_payment_approval_review_alert_best_effort,
 )
 from app.services.payment_notifications import (
     send_payment_confirmed_email_best_effort as _send_payment_confirmed_email_best_effort,
@@ -508,7 +509,7 @@ _CLOSED_PAYMENT_STATUSES = frozenset(
 )
 
 
-def _record_approval_on_closed_payment(
+async def _record_approval_on_closed_payment(
     db: Session,
     payment: Payments,
     *,
@@ -522,8 +523,12 @@ def _record_approval_on_closed_payment(
     holds were already released when it was closed. The event is logged and
     stored as an audit entry so an admin can resolve it. Recording is
     idempotent per provider charge, so retries do not duplicate the entry.
+    Platform superadmins get an email alert once, when the entry is first
+    created; the alert is best-effort and sent after the commit.
     Must be called with the payment row locked.
     """
+    from datetime import UTC, datetime
+
     from loguru import logger
 
     from app.api.audit_log.actor import actor_from_system
@@ -549,7 +554,10 @@ def _record_approval_on_closed_payment(
             col(AuditLog.details)["external_payment_id"].astext == external_payment_id,
         )
     ).first()
-    if already_recorded is None:
+    created = already_recorded is None
+    occurred_at = datetime.now(UTC)
+    amount = str(amount_charged) if amount_charged is not None else None
+    if created:
         audit_logs_crud.record(
             db,
             tenant_id=payment.tenant_id,
@@ -564,13 +572,22 @@ def _record_approval_on_closed_payment(
                 "provider": "SimpleFI",
                 "event_type": event_type,
                 "external_payment_id": external_payment_id,
-                "amount_charged": (
-                    str(amount_charged) if amount_charged is not None else None
-                ),
+                "amount_charged": amount,
                 "currency": payment.currency,
             },
         )
     db.commit()
+
+    if created:
+        await send_payment_approval_review_alert_best_effort(
+            db,
+            payment,
+            provider="SimpleFI",
+            event_type=event_type,
+            external_payment_id=external_payment_id,
+            amount=amount,
+            occurred_at=occurred_at,
+        )
     return {"message": "Payment approval requires manual review"}
 
 
@@ -1474,7 +1491,7 @@ async def _handle_regular_payment(
         payment_request_status == PaymentStatus.APPROVED.value
         and payment.status in _CLOSED_PAYMENT_STATUSES
     ):
-        return _record_approval_on_closed_payment(
+        return await _record_approval_on_closed_payment(
             db,
             payment,
             event_type=event_type,
@@ -1726,7 +1743,7 @@ async def _handle_installment_payment(
         return {"message": "Installment payment already recorded"}
 
     if payment.status in _CLOSED_PAYMENT_STATUSES:
-        return _record_approval_on_closed_payment(
+        return await _record_approval_on_closed_payment(
             db,
             payment,
             event_type=payload.event_type,
@@ -1871,7 +1888,7 @@ async def _handle_installment_plan_completed(
         return {"message": "Installment plan completed - count synced"}
 
     if payment.status in _CLOSED_PAYMENT_STATUSES:
-        return _record_approval_on_closed_payment(
+        return await _record_approval_on_closed_payment(
             db,
             payment,
             event_type=event_type,

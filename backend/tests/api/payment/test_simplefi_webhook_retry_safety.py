@@ -32,9 +32,12 @@ from app.api.payment.router import (
     confirm_my_payment,
 )
 from app.api.payment.schemas import PaymentStatus, SimpleFIWebhookPayload
+from app.api.shared.enums import UserRole
+from app.api.user.models import Users
 from app.core import redis as redis_module
 from app.core.redis import WebhookCache, WebhookClaim
 from app.services import payment_notifications
+from app.services.email import EmailService
 from tests.api.payment.test_purchase_confirmation_events import (
     confirmed_purchase,  # noqa: F401
 )
@@ -624,3 +627,152 @@ def test_unhandled_event_is_acknowledged_without_verification(
     assert response.json() == {
         "message": f"Event type {body['event_type']} not handled"
     }
+
+
+# ---------------------------------------------------------------------------
+# Superadmin alert for a late approval: once, best-effort, no buyer data
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def smtp(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Capture outgoing SMTP deliveries instead of sending them (all tests)."""
+    sent: list[dict[str, Any]] = []
+    state = SimpleNamespace(sent=sent, fail=None)
+
+    async def deliver(_self, *, to, subject, html_content, **_kwargs):
+        if state.fail == "raise":
+            raise ConnectionError("SMTP down")
+        if state.fail == "refuse":
+            return False, "SMTP refused"
+        sent.append({"to": to, "subject": subject, "html": html_content})
+        return True, None
+
+    monkeypatch.setattr(EmailService, "_deliver_smtp", deliver)
+    return state
+
+
+def _superadmin_emails(db: Session) -> set[str]:
+    return set(
+        db.exec(
+            select(Users.email).where(
+                Users.role == UserRole.SUPERADMIN,
+                Users.deleted == False,  # noqa: E712
+            )
+        ).all()
+    )
+
+
+def _close(db: Session, payment_id: uuid.UUID, status: PaymentStatus) -> Payments:
+    payment = db.get(Payments, payment_id)
+    payment.status = status.value
+    db.add(payment)
+    db.commit()
+    return payment
+
+
+def _alerts(smtp: SimpleNamespace) -> list[dict[str, Any]]:
+    return [m for m in smtp.sent if "Payment needs review" in m["subject"]]
+
+
+def test_late_approval_alerts_superadmins_once(
+    client, db, purchase, monkeypatch, smtp, superadmin_user
+) -> None:
+    _bypass_cache(monkeypatch)
+    payment = _close(db, purchase.payment_id, PaymentStatus.CANCELLED)
+    body = _payment_body("new_card_payment", purchase.external_id)
+
+    for _ in range(3):
+        response = client.post(WEBHOOK_PATH, json=body)
+        assert response.json() == {"message": "Payment approval requires manual review"}
+
+    alerts = _alerts(smtp)
+    recipients = _superadmin_emails(db)
+    assert superadmin_user.email in recipients
+    assert sorted(a["to"] for a in alerts) == sorted(recipients)
+    html = alerts[0]["html"]
+    for expected in (
+        str(payment.id),
+        payment.tenant.name,
+        payment.popup.name,
+        "cancelled",
+        purchase.external_id,
+        "new_card_payment",
+        "100.0",
+        "approve this payment",
+        f"/payments?search={purchase.external_id}",
+    ):
+        assert expected in html, expected
+
+
+@pytest.mark.usefixtures("superadmin_user")
+def test_late_approval_alert_has_no_buyer_personal_data(
+    client, db, purchase, smtp
+) -> None:
+    payment = _close(db, purchase.payment_id, PaymentStatus.EXPIRED)
+    buyer = db.get(Humans, payment.buyer_human_id)
+    attendees = [line.attendee for line in payment.products_snapshot]
+
+    client.post(WEBHOOK_PATH, json=_payment_body("new_payment", purchase.external_id))
+
+    [alert, *_] = _alerts(smtp)
+    content = (alert["subject"] + alert["html"]).lower()
+    personal = {
+        buyer.email,
+        f"{buyer.first_name} {buyer.last_name}",
+        "private buyer",
+        "buyer@example.invalid",
+        *(a.email for a in attendees if a.email),
+        *(a.name for a in attendees if a.name),
+    }
+    for value in personal:
+        assert value.lower() not in content, value
+
+
+@pytest.mark.usefixtures("superadmin_user")
+def test_late_approval_without_superadmins_still_records(
+    client, db, purchase, smtp
+) -> None:
+    _close(db, purchase.payment_id, PaymentStatus.EXPIRED)
+    superadmins = db.exec(
+        select(Users).where(
+            Users.role == UserRole.SUPERADMIN,
+            Users.deleted == False,  # noqa: E712
+        )
+    ).all()
+    for user in superadmins:
+        user.deleted = True
+        db.add(user)
+    db.commit()
+    try:
+        response = client.post(
+            WEBHOOK_PATH, json=_payment_body("new_payment", purchase.external_id)
+        )
+    finally:
+        for user in superadmins:
+            user.deleted = False
+            db.add(user)
+        db.commit()
+
+    assert response.status_code == 200
+    assert response.json() == {"message": "Payment approval requires manual review"}
+    assert len(_review_entries(db, purchase.payment_id)) == 1
+    assert _alerts(smtp) == []
+
+
+@pytest.mark.usefixtures("superadmin_user")
+@pytest.mark.parametrize("failure", ["raise", "refuse"])
+def test_smtp_failure_does_not_change_webhook_response(
+    client, db, purchase, smtp, failure
+) -> None:
+    _close(db, purchase.payment_id, PaymentStatus.REJECTED)
+    smtp.fail = failure
+
+    response = client.post(
+        WEBHOOK_PATH, json=_payment_body("new_payment", purchase.external_id)
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"message": "Payment approval requires manual review"}
+    assert len(_review_entries(db, purchase.payment_id)) == 1
+    assert _status(db, purchase.payment_id) == PaymentStatus.REJECTED.value

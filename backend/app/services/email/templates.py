@@ -374,6 +374,28 @@ class TrialEndedContext(BaseModel):
     gathering_name: str
 
 
+class PaymentApprovalNeedsReviewContext(BaseModel):
+    """Context for payment/approval_needs_review.html (internal alert).
+
+    Sent once to platform superadmins when the payment provider approves a
+    charge for a payment that is already expired, cancelled or rejected
+    locally. Must not carry buyer personal data (name, email).
+    """
+
+    tenant_name: str
+    popup_name: str | None = None
+    payment_id: str
+    payment_status: str
+    provider: str
+    event_type: str
+    external_payment_id: str
+    payment_external_id: str | None = None
+    amount: str | None = None
+    currency: str | None = None
+    occurred_at: str
+    backoffice_url: str | None = None
+
+
 class EmailTemplates:
     # Auth
     LOGIN_CODE_USER = "auth/login_code_user.html"
@@ -383,6 +405,9 @@ class EmailTemplates:
     TRIAL_WELCOME = "auth/trial_welcome.html"
     TRIAL_REMINDER = "auth/trial_reminder.html"
     TRIAL_ENDED = "auth/trial_ended.html"
+
+    # Internal alerts (platform superadmins)
+    PAYMENT_APPROVAL_NEEDS_REVIEW = "payment/approval_needs_review.html"
 
     # Application
     APPLICATION_RECEIVED = "application/received.html"
