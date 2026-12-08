@@ -5,9 +5,12 @@ Configure via REDIS_URL environment variable:
 """
 
 import hmac
+import threading
+import time
 import uuid
 from collections.abc import Iterable
 from datetime import timedelta
+from enum import Enum
 
 import redis
 from loguru import logger
@@ -478,73 +481,133 @@ def is_redis_available() -> bool:
     return get_redis() is not None
 
 
-class WebhookCache:
-    """Deduplication cache for webhook events.
+class WebhookClaim(str, Enum):
+    """Outcome of :meth:`WebhookCache.claim`."""
 
-    Uses Redis if available, otherwise falls back to in-memory dict.
-    In-memory fallback is not suitable for multi-instance deployments.
+    # This caller holds the processing lock and must process the event.
+    ACQUIRED = "acquired"
+    # Another worker is processing the same event right now.
+    IN_PROGRESS = "in_progress"
+    # The event was already processed and committed successfully.
+    DONE = "done"
+
+
+# Compare-and-delete: only the holder of the lock token may release it.
+_RELEASE_LOCK_SCRIPT = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+end
+return 0
+"""
+
+
+class WebhookCache:
+    """Short processing lock + "already processed" marker for webhook events.
+
+    This is an optimisation only: the database (row locks and state checks in
+    each handler) is the source of truth for idempotency. Therefore:
+
+    - :meth:`claim` takes a short-lived lock (``SET NX`` with a TTL) so two
+      deliveries of the same event are not processed in parallel;
+    - :meth:`release` drops the lock when processing fails, so the provider's
+      retry is processed instead of being acknowledged as a duplicate;
+    - :meth:`mark_done` records the event as processed and must only be called
+      after the work has been committed.
+
+    Any Redis error fails open (the event is processed and the database
+    guards against double application). Without Redis it falls back to an
+    in-process store, which is not shared across instances.
     """
 
     PREFIX = "webhook"
 
-    def __init__(self, ttl_seconds: int = 3600):
-        self.ttl_seconds = ttl_seconds
-        self._memory_cache: dict[str, float] = {}
+    def __init__(self, lock_ttl_seconds: int = 60, done_ttl_seconds: int = 3600):
+        self.lock_ttl_seconds = lock_ttl_seconds
+        self.done_ttl_seconds = done_ttl_seconds
+        self._memory: dict[str, tuple[str, float]] = {}
+        self._memory_lock = threading.Lock()
 
-    def _get_key(self, fingerprint: str) -> str:
-        return f"{self.PREFIX}:{fingerprint}"
+    def _lock_key(self, fingerprint: str) -> str:
+        return f"{self.PREFIX}:lock:{fingerprint}"
 
-    def add(self, fingerprint: str) -> bool:
+    def _done_key(self, fingerprint: str) -> str:
+        return f"{self.PREFIX}:done:{fingerprint}"
+
+    def claim(self, fingerprint: str) -> tuple[WebhookClaim, str]:
+        """Try to take the processing lock for ``fingerprint``.
+
+        Returns the claim outcome and the lock token to pass back to
+        :meth:`release` / :meth:`mark_done`.
         """
-        Try to add a fingerprint to the cache.
-
-        Returns True if fingerprint was added (not seen before).
-        Returns False if fingerprint already exists (duplicate).
-        """
+        token = uuid.uuid4().hex
         client = get_redis()
-
-        if client is not None:
-            return self._add_redis(client, fingerprint)
-        return self._add_memory(fingerprint)
-
-    def _add_redis(self, client: redis.Redis, fingerprint: str) -> bool:
-        """Add fingerprint to Redis cache."""
-        key = self._get_key(fingerprint)
+        if client is None:
+            return self._claim_memory(fingerprint, token), token
         try:
-            # SETNX returns True if key was set, False if it already existed
-            was_set = client.setnx(key, "1")
-            if was_set:
-                client.expire(key, self.ttl_seconds)
-            return bool(was_set)
+            if client.exists(self._done_key(fingerprint)):
+                return WebhookClaim.DONE, token
+            acquired = client.set(
+                self._lock_key(fingerprint),
+                token,
+                nx=True,
+                ex=self.lock_ttl_seconds,
+            )
         except redis.RedisError as e:
             logger.warning(f"Redis error in webhook cache: {e}")
-            # On Redis error, allow processing (fail open)
-            return True
+            return WebhookClaim.ACQUIRED, token
+        if acquired:
+            return WebhookClaim.ACQUIRED, token
+        return WebhookClaim.IN_PROGRESS, token
 
-    def _add_memory(self, fingerprint: str) -> bool:
-        """Add fingerprint to in-memory cache (fallback)."""
-        import time
+    def release(self, fingerprint: str, token: str) -> None:
+        """Drop the processing lock without marking the event as processed."""
+        client = get_redis()
+        if client is None:
+            self._release_memory(self._lock_key(fingerprint), token)
+            return
+        try:
+            client.eval(_RELEASE_LOCK_SCRIPT, 1, self._lock_key(fingerprint), token)
+        except redis.RedisError as e:
+            logger.warning(f"Redis error releasing webhook lock: {e}")
 
-        now = time.time()
+    def mark_done(self, fingerprint: str, token: str) -> None:
+        """Record a successfully committed event and drop the processing lock."""
+        client = get_redis()
+        if client is None:
+            with self._memory_lock:
+                self._memory[self._done_key(fingerprint)] = (
+                    token,
+                    time.monotonic() + self.done_ttl_seconds,
+                )
+            self._release_memory(self._lock_key(fingerprint), token)
+            return
+        try:
+            client.set(self._done_key(fingerprint), "1", ex=self.done_ttl_seconds)
+        except redis.RedisError as e:
+            logger.warning(f"Redis error marking webhook as processed: {e}")
+        self.release(fingerprint, token)
 
-        # Clean expired entries periodically
-        self._cleanup_memory(now)
+    def _claim_memory(self, fingerprint: str, token: str) -> WebhookClaim:
+        now = time.monotonic()
+        lock_key = self._lock_key(fingerprint)
+        with self._memory_lock:
+            self._memory = {k: v for k, v in self._memory.items() if v[1] > now}
+            if self._done_key(fingerprint) in self._memory:
+                return WebhookClaim.DONE
+            if lock_key in self._memory:
+                return WebhookClaim.IN_PROGRESS
+            self._memory[lock_key] = (token, now + self.lock_ttl_seconds)
+            return WebhookClaim.ACQUIRED
 
-        if fingerprint in self._memory_cache:
-            return False
-
-        self._memory_cache[fingerprint] = now + self.ttl_seconds
-        return True
-
-    def _cleanup_memory(self, now: float) -> None:
-        """Remove expired entries from memory cache."""
-        expired = [k for k, v in self._memory_cache.items() if v < now]
-        for k in expired:
-            del self._memory_cache[k]
+    def _release_memory(self, key: str, token: str) -> None:
+        with self._memory_lock:
+            entry = self._memory.get(key)
+            if entry is not None and entry[0] == token:
+                del self._memory[key]
 
 
-# Webhook deduplication cache
-webhook_cache = WebhookCache(ttl_seconds=3600)
+# Webhook processing lock / processed marker
+webhook_cache = WebhookCache()
 
 
 class DomainCache:

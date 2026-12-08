@@ -34,17 +34,6 @@ payment_router_module = importlib.import_module("app.api.payment.router")
 PLAN_ID = "plan-paid-count"
 
 
-class FakeWebhookCache:
-    def __init__(self) -> None:
-        self.fingerprints: set[str] = set()
-
-    def add(self, fingerprint: str) -> bool:
-        if fingerprint in self.fingerprints:
-            return False
-        self.fingerprints.add(fingerprint)
-        return True
-
-
 class StatefulDB:
     """Minimal session that tracks installment rows like the real table."""
 
@@ -108,7 +97,6 @@ class Harness:
             source="SimpleFI",
         )
         self.db = StatefulDB(self.payment)
-        self.cache = FakeWebhookCache()
         self.approvals = 0
         self.emails: list[object] = []
         harness = self
@@ -139,7 +127,7 @@ class Harness:
 
     # --- events -------------------------------------------------------------
 
-    def installment(self, pr_id: str, *, cache: FakeWebhookCache | None = None):
+    def installment(self, pr_id: str):
         payload = SimpleFIWebhookPayload.model_validate(
             {
                 "id": f"evt-{pr_id}",
@@ -170,9 +158,7 @@ class Harness:
                 },
             }
         )
-        return asyncio.run(
-            _handle_installment_payment(payload, self.db, cache or self.cache)
-        )
+        return asyncio.run(_handle_installment_payment(payload, self.db))
 
     def _plan_event(self, event_type: str, total: int, paid: int) -> dict:
         return {
@@ -198,7 +184,6 @@ class Harness:
             _handle_installment_plan_activated(
                 self._plan_event("installment_plan_activated", total, paid),
                 self.db,
-                self.cache,
             )
         )
 
@@ -207,7 +192,6 @@ class Harness:
             _handle_installment_plan_completed(
                 self._plan_event("installment_plan_completed", total, paid),
                 self.db,
-                self.cache,
             )
         )
 
@@ -266,7 +250,7 @@ def test_repeated_installment_is_counted_once(monkeypatch) -> None:
     h = Harness(monkeypatch)
     h.installment("pr-1")
     # Same delivery after a redis eviction: fresh cache, row already recorded.
-    result = h.installment("pr-1", cache=FakeWebhookCache())
+    result = h.installment("pr-1")
     assert result == {"message": "Installment payment already recorded"}
     h.activated(total=1, paid=1)
     h.assert_consistent(1)
@@ -279,7 +263,7 @@ def test_concurrent_duplicate_hits_unique_constraint(monkeypatch) -> None:
     h.installment("pr-1")
     h.db.stale_refresh = True
     h.payment.installments = []  # this transaction did not see the row
-    result = h.installment("pr-1", cache=FakeWebhookCache())
+    result = h.installment("pr-1")
     assert result == {"message": "Installment payment already recorded"}
     assert h.db.rollbacks == 1
     h.db.stale_refresh = False
@@ -460,18 +444,12 @@ def test_db_counter_matches_rows_and_constraint_rejects_duplicates(
         # installment itself, then a redelivery after cache eviction.
         asyncio.run(
             _handle_installment_plan_activated(
-                plan_event("installment_plan_activated", 1, 1), db, FakeWebhookCache()
+                plan_event("installment_plan_activated", 1, 1), db
             )
         )
-        asyncio.run(
-            _handle_installment_payment(
-                installment_payload("pr-db-1"), db, FakeWebhookCache()
-            )
-        )
+        asyncio.run(_handle_installment_payment(installment_payload("pr-db-1"), db))
         result = asyncio.run(
-            _handle_installment_payment(
-                installment_payload("pr-db-1"), db, FakeWebhookCache()
-            )
+            _handle_installment_payment(installment_payload("pr-db-1"), db)
         )
         assert result == {"message": "Installment payment already recorded"}
         db.rollback()  # release the row lock taken by the no-op redelivery

@@ -19,6 +19,13 @@ from app.api.payment.schemas import PaymentStatus, PaymentType, SimpleFIWebhookP
 from app.services.email.service import compute_order_summary
 
 
+class _LockableDB:
+    """Stand-in session: the handler only takes a row lock on it."""
+
+    def refresh(self, _obj: object, **_kwargs: object) -> None:
+        pass
+
+
 def test_extract_settlement_details_for_crypto_payment() -> None:
     payload = SimpleFIWebhookPayload.model_validate(
         {
@@ -272,11 +279,6 @@ def test_regular_payment_webhook_uses_approval_result_for_confirmation(
         def update_status(self, *_args: object, **_kwargs: object) -> None:
             raise AssertionError("update_status should not be called")
 
-    class FakeWebhookCache:
-        def add(self, fingerprint: str) -> bool:
-            calls["fingerprint"] = fingerprint
-            return True
-
     async def fake_email(*_args: object, **_kwargs: object) -> None:
         calls["email"] = True
 
@@ -293,9 +295,7 @@ def test_regular_payment_webhook_uses_approval_result_for_confirmation(
         payment_notifications, "_send_payment_confirmed_email", fake_email
     )
 
-    result = asyncio.run(
-        _handle_regular_payment(payload, db=object(), webhook_cache=FakeWebhookCache())
-    )
+    result = asyncio.run(_handle_regular_payment(payload, db=_LockableDB()))
 
     assert result == {"message": "Payment status updated successfully"}
     assert calls["external_id"] == "pr-meta-1"
@@ -359,10 +359,6 @@ def test_regular_payment_webhook_keeps_approval_when_email_fails(
         def update_status(self, *_args: object, **_kwargs: object) -> None:
             raise AssertionError("update_status should not be called")
 
-    class FakeWebhookCache:
-        def add(self, _fingerprint: str) -> bool:
-            return True
-
     async def failing_email(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("email unavailable")
 
@@ -375,9 +371,7 @@ def test_regular_payment_webhook_keeps_approval_when_email_fails(
         payment_notifications, "_send_payment_confirmed_email", failing_email
     )
 
-    result = asyncio.run(
-        _handle_regular_payment(payload, db=object(), webhook_cache=FakeWebhookCache())
-    )
+    result = asyncio.run(_handle_regular_payment(payload, db=_LockableDB()))
 
     assert result == {"message": "Payment status updated successfully"}
     assert calls["approved"] == approved_payment
@@ -476,9 +470,9 @@ def test_simplefi_webhook_rejects_unknown_payment_without_caching(
     class FakeWebhookCache:
         fingerprints: list[str] = []
 
-        def add(self, fingerprint: str) -> bool:
+        def claim(self, fingerprint: str) -> tuple[str, str]:
             self.fingerprints.append(fingerprint)
-            return True
+            return "acquired", "token"
 
     payment_router = importlib.import_module("app.api.payment.router")
     redis_module = importlib.import_module("app.core.redis")

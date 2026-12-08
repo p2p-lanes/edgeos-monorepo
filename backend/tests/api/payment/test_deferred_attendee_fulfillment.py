@@ -1041,9 +1041,9 @@ def test_duplicate_approved_webhook_reconciles_pass_fulfillment(
             calls.append(payment_id)
             return payment
 
-    class Cache:
-        def add(self, _fingerprint):
-            return True
+    class LockableDB:
+        def refresh(self, _obj, **_kwargs):
+            pass
 
     payment_router = importlib.import_module("app.api.payment.router")
     monkeypatch.setattr(payment_router, "payments_crud", FakeCRUD())
@@ -1054,7 +1054,7 @@ def test_duplicate_approved_webhook_reconciles_pass_fulfillment(
         ),
     )
 
-    result = asyncio.run(_handle_regular_payment(payload, object(), Cache()))
+    result = asyncio.run(_handle_regular_payment(payload, LockableDB()))
 
     assert result == {"message": "Payment status unchanged"}
     assert calls == ([payment.id] if should_reconcile else [])

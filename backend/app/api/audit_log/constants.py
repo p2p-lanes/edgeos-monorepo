@@ -48,6 +48,11 @@ class AuditAction:
     SALES_FLOW_DELETED = "sales_flow.deleted"
     POPUP_DELETED = "popup.deleted"
 
+    # The payment provider approved a charge for a payment that is already
+    # expired, cancelled or rejected locally. It is not approved automatically;
+    # an admin must resolve it (honour, refund, ...).
+    PAYMENT_APPROVAL_NEEDS_REVIEW = "payment.approval_needs_review"
+
 
 class AuditEntityType:
     """Type of the primary entity an event is grouped under."""
@@ -63,3 +68,4 @@ class AuditEntityType:
     SALES_FLOW = "sales_flow"
     POPUP = "popup"
     OUTBOUND_WEBHOOK = "outbound_webhook"
+    PAYMENT = "payment"
