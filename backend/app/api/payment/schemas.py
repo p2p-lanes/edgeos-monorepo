@@ -602,7 +602,9 @@ class SimpleFIInstallmentPlan(BaseModel):
     id: str | None = None
     status: str
     paid_installments_count: int
-    number_of_installments: int
+    # Optional on SimpleFi's GET /installment_plans/{id} until the buyer picks a
+    # count; webhook verification requires it before accepting an activation.
+    number_of_installments: int | None = None
     user_email: str
     # CARD | CRYPTO. Locked once the first payment is made — SimpleFi does
     # not allow switching afterwards, so the value seen at activation holds

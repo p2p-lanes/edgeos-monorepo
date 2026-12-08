@@ -11,6 +11,7 @@ from app.api.payment.models import PaymentProducts, Payments
 from app.core.security import create_access_token
 from tests.api.payment.test_pending_release_return import _make_human
 from tests.api.payment.test_purchase_confirmation_events import (
+    approved_payment_request,
     confirmed_purchase,  # noqa: F401
 )
 
@@ -23,6 +24,7 @@ def returned_payment(request, db, monkeypatch):
     provider.get_payment_request_status.return_value = SimpleNamespace(
         id=payment.external_id, status="approved"
     )
+    provider.get_payment_request.side_effect = approved_payment_request
     factory = MagicMock(return_value=provider)
     monkeypatch.setattr("app.services.simplefi.get_simplefi_client", factory)
     headers = {
