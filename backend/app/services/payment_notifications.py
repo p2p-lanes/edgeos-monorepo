@@ -296,7 +296,9 @@ async def _send_payment_confirmed_email(payment, db_session=None) -> None:
         attachments=attachments,
     )
     logger.info(
-        f"Payment confirmed email sent to {human.email} for payment {payment.id}"
+        "Payment confirmed email sent to human {} for payment {}",
+        human.id,
+        payment.id,
     )
 
 

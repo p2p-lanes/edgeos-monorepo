@@ -2235,9 +2235,9 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         """
         if application.status != ApplicationStatus.ACCEPTED.value:
             logger.error(
-                "Application %s from %s is not accepted (status: %s)",
+                "Application {} (human {}) is not accepted (status: {})",
                 application.id,
-                application.human.email if application.human else "unknown",
+                application.human_id,
                 application.status,
             )
             raise HTTPException(
