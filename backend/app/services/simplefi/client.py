@@ -525,6 +525,33 @@ class SimpleFIClient:
         response.raise_for_status()
         raise RuntimeError("unreachable")
 
+    def _get_resource(self, endpoint: str, nested_key: str) -> dict[str, Any]:
+        """Single-attempt GET that never logs the response body.
+
+        Used by webhook verification: the provider record is authoritative, may
+        contain buyer data (so the body must not be logged), and failures must
+        surface quickly so SimpleFi can redeliver the notification later.
+        """
+        response = self._non_retrying_request("GET", endpoint)
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError(f"Unexpected SimpleFI response for {endpoint}")
+        payload = data.get(nested_key, data)
+        if not isinstance(payload, dict):
+            raise ValueError(f"Unexpected SimpleFI response for {endpoint}")
+        return payload
+
+    def get_payment_request(self, payment_request_id: str) -> dict[str, Any]:
+        """Fetch the full provider record for a payment request."""
+        return self._get_resource(
+            f"/payment_requests/{payment_request_id}", "payment_request"
+        )
+
+    def get_installment_plan(self, plan_id: str) -> dict[str, Any]:
+        """Fetch the full provider record for an installment plan."""
+        return self._get_resource(f"/installment_plans/{plan_id}", "installment_plan")
+
     def get_installment_plan_status(self, plan_id: str) -> SimpleFIPaymentRequestStatus:
         """Fetch the latest status for an existing SimpleFI installment plan."""
         data = self._make_request("GET", f"/installment_plans/{plan_id}")

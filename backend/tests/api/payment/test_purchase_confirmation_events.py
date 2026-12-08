@@ -25,6 +25,7 @@ from app.services import ga4_mp, meta_capi, outbound_webhooks, payment_notificat
 from app.services.background_tasks import drain
 from app.services.simplefi.client import CancelOutcome
 from app.utils.encryption import encrypt
+from tests._simplefi import TEST_SIMPLEFI_MERCHANT_ID
 from tests.api.payment.test_payment_idempotency import (
     _make_app_and_attendee,
     _make_free_product,
@@ -34,6 +35,25 @@ from tests.api.payment.test_pending_release_return import (
     _make_pending_payment,
     _make_popup,
 )
+
+
+def approved_payment_request(payment_request_id: str) -> dict:
+    """SimpleFI's record for an approved one-shot payment request."""
+    return {
+        "id": payment_request_id,
+        "order_id": 1,
+        "amount": 100,
+        "amount_paid": 100,
+        "currency": "ARS",
+        "reference": {},
+        "status": "approved",
+        "status_detail": "approved",
+        "transactions": [],
+        "card_payment": None,
+        "payments": [],
+        "installment_plan_id": None,
+        "merchant_id": TEST_SIMPLEFI_MERCHANT_ID,
+    }
 
 
 @pytest.fixture
@@ -101,6 +121,7 @@ def confirmed_purchase(client, db, test_engine, tenant_a, monkeypatch):
     )
     provider = MagicMock()
     provider.cancel_payment_request.return_value = CancelOutcome.ALREADY_APPROVED
+    provider.get_payment_request.side_effect = approved_payment_request
     monkeypatch.setattr(
         "app.services.simplefi.get_simplefi_client", lambda _key: provider
     )

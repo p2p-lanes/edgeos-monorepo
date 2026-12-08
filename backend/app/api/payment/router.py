@@ -277,7 +277,7 @@ def _webhook_payment_external_id(raw_body: dict[str, Any]) -> str | None:
 def _verify_simplefi_webhook_or_raise(
     raw_body: dict[str, Any],
     db: Session,
-) -> None:
+) -> Payments:
     from loguru import logger
 
     external_id = _webhook_payment_external_id(raw_body)
@@ -298,6 +298,64 @@ def _verify_simplefi_webhook_or_raise(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Payment not found",
         )
+    return payment
+
+
+async def _provider_verified_webhook_body(
+    raw_body: dict[str, Any],
+    payment: Payments,
+    db: Session,
+) -> dict[str, Any]:
+    """Rebuild the webhook body from SimpleFI's own records.
+
+    Payment state is always taken from the provider record; the notification
+    only says which resource changed. See ``app.api.payment.simplefi_verification``.
+    """
+    from loguru import logger
+    from starlette.concurrency import run_in_threadpool
+
+    from app.api.payment.simplefi_verification import (
+        SimpleFIWebhookRejected,
+        api_key_merchant_id,
+        requires_provider_verification,
+        resolve_simplefi_api_key,
+        verified_webhook_body,
+    )
+    from app.services.simplefi import get_simplefi_client
+
+    event_type = raw_body.get("event_type")
+    if not requires_provider_verification(event_type):
+        return raw_body
+
+    api_key = resolve_simplefi_api_key(db, payment)
+    if not api_key:
+        logger.error(
+            "SimpleFI webhook rejected: no API key to verify payment {}", payment.id
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify webhook",
+        )
+
+    try:
+        return await run_in_threadpool(
+            verified_webhook_body,
+            raw_body,
+            payment,
+            get_simplefi_client(api_key),
+            api_key_merchant_id(api_key),
+        )
+    except SimpleFIWebhookRejected as exc:
+        logger.warning(
+            "SimpleFI webhook rejected: payment_id={} event_type={} reason={}",
+            payment.id,
+            event_type,
+            exc.reason,
+        )
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail="Unable to verify webhook",
+        ) from None
 
 
 def _extract_settlement_details(
@@ -818,7 +876,7 @@ async def confirm_my_payment(
     """
     from starlette.concurrency import run_in_threadpool
 
-    from app.api.sales_flow.models import SalesFlows
+    from app.api.payment.simplefi_verification import resolve_simplefi_api_key
     from app.services.simplefi import get_simplefi_client
 
     payment = _get_portal_owned_payment_or_404(db, payment_id, current_human)
@@ -829,13 +887,7 @@ async def confirm_my_payment(
         and not payment.is_installment_plan
         and payment.external_id
     ):
-        flow = (
-            db.get(SalesFlows, payment.sales_flow_id) if payment.sales_flow_id else None
-        )
-        popup = payment.popup
-        api_key = (flow.simplefi_api_key if flow else None) or (
-            popup.simplefi_api_key if popup else None
-        )
+        api_key = resolve_simplefi_api_key(db, payment)
         if not api_key:
             raise HTTPException(status_code=502, detail="Unable to confirm payment")
         try:
@@ -1111,7 +1163,8 @@ async def simplefi_webhook(
             detail="Invalid webhook payload",
         )
 
-    _verify_simplefi_webhook_or_raise(raw_body, db)
+    payment = _verify_simplefi_webhook_or_raise(raw_body, db)
+    raw_body = await _provider_verified_webhook_body(raw_body, payment, db)
 
     event_type = raw_body.get("event_type")
     logger.info(
