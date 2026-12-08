@@ -1245,6 +1245,19 @@ async def create_direct_payment_gone() -> None:
     )
 
 
+# SimpleFI webhook events EdgeOS processes; any other event is a 2xx no-op.
+_SIMPLEFI_HANDLED_EVENT_TYPES = frozenset(
+    {
+        "new_payment",
+        "new_card_payment",
+        "payment_request_expired",
+        "installment_plan_activated",
+        "installment_plan_completed",
+        "installment_plan_cancelled",
+    }
+)
+
+
 @router.post("/webhook/simplefi", status_code=status.HTTP_200_OK)
 async def simplefi_webhook(
     request: Request,
@@ -1274,9 +1287,6 @@ async def simplefi_webhook(
             detail="Invalid webhook payload",
         )
 
-    payment = _verify_simplefi_webhook_or_raise(raw_body, db)
-    raw_body = await _provider_verified_webhook_body(raw_body, payment, db)
-
     event_type = raw_body.get("event_type")
     logger.info(
         "SimpleFI webhook received: event_type={} entity_type={} entity_id={}",
@@ -1284,6 +1294,17 @@ async def simplefi_webhook(
         raw_body.get("entity_type"),
         raw_body.get("entity_id"),
     )
+
+    # Events EdgeOS does not act on are acknowledged before verification: they
+    # change nothing, and some (e.g. installment_plan_expired) carry no
+    # identifier the verification can resolve, so rejecting them would only
+    # make the provider retry a no-op.
+    if event_type not in _SIMPLEFI_HANDLED_EVENT_TYPES:
+        logger.info("Unhandled event type: {}. Ignoring.", event_type)
+        return {"message": f"Event type {event_type} not handled"}
+
+    payment = _verify_simplefi_webhook_or_raise(raw_body, db)
+    raw_body = await _provider_verified_webhook_body(raw_body, payment, db)
 
     plan_handlers = {
         "installment_plan_completed": _handle_installment_plan_completed,
@@ -1298,10 +1319,6 @@ async def simplefi_webhook(
             webhook_cache,
             db,
         )
-
-    if event_type not in ("payment_request_expired", "new_payment", "new_card_payment"):
-        logger.info("Unhandled event type: {}. Ignoring.", event_type)
-        return {"message": f"Event type {event_type} not handled"}
 
     # Parse the full payload for payment events
     payload = SimpleFIWebhookPayload(**raw_body)
