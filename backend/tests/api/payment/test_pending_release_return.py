@@ -35,6 +35,7 @@ from tests._flow_helpers import (
     provision_default_flow,
     set_open_checkout_landing,
 )
+from tests._simplefi import TEST_SIMPLEFI_API_KEY
 
 # ---------------------------------------------------------------------------
 # Shared helpers (copied from test_pending_hold_pr2 to remain autonomous)
@@ -57,7 +58,7 @@ def _make_popup(
         slug=f"{slug_prefix}-{uuid.uuid4().hex[:6]}",
         sale_type=SaleType.direct.value,
         status="active",
-        simplefi_api_key="test_simplefi_key",
+        simplefi_api_key=TEST_SIMPLEFI_API_KEY,
         currency="ARS",
         open_checkout_signing_secret=SIGNING_SECRET if with_signing_secret else None,
     )

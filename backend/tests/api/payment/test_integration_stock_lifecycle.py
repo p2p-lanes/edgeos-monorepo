@@ -36,6 +36,7 @@ from app.api.tenant.models import Tenants
 from app.api.user.models import Users
 from app.core.security import create_access_token
 from tests._flow_helpers import application_flow_id
+from tests._simplefi import TEST_SIMPLEFI_API_KEY, TEST_SIMPLEFI_MERCHANT_ID
 
 # ---------------------------------------------------------------------------
 # Fixtures / Helpers
@@ -49,7 +50,7 @@ def _make_direct_popup(db: Session, tenant: Tenants) -> Popups:
         slug=f"integ-{uuid.uuid4().hex[:6]}",
         sale_type=SaleType.direct.value,
         status="active",
-        simplefi_api_key="test_simplefi_key",
+        simplefi_api_key=TEST_SIMPLEFI_API_KEY,
         currency="ARS",
     )
     db.add(popup)
@@ -278,6 +279,23 @@ class TestConcurrentCheckoutRace:
 
 class TestWebhookExpiryRestoration:
     """7.2 — Create payment → fire expired webhook via HTTP → assert stock restored."""
+
+    @pytest.fixture(autouse=True)
+    def _provider_reports_expired(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """SimpleFI confirms every payment request as expired."""
+
+        class ExpiredProvider:
+            def get_payment_request(self, payment_request_id: str) -> dict:
+                record = _make_simplefi_expired_webhook_body(payment_request_id)
+                return {
+                    **record["data"]["payment_request"],
+                    "merchant_id": TEST_SIMPLEFI_MERCHANT_ID,
+                }
+
+        monkeypatch.setattr(
+            "app.services.simplefi.get_simplefi_client",
+            lambda _api_key: ExpiredProvider(),
+        )
 
     def test_expiry_webhook_restores_stock_end_to_end(
         self,
