@@ -1446,7 +1446,7 @@ async def _handle_regular_payment(
     event_type = payload.event_type
 
     logger.info(
-        "SimpleFI regular payment webhook processing: payment_request_id=%s event_type=%s provider_status=%s",
+        "SimpleFI regular payment webhook processing: payment_request_id={} event_type={} provider_status={}",
         payment_request_id,
         event_type,
         payload.data.payment_request.status,
@@ -1483,7 +1483,7 @@ async def _handle_regular_payment(
         ):
             payments_crud.approve_payment(db, payment.id)
         logger.info(
-            "Payment status unchanged (%s). Skipping...", payment_request_status
+            "Payment status unchanged ({}). Skipping...", payment_request_status
         )
         return {"message": "Payment status unchanged"}
 
@@ -1526,7 +1526,7 @@ async def _handle_regular_payment(
     else:
         payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
         logger.info(
-            "Payment %s marked as expired (status: %s)",
+            "Payment {} marked as expired (status: {})",
             payment.id,
             payment_request_status,
         )
@@ -1700,7 +1700,7 @@ async def _handle_installment_payment(
     payment_request_id = payment_request.id
 
     logger.info(
-        "Installment payment: plan_id=%s, payment_request_id=%s",
+        "Installment payment: plan_id={}, payment_request_id={}",
         installment_plan_id,
         payment_request_id,
     )
@@ -1834,7 +1834,7 @@ async def _handle_installment_payment(
         await _send_payment_confirmed_email_best_effort(payment, db_session=db)
 
     logger.info(
-        "Installment %s recorded for payment %s (paid: %s/%s)",
+        "Installment {} recorded for payment {} (paid: {}/{})",
         installment_number,
         payment.id,
         payment.installments_paid,
@@ -1867,7 +1867,7 @@ async def _handle_installment_plan_completed(
 
     if not payment.is_installment_plan:
         logger.warning(
-            "Payment %s is not marked as an installment plan but received "
+            "Payment {} is not marked as an installment plan but received "
             "installment_plan_completed webhook",
             payment.id,
         )
@@ -1879,7 +1879,7 @@ async def _handle_installment_plan_completed(
     # confirmation email was sent when the first installment approved payment.
     if payment.status == "approved":
         logger.info(
-            "Payment %s already approved, syncing installments_paid", payment.id
+            "Payment {} already approved, syncing installments_paid", payment.id
         )
         payment.installments_paid = _synced_installments_paid(
             payment, installment_plan.paid_installments_count
@@ -1898,7 +1898,7 @@ async def _handle_installment_plan_completed(
 
     # Edge case: plan completed but payment not approved
     logger.warning(
-        "Payment %s not approved when installment_plan_completed received", payment.id
+        "Payment {} not approved when installment_plan_completed received", payment.id
     )
     payment.installments_paid = _synced_installments_paid(
         payment, installment_plan.paid_installments_count
@@ -1990,7 +1990,7 @@ async def _handle_installment_plan_activated(
     db.commit()
 
     logger.info(
-        "Payment %s: installments_total updated to %s",
+        "Payment {}: installments_total updated to {}",
         payment.id,
         installment_plan.number_of_installments,
     )
