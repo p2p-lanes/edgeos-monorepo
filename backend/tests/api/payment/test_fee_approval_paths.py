@@ -9,7 +9,9 @@ transition, no matter which paths observe the same approval afterwards.
 
 import asyncio
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Barrier
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -20,8 +22,11 @@ from sqlmodel import Session, select
 
 from app.api.application.models import Applications
 from app.api.application.schemas import ApplicationStatus
+from app.api.approval_strategy.models import ApprovalStrategies
+from app.api.approval_strategy.schemas import ApprovalStrategyType
 from app.api.human.models import Humans
 from app.api.payment.crud import payments_crud
+from app.api.payment.fee_approval import apply_fee_approval, approve_fee_payment
 from app.api.payment.models import Payments
 from app.api.payment.schemas import PaymentSource, PaymentStatus, PaymentType
 from app.api.popup.models import Popups
@@ -280,3 +285,139 @@ def test_sweeper_after_webhook_sends_no_second_email(
     assert application.status == ApplicationStatus.ACCEPTED.value
     assert application.credit == FEE_AMOUNT
     assert fee.status_email.await_count == 1
+
+
+def test_webhook_fee_moves_application_to_review_under_a_review_strategy(
+    client: TestClient, db: Session, fee
+) -> None:
+    """PENDING_FEE → IN_REVIEW, then the flow's strategy decides (here: review)."""
+    db.add(
+        ApprovalStrategies(
+            tenant_id=fee.tenant.id,
+            popup_id=db.get(Applications, fee.application_id).popup_id,
+            sales_flow_id=db.get(Applications, fee.application_id).sales_flow_id,
+            strategy_type=ApprovalStrategyType.ANY_REVIEWER,
+        )
+    )
+    db.commit()
+
+    assert _webhook(client, fee.external_id).status_code == 200
+
+    payment, application = _state(db, fee)
+    assert payment.status == PaymentStatus.APPROVED.value
+    assert application.status == ApplicationStatus.IN_REVIEW.value
+    # Credit is granted on acceptance, not while the application is in review.
+    assert application.fee_credit_granted is False
+    assert fee.status_email.await_count == 1
+    assert fee.status_email.await_args.kwargs["status_before"] == (
+        ApplicationStatus.PENDING_FEE.value
+    )
+
+
+def test_webhook_replay_sends_no_second_transition_or_email(
+    client: TestClient, db: Session, fee
+) -> None:
+    for _ in range(3):
+        assert _webhook(client, fee.external_id).status_code == 200
+
+    _, application = _state(db, fee)
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert application.credit == FEE_AMOUNT
+    assert fee.status_email.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "application_status",
+    [
+        ApplicationStatus.IN_REVIEW.value,
+        ApplicationStatus.ACCEPTED.value,
+        ApplicationStatus.WITHDRAWN.value,
+    ],
+)
+def test_application_no_longer_pending_fee_is_left_untouched(
+    application_status: str, client: TestClient, db: Session, fee
+) -> None:
+    application = db.get(Applications, fee.application_id)
+    application.status = application_status
+    db.add(application)
+    db.commit()
+
+    assert _webhook(client, fee.external_id).status_code == 200
+
+    payment, application = _state(db, fee)
+    assert payment.status == PaymentStatus.APPROVED.value
+    assert application.status == application_status
+    assert application.credit == Decimal("0")
+    assert fee.status_email.await_count == 0
+
+
+def test_repeated_fee_approval_transitions_once(db: Session, fee) -> None:
+    first = asyncio.run(approve_fee_payment(db, fee.payment_id))
+    second = asyncio.run(approve_fee_payment(db, fee.payment_id))
+
+    assert first.application_transitioned is True
+    assert second.application_transitioned is False
+    _, application = _state(db, fee)
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert application.credit == FEE_AMOUNT
+    assert fee.status_email.await_count == 1
+
+
+def test_concurrent_fee_approvals_transition_once(
+    db: Session, test_engine, fee
+) -> None:
+    """Two paths approving the same fee at once: one transition, one email."""
+    ready = Barrier(2)
+
+    def approve() -> bool:
+        with Session(test_engine) as session:
+            ready.wait(timeout=10)
+            result = asyncio.run(approve_fee_payment(session, fee.payment_id))
+            return result.application_transitioned
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = [f.result(timeout=30) for f in [pool.submit(approve) for _ in "ab"]]
+
+    assert sorted(outcomes) == [False, True]
+    _, application = _state(db, fee)
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert application.credit == FEE_AMOUNT
+    assert fee.status_email.await_count == 1
+
+
+def test_regular_payments_do_not_use_fee_approval(
+    db: Session, fee, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pass purchases keep their own approval (tickets, confirmation email)."""
+    payment = db.get(Payments, fee.payment_id)
+    payment.payment_type = PaymentType.PASS_PURCHASE.value
+    db.add(payment)
+    db.commit()
+
+    # The shared fee approval refuses non-fee payments.
+    with pytest.raises(ValueError):
+        apply_fee_approval(db, fee.payment_id)
+    db.rollback()
+
+    # The sweeper and the supersede guard route them to approve_payment.
+    async def no_fee_approval(*_args, **_kwargs):
+        raise AssertionError("fee approval used for a regular payment")
+
+    monkeypatch.setattr(
+        "app.services.pending_payment_sweeper.approve_fee_payment", no_fee_approval
+    )
+    approved: list[uuid.UUID] = []
+
+    def fake_approve(_session, payment_id, **_kwargs):
+        approved.append(payment_id)
+        return db.get(Payments, payment_id)
+
+    monkeypatch.setattr(payments_crud, "approve_payment", fake_approve)
+    payment = db.get(Payments, fee.payment_id)
+    assert asyncio.run(_reconcile_candidate(db, payment)) == "approved_reconciled"
+    payments_crud._reconcile_approved(db, payment)
+
+    assert approved == [fee.payment_id, fee.payment_id]
+    _, application = _state(db, fee)
+    assert application.status == ApplicationStatus.PENDING_FEE.value
+    assert fee.status_email.await_count == 0
