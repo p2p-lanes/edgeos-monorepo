@@ -1143,3 +1143,233 @@ class TestSweeperOrphanedCounter:
         # Verified-by-SimpleFi cancellation must NOT appear in expired_orphaned.
         payment_specific_orphaned = result.get("expired_orphaned", 0)
         assert payment_specific_orphaned == 0
+
+
+# ---------------------------------------------------------------------------
+# Dry run: log the intended action, write nothing
+# ---------------------------------------------------------------------------
+
+
+def _capture_logs() -> tuple[list[str], int]:
+    from loguru import logger
+
+    messages: list[str] = []
+    sink_id = logger.add(lambda m: messages.append(str(m)), level="INFO")
+    return messages, sink_id
+
+
+def _remove_sink(sink_id: int) -> None:
+    from loguru import logger
+
+    logger.remove(sink_id)
+
+
+def _dry_run_line(messages: list[str], payment_id: uuid.UUID) -> str:
+    [line] = [
+        m for m in messages if "sweeper: dry_run" in m and f"payment={payment_id}" in m
+    ]
+    return line
+
+
+class TestSweeperDryRun:
+    """A dry run reports the action per candidate and changes nothing."""
+
+    def test_terminal_status_is_reported_not_applied(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="dr1")
+        coupon = _make_coupon(db, popup, current_uses=2)
+        payment = _make_stale_pending_payment(db, tenant_a, popup, coupon=coupon)
+
+        messages, sink_id = _capture_logs()
+        try:
+            with patch(PATCH_STATUS, return_value=_simplefi_status_mock("expired")):
+                result = asyncio.run(
+                    sweep_pending_payments(
+                        db,
+                        threshold_minutes=STALE_MINUTES,
+                        batch_size=100,
+                        dry_run=True,
+                    )
+                )
+        finally:
+            _remove_sink(sink_id)
+
+        assert _fresh_status(db, payment.id) == PaymentStatus.PENDING.value
+        assert _fresh_coupon_uses(db, coupon.id) == 2
+        assert result["dry_run"] is True
+        assert result["status"] == "ok"
+        assert result["expired"] >= 1
+        line = _dry_run_line(messages, payment.id)
+        assert "status=pending" in line
+        assert "provider_status=expired" in line
+        assert "action=would_expire" in line
+
+    def test_approved_status_is_reported_not_applied(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="dr2")
+        payment = _make_stale_pending_payment(
+            db, tenant_a, popup, is_installment_plan=True
+        )
+
+        messages, sink_id = _capture_logs()
+        try:
+            with patch(
+                PATCH_PLAN_STATUS,
+                return_value=_simplefi_status_mock("active", paid_installments_count=1),
+            ):
+                result = asyncio.run(
+                    sweep_pending_payments(
+                        db,
+                        threshold_minutes=STALE_MINUTES,
+                        batch_size=100,
+                        dry_run=True,
+                    )
+                )
+        finally:
+            _remove_sink(sink_id)
+
+        assert _fresh_status(db, payment.id) == PaymentStatus.PENDING.value
+        assert result["approved_reconciled"] >= 1
+        line = _dry_run_line(messages, payment.id)
+        assert "installment_plan=True" in line
+        assert "paid_installments=1" in line
+        assert "action=would_approve" in line
+
+    def test_orphaned_and_still_pending_are_reported(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        orphan = _make_stale_pending_payment(
+            db, tenant_a, _make_popup_no_key(db, tenant_a, slug_prefix="dr3")
+        )
+        waiting = _make_stale_pending_payment(
+            db, tenant_a, _make_popup_with_key(db, tenant_a, slug_prefix="dr4")
+        )
+
+        messages, sink_id = _capture_logs()
+        try:
+            with patch(PATCH_STATUS, return_value=_simplefi_status_mock("pending")):
+                asyncio.run(
+                    sweep_pending_payments(
+                        db,
+                        threshold_minutes=STALE_MINUTES,
+                        batch_size=100,
+                        dry_run=True,
+                    )
+                )
+        finally:
+            _remove_sink(sink_id)
+
+        assert _fresh_status(db, orphan.id) == PaymentStatus.PENDING.value
+        assert _fresh_status(db, waiting.id) == PaymentStatus.PENDING.value
+        assert "action=would_expire_orphaned" in _dry_run_line(messages, orphan.id)
+        assert "action=would_skip_still_pending" in _dry_run_line(messages, waiting.id)
+
+    def test_dry_run_ignores_the_advisory_lock(
+        self, db: Session, tenant_a: Tenants, test_engine
+    ) -> None:
+        """A preview never competes with (or blocks) a real sweep."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="dr5")
+        _make_stale_pending_payment(db, tenant_a, popup)
+
+        with test_engine.connect() as lock_conn:
+            assert lock_conn.execute(
+                text("SELECT pg_try_advisory_lock(:k)"),
+                {"k": SWEEP_ADVISORY_LOCK_KEY},
+            ).scalar()
+            lock_conn.commit()
+            try:
+                with patch(PATCH_STATUS, return_value=_simplefi_status_mock("pending")):
+                    result = asyncio.run(
+                        sweep_pending_payments(
+                            db,
+                            threshold_minutes=STALE_MINUTES,
+                            batch_size=100,
+                            dry_run=True,
+                        )
+                    )
+            finally:
+                lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(:k)"),
+                    {"k": SWEEP_ADVISORY_LOCK_KEY},
+                )
+                lock_conn.commit()
+
+        assert result["status"] == "ok"
+        assert result["candidates"] >= 1
+
+    def test_dry_run_connection_rejects_writes(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        """Even a write that slips through is refused by the READ ONLY transaction."""
+        from sqlalchemy.orm import object_session
+
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="dr6")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        errors: list[Exception] = []
+
+        def forced_write(candidate: Payments, *_args, **_kwargs) -> None:
+            session = object_session(candidate)
+            assert session is not None
+            try:
+                session.execute(
+                    text("UPDATE payments SET status = 'expired' WHERE id = :id"),
+                    {"id": candidate.id},
+                )
+            except Exception as exc:
+                errors.append(exc)
+                raise
+
+        with (
+            patch(PATCH_STATUS, return_value=_simplefi_status_mock("expired")),
+            patch(
+                "app.services.pending_payment_sweeper._log_dry_run",
+                side_effect=forced_write,
+            ),
+        ):
+            result = asyncio.run(
+                sweep_pending_payments(
+                    db,
+                    threshold_minutes=STALE_MINUTES,
+                    batch_size=100,
+                    dry_run=True,
+                )
+            )
+
+        assert errors and "read-only transaction" in str(errors[0])
+        assert result["failures"] >= 1
+        assert _fresh_status(db, payment.id) == PaymentStatus.PENDING.value
+
+
+class TestSweeperJobDryRunFlag:
+    """The job entrypoint wires --dry-run and PENDING_SWEEP_DRY_RUN."""
+
+    def _run_main(self, argv, *, enabled: bool, dry_run_setting: bool = False):
+        from app.jobs import pending_payment_sweeper as job
+
+        calls: list[bool] = []
+
+        async def fake_sweep(_db, *, dry_run, **_limits):
+            calls.append(dry_run)
+            return {"status": "ok", "failures": 0}
+
+        with (
+            patch.object(job.settings, "PENDING_SWEEP_ENABLED", enabled),
+            patch.object(job.settings, "PENDING_SWEEP_DRY_RUN", dry_run_setting),
+            patch.object(job, "sweep_pending_payments", fake_sweep),
+        ):
+            code = job.main(argv)
+        return code, calls
+
+    def test_flag_runs_a_dry_run_even_when_disabled(self) -> None:
+        assert self._run_main(["--dry-run"], enabled=False) == (0, [True])
+
+    def test_setting_runs_a_dry_run(self) -> None:
+        assert self._run_main([], enabled=True, dry_run_setting=True) == (0, [True])
+
+    def test_disabled_without_dry_run_does_nothing(self) -> None:
+        assert self._run_main([], enabled=False) == (0, [])
+
+    def test_enabled_runs_for_real(self) -> None:
+        assert self._run_main([], enabled=True) == (0, [False])

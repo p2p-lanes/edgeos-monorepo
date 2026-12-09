@@ -9,6 +9,7 @@ from app.api.shared.enums import UserRole
 from app.api.user.models import Users
 from app.api.user.schemas import UserCreate, UserUpdate
 from app.core.dependencies.users import invalidate_user_cache
+from app.core.logging import recipient_ref
 from app.core.redis import auth_code_store
 
 
@@ -67,11 +68,13 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
         admin = self.get_by_email(session, email)
 
         if admin is None:
-            logger.debug(f"Login attempt for non-existent email: {email}")
+            logger.debug(
+                "Login attempt for non-existent email: {}", recipient_ref(email)
+            )
             return None
 
         if admin.deleted:
-            logger.debug(f"Login attempt for deleted user: {email}")
+            logger.debug("Login attempt for deleted user: {}", recipient_ref(email))
             return None
 
         return admin

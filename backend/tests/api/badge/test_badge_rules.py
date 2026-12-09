@@ -213,6 +213,53 @@ def test_badge_waits_until_the_check_in_can_no_longer_be_voided(
     assert sweep_badge_rules(db, now=later)["awarded"] == 0
 
 
+def test_dry_run_reports_awards_without_writing(
+    client: TestClient, db: Session, tenant_a: Tenants, admin, style, test_engine
+):
+    from unittest.mock import patch
+
+    from app.jobs import badge_rules_sweep
+
+    popup = _make_popup(db, tenant_a)
+    track = _track(db, tenant_a, popup)
+    event = _make_event(db, tenant_a, popup)
+    event.track_id = track.id
+    db.add(event)
+    db.commit()
+    badge = _badge(client, admin, style)
+    _rule(
+        client,
+        admin,
+        badge,
+        {"threshold": 1, "filters": {"track_ids": [str(track.id)]}},
+    )
+    human = _make_human(db, tenant_a)
+    _give_ticket(db, tenant_a, popup, human)
+    assert _check_in(client, human, event).status_code == 200
+    later = event.end_time.replace(tzinfo=UTC) + timedelta(minutes=121)
+
+    assert sweep_badge_rules(db, now=later, dry_run=True)["awarded"] >= 1
+    assert _awards(db, badge["id"], human.id) == []
+
+    # The job entrypoint previews on a READ ONLY connection.
+    with (
+        patch.object(badge_rules_sweep, "engine", test_engine),
+        patch.object(
+            badge_rules_sweep,
+            "sweep_badge_rules",
+            lambda session, dry_run: sweep_badge_rules(
+                session, now=later, dry_run=dry_run
+            ),
+        ),
+    ):
+        assert badge_rules_sweep.main(["--dry-run"]) == 0
+    db.expire_all()
+    assert _awards(db, badge["id"], human.id) == []
+
+    assert sweep_badge_rules(db, now=later)["awarded"] >= 1
+    assert len(_awards(db, badge["id"], human.id)) == 1
+
+
 def test_voided_check_ins_never_count(
     client: TestClient, db: Session, tenant_a: Tenants, admin, style
 ):

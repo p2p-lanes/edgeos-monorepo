@@ -22,6 +22,7 @@ from app.api.third_party_app.crud import validate_third_party_key
 from app.api.third_party_auth.schemas import ThirdPartyTokenPair
 from app.api.third_party_auth.service import issue_pair
 from app.core.dependencies.users import SessionDep
+from app.core.logging import recipient_ref
 from app.core.security import THIRD_PARTY_TOKEN_SCOPES_MAX, Token, create_access_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -76,7 +77,7 @@ async def user_authenticate(
     )
 
     access_token = create_access_token(subject=user.id, token_type="user")
-    logger.info(f"User authenticated: {user.email}")
+    logger.info("User authenticated: {}", recipient_ref(user.email))
 
     return Token(access_token=access_token)
 
@@ -131,7 +132,7 @@ async def scanner_authenticate(
     )
 
     access_token = create_access_token(subject=user.id, token_type="user")
-    logger.info(f"Scanner operator authenticated: {user.email}")
+    logger.info("Scanner operator authenticated: {}", recipient_ref(user.email))
 
     return Token(access_token=access_token)
 
@@ -173,7 +174,7 @@ async def human_authenticate(
     )
 
     access_token = create_access_token(subject=human.id, token_type="human")
-    logger.info(f"Human authenticated: {human.email}")
+    logger.info("Human authenticated: {}", recipient_ref(human.email))
 
     return Token(access_token=access_token)
 
@@ -203,7 +204,7 @@ async def third_party_human_login(
         email=request.email,
     )
 
-    logger.info(f"Third-party OTP sent to human: {email}")
+    logger.info("Third-party OTP sent to human: {}", recipient_ref(email))
     return AuthCodeSentResponse(
         message="Mail sent successfully",
         email=email,
@@ -256,6 +257,10 @@ async def third_party_human_authenticate(
     session.commit()
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
-    logger.info(f"Third-party human authenticated: {human.email} via app={app.id}")
+    logger.info(
+        "Third-party human authenticated: {} via app={}",
+        recipient_ref(human.email),
+        app.id,
+    )
 
     return pair
