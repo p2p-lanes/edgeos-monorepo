@@ -323,3 +323,50 @@ def test_webhook_fills_missing_amount_on_approved_payment_once(
         )
         == 1
     )
+
+
+def _real_status_reader(monkeypatch, provider, record: dict) -> None:
+    """Route the status read through the real client parsing of ``record``."""
+    from app.services.simplefi.client import SimpleFIClient
+
+    monkeypatch.setattr(
+        SimpleFIClient, "_make_request", lambda _self, _method, _endpoint: record
+    )
+    provider.get_payment_request_status.side_effect = (
+        lambda external_id: SimpleFIClient("unused").get_payment_request_status(
+            external_id
+        )
+    )
+
+
+def test_portal_confirm_records_card_surcharge_final_amount(
+    returned_payment, client, db, monkeypatch, confirmation_emails
+):
+    payment, provider, _, headers, path, _, _ = returned_payment
+    record = approved_payment_request(payment.external_id)
+    record["card_payment"] = {
+        "provider": "stripe",
+        "status": "correct",
+        "coin": "USD",
+        "price_details": {"currency": "USD", "final_amount": 104.5, "rate": 1.0},
+    }
+    _real_status_reader(monkeypatch, provider, {"payment_request": record})
+    assert client.post(path, headers=headers).json()["status"] == "approved"
+    db.refresh(payment)
+    assert payment.amount == Decimal("100")
+    assert payment.amount_charged == Decimal("104.50")
+    assert confirmation_emails.await_count == 1
+
+
+def test_portal_confirm_without_price_details_falls_back_to_amount(
+    returned_payment, client, db, monkeypatch, confirmation_emails
+):
+    payment, provider, _, headers, path, _, _ = returned_payment
+    record = approved_payment_request(payment.external_id)
+    record["amount"] = 98
+    record["card_payment"] = {"provider": "stripe", "status": "correct"}
+    _real_status_reader(monkeypatch, provider, {"payment_request": record})
+    assert client.post(path, headers=headers).json()["status"] == "approved"
+    db.refresh(payment)
+    assert payment.amount_charged == Decimal("98")
+    assert confirmation_emails.await_count == 1

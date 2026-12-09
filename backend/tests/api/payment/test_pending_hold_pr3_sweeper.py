@@ -373,6 +373,42 @@ class TestSweeperMatrix:
         assert fresh.status == PaymentStatus.APPROVED.value
         assert fresh.amount_charged == Decimal("0.50")
 
+    def test_approved_status_records_card_surcharge_from_provider_record(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """The real status read parses the provider record with the shared rule."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="mx3rec")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        record = {
+            "payment_request": {
+                "id": payment.external_id,
+                "status": "approved",
+                "amount": 100,
+                "card_payment": {
+                    "provider": "stripe",
+                    "price_details": {"final_amount": 104.5},
+                },
+            }
+        }
+
+        with patch(
+            "app.services.simplefi.client.SimpleFIClient._make_request",
+            return_value=record,
+        ):
+            asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=100
+                )
+            )
+
+        db.expire_all()
+        fresh = db.get(Payments, payment.id)
+        assert fresh is not None
+        assert fresh.status == PaymentStatus.APPROVED.value
+        assert fresh.amount_charged == Decimal("104.50")
+
     def test_still_pending_status_is_skipped(
         self,
         db: Session,
