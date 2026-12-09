@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -58,6 +59,30 @@ if TYPE_CHECKING:
 
 
 CURRENCY_SYMBOLS: dict[str, str] = {"USD": "$", "ARS": "$", "EUR": "€"}
+
+
+def recipient_ref(to: str | list[str] | None) -> str:
+    """Non-personal reference to email recipient(s), safe to log.
+
+    Logs must not contain email addresses. A short SHA-256 of the normalized
+    address still lets operators correlate log lines for the same recipient
+    (and match them against ``email_logs`` offline) without exposing it.
+    """
+    addresses = to if isinstance(to, list) else [to] if to else []
+    if not addresses:
+        return "none"
+    refs = [
+        hashlib.sha256(addr.strip().lower().encode()).hexdigest()[:12]
+        for addr in addresses
+    ]
+    return ",".join(refs)
+
+
+def _smtp_error_summary(exc: Exception) -> str:
+    """Exception summary without its message, which may echo the recipient."""
+    code = getattr(exc, "code", None)
+    name = type(exc).__name__
+    return f"{name} (code {code})" if code is not None else name
 
 
 @dataclass
@@ -619,15 +644,25 @@ class EmailService:
             await aiosmtplib.send(message, **smtp_kwargs)
 
             logger.info(
-                f"Email sent successfully to {recipients} via {smtp_config.source} SMTP"
+                "Email sent successfully to recipient {} via {} SMTP",
+                recipient_ref(recipients),
+                smtp_config.source,
             )
             return True, None
 
         except aiosmtplib.SMTPException as e:
-            logger.error(f"SMTP error sending email to {to}: {e}")
+            logger.error(
+                "SMTP error sending email to recipient {}: {}",
+                recipient_ref(to),
+                _smtp_error_summary(e),
+            )
             return False, str(e)
         except Exception as e:
-            logger.error(f"Unexpected error sending email to {to}: {e}")
+            logger.error(
+                "Unexpected error sending email to recipient {}: {}",
+                recipient_ref(to),
+                _smtp_error_summary(e),
+            )
             return False, str(e)
 
     async def send_template_email(
@@ -663,7 +698,11 @@ class EmailService:
             )
 
         except Exception as e:
-            logger.error(f"Error sending template email to {to}: {e}")
+            logger.error(
+                "Error sending template email to recipient {}: {}",
+                recipient_ref(to),
+                _smtp_error_summary(e),
+            )
             return False
 
     async def send_login_code_user(
@@ -1364,7 +1403,11 @@ class EmailService:
             )
 
         except Exception as e:
-            logger.error(f"Error sending email with fallback to {to}: {e}")
+            logger.error(
+                "Error sending email with fallback to recipient {}: {}",
+                recipient_ref(to),
+                _smtp_error_summary(e),
+            )
             return False
 
 
