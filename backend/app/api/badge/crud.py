@@ -19,6 +19,7 @@ from app.api.badge.schemas import (
     SentBadgeAward,
 )
 from app.api.human.models import Humans
+from app.utils.email import email_equals
 from app.utils.utils import slugify
 
 
@@ -232,7 +233,7 @@ def touch(badge: Badges) -> None:
 
 
 def find_human_by_email(db: Session, email: str) -> Humans | None:
-    return db.exec(select(Humans).where(Humans.email == email.lower().strip())).first()
+    return db.exec(select(Humans).where(email_equals(Humans.email, email))).first()
 
 
 def create_award(

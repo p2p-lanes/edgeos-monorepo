@@ -62,6 +62,7 @@ from app.core.dependencies.users import (
     HumanTenantSession,
     needs,
 )
+from app.utils.email import email_in
 
 router = APIRouter(prefix="/badges", tags=["badges"])
 styles_router = APIRouter(prefix="/badge-styles", tags=["badges"])
@@ -708,7 +709,7 @@ async def award_badge_bulk(
     if award_in.recipient_emails:
         # Emails are stored lowercased (see crud.find_human_by_email).
         found = db.exec(
-            select(Humans).where(col(Humans.email).in_(award_in.recipient_emails))
+            select(Humans).where(email_in(Humans.email, award_in.recipient_emails))
         ).all()
         by_email = {h.email: h for h in found}
         unknown_emails = [e for e in award_in.recipient_emails if e not in by_email]

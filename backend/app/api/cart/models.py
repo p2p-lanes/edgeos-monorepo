@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Column, DateTime, Field, Relationship, func
 
 from app.api.cart.schemas import CartBase
+from app.utils.email import register_email_normalization
 
 if TYPE_CHECKING:
     from app.api.human.models import Humans
@@ -51,3 +52,6 @@ class Carts(CartBase, table=True):
     tenant: "Tenants" = Relationship()
     human: "Humans" = Relationship()
     popup: "Popups" = Relationship()
+
+
+register_email_normalization(Carts, "email")

@@ -11,6 +11,7 @@ from app.api.user.schemas import UserCreate, UserUpdate
 from app.core.dependencies.users import invalidate_user_cache
 from app.core.logging import recipient_ref
 from app.core.redis import auth_code_store
+from app.utils.email import email_equals
 
 
 class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
@@ -20,7 +21,7 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
     def get_by_email(
         self, session: Session, email: str, include_deleted: bool = False
     ) -> Users | None:
-        statement = select(Users).where(Users.email == email)
+        statement = select(Users).where(email_equals(Users.email, email))
         if not include_deleted:
             statement = statement.where(Users.deleted == False)  # noqa: E712
         return session.exec(statement).first()

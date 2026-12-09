@@ -92,6 +92,7 @@ from app.services.event_itip import (
     gather_event_recipients as _gather_event_recipients,
 )
 from app.services.event_itip import send_event_itip as _send_event_itip
+from app.utils.email import email_in
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -2504,7 +2505,7 @@ def _run_bulk_invite(
         db.exec(
             select(Humans)
             .where(Humans.tenant_id == event.tenant_id)
-            .where(Humans.email.in_(cleaned))
+            .where(email_in(Humans.email, cleaned))
         ).all()
     )
     found_by_email = {h.email.lower(): h for h in humans}
