@@ -7,6 +7,8 @@ from sqlalchemy import CheckConstraint, Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Column, DateTime, Field, Relationship, SQLModel, func
 
+from app.utils.email import register_email_normalization
+
 if TYPE_CHECKING:
     from app.api.group.models import Groups
     from app.api.human.models import Humans
@@ -167,3 +169,6 @@ class Invites(SQLModel, table=True):
         still speak that name.
         """
         return self.token
+
+
+register_email_normalization(Invites, "recipient_email")

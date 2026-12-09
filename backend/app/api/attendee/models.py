@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Column, DateTime, Field, Relationship, func
 
 from app.api.attendee.schemas import AttendeeBase, AttendeeProductsBase
+from app.utils.email import register_email_normalization
 
 if TYPE_CHECKING:
     from app.api.application.models import Applications
@@ -150,3 +151,6 @@ class Attendees(AttendeeBase, table=True):
     def has_products(self) -> bool:
         """Check if attendee has any products."""
         return len(self.attendee_products) > 0
+
+
+register_email_normalization(Attendees, "email")

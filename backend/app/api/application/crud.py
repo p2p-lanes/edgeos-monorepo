@@ -1729,7 +1729,7 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 )
 
         # Find or create human by email
-        human = humans_crud.get_by_email(session, app_data.email)
+        human = humans_crud.get_by_email(session, app_data.email, tenant_id)
         if not human:
             if not app_data.first_name or not app_data.last_name:
                 raise HTTPException(

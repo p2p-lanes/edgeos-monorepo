@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Column, DateTime, Field, Relationship, SQLModel, func
 
@@ -12,6 +12,7 @@ from app.api.group.schemas import (
     GroupMembersBase,
     GroupProductsBase,
 )
+from app.utils.email import register_email_normalization
 
 if TYPE_CHECKING:
     from app.api.application.models import Applications
@@ -45,7 +46,12 @@ class GroupWhitelistedEmails(SQLModel, table=True):
 
     __tablename__ = "group_whitelisted_emails"
     __table_args__ = (
-        UniqueConstraint("group_id", "email", name="uq_group_whitelisted_email"),
+        Index(
+            "uq_group_whitelisted_lower_email",
+            "group_id",
+            text("lower(email)"),
+            unique=True,
+        ),
     )
 
     id: uuid.UUID = Field(
@@ -67,6 +73,9 @@ class GroupWhitelistedEmails(SQLModel, table=True):
 
     # Relationship
     group: "Groups" = Relationship(back_populates="whitelisted_emails")
+
+
+register_email_normalization(GroupWhitelistedEmails, "email")
 
 
 class Groups(GroupBase, table=True):

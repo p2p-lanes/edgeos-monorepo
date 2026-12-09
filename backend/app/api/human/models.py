@@ -2,7 +2,17 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlmodel import Column, Field, Relationship, SQLModel
 
@@ -10,6 +20,7 @@ from app.api.group.models import GroupLeaders, GroupMembers
 from app.api.human.schemas import HumanBase
 from app.api.shared.enums import HumanRating
 from app.api.shared.models import CommentMixin
+from app.utils.email import register_email_normalization
 
 if TYPE_CHECKING:
     from app.api.application.models import Applications
@@ -20,7 +31,13 @@ if TYPE_CHECKING:
 
 class Humans(HumanBase, table=True):
     __table_args__ = (
-        UniqueConstraint("email", "tenant_id", name="uq_human_email_tenant_id"),
+        # Case-insensitive: "Ana@x.com" and "ana@x.com" are the same human.
+        Index(
+            "uq_humans_lower_email_tenant_id",
+            text("lower(email)"),
+            "tenant_id",
+            unique=True,
+        ),
         UniqueConstraint("public_profile_token", name="uq_humans_public_profile_token"),
     )
 
@@ -96,6 +113,9 @@ class Humans(HumanBase, table=True):
         if self.first_name or self.last_name:
             return f"{self.first_name or ''} {self.last_name or ''}".strip()
         return None
+
+
+register_email_normalization(Humans, "email")
 
 
 class HumanDirectorySettings(SQLModel, table=True):
