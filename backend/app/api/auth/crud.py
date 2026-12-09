@@ -28,6 +28,7 @@ from app.services.email import (
     LoginCodeUserContext,
     get_email_service,
 )
+from app.utils.email import email_equals
 
 MAX_AUTH_ATTEMPTS = 5
 CODE_EXPIRATION_MINUTES = 15
@@ -76,7 +77,7 @@ async def login_user(
 
     # Find user
     statement = select(Users).where(
-        Users.email == email,
+        email_equals(Users.email, email),
         not_(Users.deleted),
     )
     user = session.exec(statement).first()
@@ -167,7 +168,7 @@ async def authenticate_user(
     | None = None,  # if set, role must be in this set after OTP success
 ) -> Users:
     statement = select(Users).where(
-        Users.email == email,
+        email_equals(Users.email, email),
         not_(Users.deleted),
     )
     user = session.exec(statement).first()
@@ -329,7 +330,7 @@ async def login_existing_human(
 
     existing = session.exec(
         select(Humans).where(
-            Humans.email == email,
+            email_equals(Humans.email, email),
             Humans.tenant_id == tenant_id,
         )
     ).first()
@@ -354,7 +355,7 @@ async def login_human(
 
     # Check if human already exists
     statement = select(Humans).where(
-        Humans.email == data.email,
+        email_equals(Humans.email, data.email),
         Humans.tenant_id == data.tenant_id,
     )
     existing_human = session.exec(statement).first()
@@ -388,7 +389,7 @@ async def login_human(
         code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
 
         pending_statement = select(PendingHumans).where(
-            PendingHumans.email == data.email,
+            email_equals(PendingHumans.email, data.email),
             PendingHumans.tenant_id == data.tenant_id,
         )
         pending_human = session.exec(pending_statement).first()
@@ -488,7 +489,7 @@ async def authenticate_human(
     """
     # First check if human already exists
     human_statement = select(Humans).where(
-        Humans.email == email,
+        email_equals(Humans.email, email),
         Humans.tenant_id == tenant_id,
     )
     existing_human = session.exec(human_statement).first()
@@ -602,7 +603,7 @@ async def authenticate_human(
     else:
         # Fall back to database pending human flow
         pending_statement = select(PendingHumans).where(
-            PendingHumans.email == email,
+            email_equals(PendingHumans.email, email),
             PendingHumans.tenant_id == tenant_id,
         )
         pending_human = session.exec(pending_statement).first()

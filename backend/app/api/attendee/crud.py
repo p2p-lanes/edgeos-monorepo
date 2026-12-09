@@ -23,6 +23,7 @@ from app.api.audit_log.actor import AuditActor
 from app.api.audit_log.constants import AuditAction, AuditEntityType
 from app.api.shared.crud import BaseCRUD
 from app.core.filters import build_filter_expression
+from app.utils.email import email_equals
 
 if TYPE_CHECKING:
     from app.api.application.schemas import GrantedAttendeeInfo, PersonGrantItem
@@ -186,7 +187,7 @@ class AttendeesCRUD(BaseCRUD[Attendees, AttendeeCreate, AttendeeUpdate]):
         """Find attendees by email."""
         from app.api.application.models import Applications
 
-        statement = select(Attendees).where(Attendees.email == email.lower())
+        statement = select(Attendees).where(email_equals(Attendees.email, email))
 
         count_statement = select(func.count()).select_from(statement.subquery())
         total = session.exec(count_statement).one()

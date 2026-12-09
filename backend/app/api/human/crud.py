@@ -30,6 +30,7 @@ from app.api.product.schemas import CATEGORY_TICKET, TicketDuration
 from app.api.shared.crud import BaseCRUD
 from app.core.filters import build_filter_expression, escape_like
 from app.core.logging import recipient_ref
+from app.utils.email import email_equals, normalize_email
 
 
 def _enriched_profile_is_missing():
@@ -189,14 +190,16 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
 
         NEVER overwrites fields on an existing row. Uses INSERT ... ON CONFLICT
         DO NOTHING pattern to handle concurrent callers safely — the unique
-        constraint uq_human_email_tenant_id guarantees exactly one row.
+        unique index uq_humans_lower_email_tenant_id guarantees exactly one row
+        per case-insensitive email.
         If the session does not support advisory INSERT/IGNORE, falls back to
         catching IntegrityError then SELECTing the existing row.
         """
+        email = normalize_email(email)
         # Fast path: try to find existing row first (most callers hit this)
         existing = session.exec(
             select(Humans).where(
-                Humans.email == email,
+                email_equals(Humans.email, email),
                 Humans.tenant_id == tenant_id,
             )
         ).first()
@@ -227,7 +230,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
             )
             existing = session.exec(
                 select(Humans).where(
-                    Humans.email == email,
+                    email_equals(Humans.email, email),
                     Humans.tenant_id == tenant_id,
                 )
             ).first()
@@ -252,9 +255,10 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
         but does NOT commit, so the caller owns the transaction boundary
         (admin bulk grant rolls the entire batch back on any error).
         """
+        email = normalize_email(email)
         existing = session.exec(
             select(Humans).where(
-                Humans.email == email,
+                email_equals(Humans.email, email),
                 Humans.tenant_id == tenant_id,
             )
         ).first()
@@ -285,7 +289,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
             )
             existing = session.exec(
                 select(Humans).where(
-                    Humans.email == email,
+                    email_equals(Humans.email, email),
                     Humans.tenant_id == tenant_id,
                 )
             ).first()
@@ -297,7 +301,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
     def get_by_email(
         self, session: Session, email: str, tenant_id: uuid.UUID | None = None
     ) -> Humans | None:
-        statement = select(Humans).where(Humans.email == email)
+        statement = select(Humans).where(email_equals(Humans.email, email))
         if tenant_id:
             statement = statement.where(Humans.tenant_id == tenant_id)
         return session.exec(statement).first()

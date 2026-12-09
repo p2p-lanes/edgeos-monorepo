@@ -2,9 +2,11 @@ import uuid
 from datetime import datetime
 
 from pydantic import field_validator
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import Index, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Column, DateTime, Field, SQLModel
+
+from app.utils.email import register_email_normalization
 
 
 class PendingHumans(SQLModel, table=True):
@@ -12,7 +14,12 @@ class PendingHumans(SQLModel, table=True):
 
     __tablename__ = "pending_humans"
     __table_args__ = (
-        UniqueConstraint("email", "tenant_id", name="uq_pending_human_email_tenant_id"),
+        Index(
+            "uq_pending_humans_lower_email_tenant_id",
+            text("lower(email)"),
+            "tenant_id",
+            unique=True,
+        ),
     )
 
     id: uuid.UUID = Field(
@@ -36,3 +43,6 @@ class PendingHumans(SQLModel, table=True):
     @classmethod
     def normalize_email(cls, v: str) -> str:
         return v.lower().strip()
+
+
+register_email_normalization(PendingHumans, "email")

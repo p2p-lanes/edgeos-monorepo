@@ -10,6 +10,7 @@ from sqlmodel import Session, create_engine, select
 
 from app.api.shared.enums import HumanRating, SaleType, UserRole
 from app.core.config import settings
+from app.utils.email import email_equals
 
 engine = create_engine(
     str(settings.SQLALCHEMY_DATABASE_URI),
@@ -32,7 +33,9 @@ def _load_seed_data() -> dict:
 def _seed_superadmin(session: Session) -> None:
     from app.models import Users
 
-    user = session.exec(select(Users).where(Users.email == settings.SUPERADMIN)).first()
+    user = session.exec(
+        select(Users).where(email_equals(Users.email, settings.SUPERADMIN))
+    ).first()
     if not user:
         user = Users(
             email=settings.SUPERADMIN,
@@ -73,7 +76,8 @@ def _seed_users(session: Session, seed_data: dict, tenant_id) -> None:
     for user_key, user_data in seed_data["users"].items():
         existing_user = session.exec(
             select(Users).where(
-                Users.email == user_data["email"], Users.tenant_id == tenant_id
+                email_equals(Users.email, user_data["email"]),
+                Users.tenant_id == tenant_id,
             )
         ).first()
         if not existing_user:
@@ -587,7 +591,9 @@ def _seed_humans(session: Session, seed_data: dict, tenant_id) -> dict:
         email = human_data["email"].lower().strip()
 
         existing_human = session.exec(
-            select(Humans).where(Humans.email == email, Humans.tenant_id == tenant_id)
+            select(Humans).where(
+                email_equals(Humans.email, email), Humans.tenant_id == tenant_id
+            )
         ).first()
         if existing_human:
             human_map[human_key] = existing_human

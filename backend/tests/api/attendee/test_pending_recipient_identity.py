@@ -350,36 +350,26 @@ def test_backfill_links_single_recipient_with_or_without_legacy_main(
     assert attendee.additional_data == {"dietary_restriction": "vegan"}
 
 
-@pytest.mark.parametrize("operation", ["login", "edit", "migration"])
-def test_normalized_account_ambiguity_is_not_claimed(
-    db: Session, tenant_a: Tenants, operation: str
-):
-    from app.api.human.models import Humans
+def test_normalized_account_ambiguity_cannot_be_created(db: Session, tenant_a: Tenants):
+    """Two humans whose emails differ only by case used to be possible, so the
+    claim paths refuse to pick one. The lower(email) unique index now rules the
+    ambiguity out at the source: a second spelling cannot be stored."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
 
-    popup = _make_popup(db, tenant_a, suffix="ambiguous-account")
     human = _make_human(db, tenant_a, suffix="ambiguous-account")
-    duplicate = Humans(tenant_id=tenant_a.id, email=human.email.upper())
-    db.add(duplicate)
-    db.commit()
-    attendee = _pending(db, tenant_a, popup, human)
-    if operation == "login":
-        assert (
-            attendees_crud.link_attendees_to_human(
-                db, human.id, human.email, tenant_a.id
-            )
-            == 0
+    with pytest.raises(IntegrityError, match="uq_humans_lower_email_tenant_id"):
+        # Raw SQL: the ORM would normalize the email before inserting.
+        db.execute(
+            text(
+                "INSERT INTO humans (id, tenant_id, email, auth_attempts, rating, "
+                "public_profile_enabled) "
+                "VALUES (:id, :tenant, :email, 0, 'unrated', false)"
+            ),
+            {"id": uuid.uuid4(), "tenant": tenant_a.id, "email": human.email.upper()},
         )
-    elif operation == "edit":
-        attendees_crud.update_attendee(db, attendee, AttendeeUpdate(email=human.email))
-    else:
-        migration = importlib.import_module(
-            "app.alembic.versions.e8a4f1c7d2b6_link_pending_attendees"
-        )
-        with patch.object(migration.op, "get_bind", return_value=db.connection()):
-            migration.upgrade()
-        db.commit()
-    db.refresh(attendee)
-    assert attendee.human_id is None
+        db.flush()
+    db.rollback()
 
 
 def test_ambiguous_popup_does_not_block_unique_recipient_in_other_popup(
