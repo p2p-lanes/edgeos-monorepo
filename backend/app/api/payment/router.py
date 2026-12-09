@@ -59,7 +59,6 @@ from app.core.dependencies.users import (
     needs,
 )
 from app.core.redis import WebhookCache, WebhookClaim
-from app.services.email_helpers import send_application_status_email
 
 # Email notification helpers live in app.services.payment_notifications to
 # allow import by background jobs without creating a circular dependency with
@@ -389,19 +388,17 @@ def _extract_settlement_details(
     return settlement_currency, settlement_rate, source
 
 
-def _extract_charged_amount(payment_request: SimpleFIPaymentRequest) -> Decimal:
+def _extract_charged_amount(
+    payment_request: SimpleFIPaymentRequest,
+) -> Decimal | None:
     """Total the buyer was actually charged, in the request's fiat currency.
 
-    SimpleFi merchants can configure signed per-rail price adjustments, so this
-    can differ from the quoted Payment.amount. Card payments carry the adjusted
-    fiat total in card_payment.price_details.final_amount; the request's legacy
-    `amount` scalar mirrors the crypto-rail adjusted total. `amount_paid` is NOT
-    usable for card checkouts — SimpleFi normalizes the discount back out of it.
+    Same rule as every other approval path; see
+    ``app.services.simplefi.amounts.payment_request_charged_amount``.
     """
-    card_payment = payment_request.card_payment
-    if card_payment is not None and card_payment.price_details is not None:
-        return Decimal(str(card_payment.price_details.final_amount))
-    return Decimal(str(payment_request.amount))
+    from app.services.simplefi.amounts import payment_request_charged_amount
+
+    return payment_request_charged_amount(payment_request.model_dump())
 
 
 def _plan_payment_source(plan: SimpleFIInstallmentPlan) -> str | None:
@@ -897,11 +894,22 @@ async def create_my_application_fee(
             detail="Application not found",
         )
 
+    from app.api.payment.fee_approval import (
+        ApplicationFeeAlreadyPaidError,
+        notify_fee_approval,
+    )
     from app.api.popup.guards import ensure_popup_writable
 
     popup = application.popup
     ensure_popup_writable(popup)
-    payment = payments_crud.create_fee_payment(db, application, popup)
+    try:
+        payment = payments_crud.create_fee_payment(db, application, popup)
+    except ApplicationFeeAlreadyPaidError as exc:
+        await notify_fee_approval(db, exc.result)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The application fee has already been paid",
+        ) from None
     return PaymentPortalPublic.model_validate(payment)
 
 
@@ -1053,10 +1061,11 @@ async def confirm_my_payment(
     db: HumanTenantSession,
     current_human: CurrentHuman,
 ) -> PaymentStatusCheck:
-    """Confirm an owned one-shot pass payment on Portal return, without cancelling it.
+    """Confirm an owned one-shot pass or fee payment on Portal return, without cancelling it.
 
     Only a matching SimpleFI approved response can advance a pending payment.
-    Other local states, fees and installment plans retain their existing handling.
+    Fees go through the shared fee approval. Other local states and installment
+    plans retain their existing handling.
     Provider failure leaves local state unchanged and is safe to retry.
     """
     from starlette.concurrency import run_in_threadpool
@@ -1068,7 +1077,8 @@ async def confirm_my_payment(
     if (
         payment.status == PaymentStatus.PENDING.value
         and payment.source == PaymentSource.SIMPLEFI.value
-        and payment.payment_type == PaymentType.PASS_PURCHASE.value
+        and payment.payment_type
+        in (PaymentType.PASS_PURCHASE.value, PaymentType.APPLICATION_FEE.value)
         and not payment.is_installment_plan
         and payment.external_id
     ):
@@ -1091,8 +1101,17 @@ async def confirm_my_payment(
             # Recheck after the provider request; no network call holds this lock.
             db.refresh(payment, with_for_update=True)
             if payment.status == PaymentStatus.PENDING.value:
-                payment = payments_crud.approve_payment(db, payment.id)
-                await _send_payment_confirmed_email_best_effort(payment, db_session=db)
+                if payment.payment_type == PaymentType.APPLICATION_FEE.value:
+                    await _handle_fee_payment_approved(
+                        db, payment, amount_charged=remote.amount_charged
+                    )
+                else:
+                    payment = payments_crud.approve_payment(
+                        db, payment.id, amount_charged=remote.amount_charged
+                    )
+                    await _send_payment_confirmed_email_best_effort(
+                        payment, db_session=db
+                    )
     return PaymentStatusCheck(id=payment.id, status=PaymentStatus(payment.status))
 
 
@@ -1534,11 +1553,23 @@ async def _handle_regular_payment(
     )
 
     if payment.status == payment_request_status:
-        if (
-            payment_request_status == PaymentStatus.APPROVED.value
-            and payment.payment_type != PaymentType.APPLICATION_FEE.value
-        ):
-            payments_crud.approve_payment(db, payment.id)
+        if payment_request_status == PaymentStatus.APPROVED.value:
+            # Already approved, e.g. by portal-return confirmation or the
+            # sweeper. Replays only reconcile: a missing amount_charged is
+            # filled from the verified record and nothing is sent again.
+            amount_charged = _extract_charged_amount(payload.data.payment_request)
+            if payment.payment_type == PaymentType.APPLICATION_FEE.value:
+                # Also repairs an application left in PENDING_FEE by an earlier
+                # approval; a no-op (and no email) once it has moved on.
+                await _handle_fee_payment_approved(
+                    db, payment, amount_charged=amount_charged
+                )
+            else:
+                # Fulfillment is idempotent; no confirmation email or Purchase
+                # event is sent again.
+                payments_crud.approve_payment(
+                    db, payment.id, amount_charged=amount_charged
+                )
         logger.info(
             "Payment status unchanged ({}). Skipping...", payment_request_status
         )
@@ -1559,8 +1590,7 @@ async def _handle_regular_payment(
     settlement_currency, settlement_rate, source = _extract_settlement_details(payload)
 
     if payment_request_status == "approved":
-        # Recorded before approval so it lands in the same commit.
-        payment.amount_charged = _extract_charged_amount(payload.data.payment_request)
+        amount_charged = _extract_charged_amount(payload.data.payment_request)
 
         if payment.payment_type == PaymentType.APPLICATION_FEE.value:
             await _handle_fee_payment_approved(
@@ -1569,6 +1599,7 @@ async def _handle_regular_payment(
                 settlement_currency=settlement_currency,
                 rate=settlement_rate,
                 source=source,
+                amount_charged=amount_charged,
             )
         else:
             payment = payments_crud.approve_payment(
@@ -1577,6 +1608,7 @@ async def _handle_regular_payment(
                 settlement_currency=settlement_currency,
                 rate=settlement_rate,
                 source=source,
+                amount_charged=amount_charged,
             )
             await _send_payment_confirmed_email_best_effort(payment, db_session=db)
         logger.info("Payment {} approved via SimpleFI webhook", payment.id)
@@ -1685,77 +1717,24 @@ async def _handle_fee_payment_approved(
     settlement_currency: str | None = None,
     rate: Decimal | None = None,
     source: str = "SimpleFI",
+    amount_charged: Decimal | None = None,
 ) -> None:
-    """Handle approval of an application fee payment.
+    """Approve an application fee payment through the shared fee approval.
 
-    Approves the payment record, then transitions the application from
-    PENDING_FEE → IN_REVIEW and applies the popup approval strategy.
-    Idempotent: no-op if application is no longer in PENDING_FEE.
+    Moves the application out of PENDING_FEE and sends its status email only
+    on the real transition; see ``app.api.payment.fee_approval``.
     """
-    from loguru import logger
+    from app.api.payment.fee_approval import approve_fee_payment
 
-    from app.api.application.crud import applications_crud
-    from app.api.application.schemas import ApplicationStatus
-    from app.api.payment.schemas import PaymentStatus
-
-    status_before = ApplicationStatus.PENDING_FEE.value
-
-    # Approve the payment record first
-    payment.status = PaymentStatus.APPROVED.value
-    if settlement_currency is not None:
-        payment.settlement_currency = settlement_currency
-    if rate is not None:
-        payment.rate = rate
-    payment.source = source
-    db.add(payment)
-    db.flush()
-
-    # Load application
-    application = applications_crud.get(
+    await approve_fee_payment(
         db,
-        _require_application_id(payment.application_id),
-    )
-    if not application:
-        logger.warning("Fee payment {} has no associated application", payment.id)
-        db.commit()
-        return
-
-    # Idempotent guard
-    if application.status != ApplicationStatus.PENDING_FEE.value:
-        logger.warning(
-            "Fee payment {} approved but application {} is in status '{}' (expected pending_fee). Skipping.",
-            payment.id,
-            application.id,
-            application.status,
-        )
-        db.commit()
-        return
-
-    # Transition to IN_REVIEW and apply approval strategy
-    application.status = ApplicationStatus.IN_REVIEW.value
-    db.add(application)
-    db.flush()
-
-    human = application.human
-    if human:
-        applications_crud._apply_approval_strategy(db, application, human)
-
-    db.commit()
-    db.refresh(application)
-
-    if human:
-        await send_application_status_email(
-            application,
-            human,
-            db,
-            status_before=status_before,
-        )
-
-    logger.info(
-        "Fee payment {} approved — application {} transitioned from pending_fee",
         payment.id,
-        application.id,
+        settlement_currency=settlement_currency,
+        rate=rate,
+        source=source,
+        amount_charged=amount_charged,
     )
+    db.refresh(payment)
 
 
 async def _handle_installment_payment(

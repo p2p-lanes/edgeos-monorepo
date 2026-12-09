@@ -1037,7 +1037,8 @@ def test_duplicate_approved_webhook_reconciles_pass_fulfillment(
         def get_by_external_id(self, _db, _external_id):
             return payment
 
-        def approve_payment(self, _db, payment_id):
+        def approve_payment(self, _db, payment_id, *, amount_charged=None):
+            assert amount_charged == Decimal("100")
             calls.append(payment_id)
             return payment
 
@@ -1045,12 +1046,24 @@ def test_duplicate_approved_webhook_reconciles_pass_fulfillment(
         def refresh(self, _obj, **_kwargs):
             pass
 
+    fee_calls: list[uuid.UUID] = []
+
+    async def fake_fee_approval(_db, fee_payment, **_kwargs):
+        fee_calls.append(fee_payment.id)
+
     payment_router = importlib.import_module("app.api.payment.router")
     monkeypatch.setattr(payment_router, "payments_crud", FakeCRUD())
+    monkeypatch.setattr(
+        payment_router, "_handle_fee_payment_approved", fake_fee_approval
+    )
     payload = SimpleNamespace(
         event_type="new_payment",
         data=SimpleNamespace(
-            payment_request=SimpleNamespace(id="provider-id", status="approved")
+            payment_request=SimpleNamespace(
+                id="provider-id",
+                status="approved",
+                model_dump=lambda: {"amount": 100},
+            )
         ),
     )
 
@@ -1058,3 +1071,6 @@ def test_duplicate_approved_webhook_reconciles_pass_fulfillment(
 
     assert result == {"message": "Payment status unchanged"}
     assert calls == ([payment.id] if should_reconcile else [])
+    # Fees have no tickets; the replay goes through the fee approval, which
+    # repairs an application still in PENDING_FEE.
+    assert fee_calls == ([] if should_reconcile else [payment.id])
