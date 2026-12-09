@@ -1,7 +1,8 @@
 """Owned Portal confirmation reads provider status without cancelling checkout."""
 
+from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlmodel import Session, select
@@ -9,6 +10,7 @@ from sqlmodel import Session, select
 from app.api.attendee.models import AttendeeProducts
 from app.api.payment.models import PaymentProducts, Payments
 from app.core.security import create_access_token
+from app.services import payment_notifications
 from tests.api.payment.test_pending_release_return import _make_human
 from tests.api.payment.test_purchase_confirmation_events import (
     approved_payment_request,
@@ -22,7 +24,7 @@ def returned_payment(request, db, monkeypatch):
     payment = db.get(Payments, payment_id)
     provider = MagicMock()
     provider.get_payment_request_status.return_value = SimpleNamespace(
-        id=payment.external_id, status="approved"
+        id=payment.external_id, status="approved", amount_charged=Decimal("100")
     )
     provider.get_payment_request.side_effect = approved_payment_request
     factory = MagicMock(return_value=provider)
@@ -158,7 +160,9 @@ def test_provider_approval_does_not_override_a_concurrent_cancellation(
             row.status = terminal
             concurrent.add(row)
             concurrent.commit()
-        return SimpleNamespace(id=payment.external_id, status="approved")
+        return SimpleNamespace(
+            id=payment.external_id, status="approved", amount_charged=Decimal("100")
+        )
 
     provider.get_payment_request_status.side_effect = read_provider_status
     response = client.post(path, headers=headers)
@@ -196,7 +200,9 @@ def test_webhook_during_provider_read(returned_payment, client, db):
 
     def provider_read(_external_id):
         assert webhook().status_code == 200
-        return SimpleNamespace(id=payment.external_id, status="approved")
+        return SimpleNamespace(
+            id=payment.external_id, status="approved", amount_charged=Decimal("100")
+        )
 
     provider.get_payment_request_status.side_effect = provider_read
     assert client.post(path, headers=headers).json() == {
@@ -234,3 +240,133 @@ def test_unsigned_client_approval_is_ignored(returned_payment, client, db):
     assert payment.status == "pending"
     assert not events
     provider.cancel_payment_request.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# amount_charged is recorded whichever path approves first
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def confirmation_emails(monkeypatch):
+    sender = AsyncMock()
+    monkeypatch.setattr(payment_notifications, "_send_payment_confirmed_email", sender)
+    return sender
+
+
+def test_portal_first_records_amount_charged_and_webhook_does_not_redispatch(
+    returned_payment, client, db, confirmation_emails
+):
+    payment, provider, _, headers, path, events, webhook = returned_payment
+    provider.get_payment_request_status.return_value.amount_charged = Decimal("75")
+    assert client.post(path, headers=headers).json()["status"] == "approved"
+    db.refresh(payment)
+    assert payment.amount_charged == Decimal("75")
+
+    assert webhook().status_code == 200
+    db.refresh(payment)
+    # The verified webhook record says 100; the first verified value stays.
+    assert payment.amount_charged == Decimal("75")
+    assert dict(events) == {"meta": [payment.id], "ga4": [payment.id]}
+    assert confirmation_emails.await_count == 1
+
+
+def test_webhook_first_records_amount_charged_and_portal_is_a_noop(
+    returned_payment, client, db, confirmation_emails
+):
+    payment, provider, _, headers, path, events, webhook = returned_payment
+    assert webhook().status_code == 200
+    db.refresh(payment)
+    assert payment.status == "approved"
+    assert payment.amount_charged == Decimal("100")
+
+    assert client.post(path, headers=headers).json()["status"] == "approved"
+    db.refresh(payment)
+    assert payment.amount_charged == Decimal("100")
+    assert dict(events) == {"meta": [payment.id], "ga4": [payment.id]}
+    assert confirmation_emails.await_count == 1
+    provider.get_payment_request_status.assert_not_called()
+
+
+def test_webhook_fills_missing_amount_on_approved_payment_once(
+    returned_payment, client, db, confirmation_emails
+):
+    """Payments approved before the fix kept amount_charged NULL; a webhook
+    replay completes it without emails, Purchase events or duplicate tickets."""
+    payment, provider, _, headers, path, events, webhook = returned_payment
+    provider.get_payment_request_status.return_value.amount_charged = None
+    assert client.post(path, headers=headers).json()["status"] == "approved"
+    db.refresh(payment)
+    assert payment.amount_charged is None
+    assert confirmation_emails.await_count == 1
+
+    for _ in range(2):
+        assert webhook().status_code == 200
+    db.expire_all()
+    payment = db.get(Payments, payment.id)
+    assert payment.amount_charged == Decimal("100")
+    assert dict(events) == {"meta": [payment.id], "ga4": [payment.id]}
+    assert confirmation_emails.await_count == 1
+    line_ids = [
+        line.id
+        for line in db.exec(
+            select(PaymentProducts).where(PaymentProducts.payment_id == payment.id)
+        ).all()
+    ]
+    assert (
+        len(
+            db.exec(
+                select(AttendeeProducts).where(
+                    AttendeeProducts.payment_product_id.in_(line_ids)
+                )
+            ).all()
+        )
+        == 1
+    )
+
+
+def _real_status_reader(monkeypatch, provider, record: dict) -> None:
+    """Route the status read through the real client parsing of ``record``."""
+    from app.services.simplefi.client import SimpleFIClient
+
+    monkeypatch.setattr(
+        SimpleFIClient, "_make_request", lambda _self, _method, _endpoint: record
+    )
+    provider.get_payment_request_status.side_effect = (
+        lambda external_id: SimpleFIClient("unused").get_payment_request_status(
+            external_id
+        )
+    )
+
+
+def test_portal_confirm_records_card_surcharge_final_amount(
+    returned_payment, client, db, monkeypatch, confirmation_emails
+):
+    payment, provider, _, headers, path, _, _ = returned_payment
+    record = approved_payment_request(payment.external_id)
+    record["card_payment"] = {
+        "provider": "stripe",
+        "status": "correct",
+        "coin": "USD",
+        "price_details": {"currency": "USD", "final_amount": 104.5, "rate": 1.0},
+    }
+    _real_status_reader(monkeypatch, provider, {"payment_request": record})
+    assert client.post(path, headers=headers).json()["status"] == "approved"
+    db.refresh(payment)
+    assert payment.amount == Decimal("100")
+    assert payment.amount_charged == Decimal("104.50")
+    assert confirmation_emails.await_count == 1
+
+
+def test_portal_confirm_without_price_details_falls_back_to_amount(
+    returned_payment, client, db, monkeypatch, confirmation_emails
+):
+    payment, provider, _, headers, path, _, _ = returned_payment
+    record = approved_payment_request(payment.external_id)
+    record["amount"] = 98
+    record["card_payment"] = {"provider": "stripe", "status": "correct"}
+    _real_status_reader(monkeypatch, provider, {"payment_request": record})
+    assert client.post(path, headers=headers).json()["status"] == "approved"
+    db.refresh(payment)
+    assert payment.amount_charged == Decimal("98")
+    assert confirmation_emails.await_count == 1

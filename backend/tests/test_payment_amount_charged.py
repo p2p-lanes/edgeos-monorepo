@@ -23,6 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.api.payment.crud import PaymentsCRUD
 from app.api.payment.router import (
     _extract_charged_amount,
     _handle_installment_payment,
@@ -210,8 +211,9 @@ def test_regular_payment_approval_records_amount_charged(monkeypatch) -> None:
         def get_by_external_id(self, _db, _ext_id):
             return payment
 
-        def approve_payment(self, _db, _payment_id, **_kw):
+        def approve_payment(self, _db, _payment_id, *, amount_charged=None, **_kw):
             payment.status = PaymentStatus.APPROVED.value
+            PaymentsCRUD._record_amount_charged(payment, amount_charged)
             return payment
 
     async def fake_send_email(_payment, **_kwargs):
@@ -337,3 +339,63 @@ def test_installment_payments_accumulate_amount_charged(monkeypatch) -> None:
     )
     assert payment.amount_charged == Decimal("150.0")
     assert payment.installments_paid == 2
+
+
+# ----------------------------------------------------------------------------
+# Shared rule and fill-once recording
+# ----------------------------------------------------------------------------
+
+
+def test_status_read_uses_the_same_rule_as_the_webhook() -> None:
+    from app.services.simplefi.amounts import payment_request_charged_amount
+
+    record = _payment_request_dict(
+        amount=100.0, amount_paid=100.0, card_payment=_card_payment_dict(75.0)
+    )
+    assert payment_request_charged_amount(record) == _extract_charged_amount(
+        SimpleFIPaymentRequest.model_validate(record)
+    )
+    assert payment_request_charged_amount({"amount": 0.5}) == Decimal("0.5")
+    assert payment_request_charged_amount({"amount": None}) is None
+    assert payment_request_charged_amount({}) is None
+
+
+def test_record_amount_charged_fills_once() -> None:
+    payment = SimpleNamespace(id="p", amount_charged=None)
+    PaymentsCRUD._record_amount_charged(payment, None)
+    assert payment.amount_charged is None
+    PaymentsCRUD._record_amount_charged(payment, Decimal("0.50"))
+    assert payment.amount_charged == Decimal("0.50")
+    PaymentsCRUD._record_amount_charged(payment, Decimal("1.00"))
+    assert payment.amount_charged == Decimal("0.50")
+
+
+def test_unchanged_webhook_leaves_fee_payment_untouched(monkeypatch) -> None:
+    """Fee approvals are out of scope here: an approved fee replay neither
+    re-approves nor records amount_charged."""
+    pr_id = "pr-fee-approved"
+    payment = SimpleNamespace(
+        id="payment-fee-approved",
+        external_id=pr_id,
+        status=PaymentStatus.APPROVED.value,
+        payment_type="application_fee",
+        amount_charged=None,
+    )
+
+    class FakePaymentsCRUD:
+        def get_by_external_id(self, _db, _ext_id):
+            return payment
+
+        def approve_payment(self, *_args, **_kwargs):
+            raise AssertionError("fee payments must not go through approve_payment")
+
+    monkeypatch.setattr(payment_router_module, "payments_crud", FakePaymentsCRUD())
+    db = FakeDBSession()
+
+    result = asyncio.run(
+        _handle_regular_payment(_make_regular_card_payload(pr_id, 75.0), db)
+    )
+
+    assert result == {"message": "Payment status unchanged"}
+    assert payment.amount_charged is None
+    assert db.committed == 0
