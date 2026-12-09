@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
 from loguru import logger
-from sqlalchemy import desc, not_, or_, text
+from sqlalchemy import and_, desc, not_, or_, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, func, select
@@ -5199,6 +5199,14 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
     ) -> list["Payments"]:
         """Return PENDING SimpleFi payments older than ``threshold_minutes``.
 
+        A payment is SimpleFi-backed when it carries a provider id
+        (``external_id``) and either a provider source or, for payments that
+        predate ``source``, the SimpleFi checkout URL it was created with.
+        Plan activation rewrites ``source`` to the plan's rail (Crypto, Stripe,
+        MercadoPago) while the payment is still pending, so those count too.
+        Rows without ``checkout_url`` and without a source (seeded or imported
+        data) are left alone: nothing ties them to a SimpleFi resource.
+
         Query consumes the ``ix_payments_pending_queue`` partial index
         (``WHERE status = 'pending'``) so the full payments table is never
         scanned.  Results are ordered by ``created_at`` (oldest first) so
@@ -5212,8 +5220,16 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 select(Payments)
                 .where(
                     Payments.status == PaymentStatus.PENDING.value,  # type: ignore[arg-type]
-                    Payments.source == PaymentSource.SIMPLEFI.value,  # type: ignore[arg-type]
                     Payments.external_id.is_not(None),  # type: ignore[union-attr]
+                    or_(
+                        Payments.source.in_(  # type: ignore[union-attr]
+                            [source.value for source in PaymentSource]
+                        ),
+                        and_(
+                            Payments.source.is_(None),  # type: ignore[union-attr]
+                            Payments.checkout_url.is_not(None),  # type: ignore[union-attr]
+                        ),
+                    ),
                     Payments.created_at < threshold,
                 )
                 .order_by(Payments.created_at)

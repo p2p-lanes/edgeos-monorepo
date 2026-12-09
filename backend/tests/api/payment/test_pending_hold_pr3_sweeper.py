@@ -256,6 +256,110 @@ class TestGetStalePendingPayments:
         result_ids = {p.id for p in results}
         assert payment.id not in result_ids
 
+    def test_returns_activated_plan_with_rail_source(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """Plan activation rewrites source to the rail while still PENDING."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q5")
+        payment = _make_stale_pending_payment(
+            db, tenant_a, popup, is_installment_plan=True
+        )
+        payment.source = PaymentSource.STRIPE.value
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id in {p.id for p in results}
+
+    def test_returns_sourceless_payment_with_simplefi_checkout(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """A payment predating ``source`` is identified by its checkout URL."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q6")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        payment.source = None
+        payment.checkout_url = "https://pay.simplefi.test/checkout"
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id in {p.id for p in results}
+
+    def test_skips_sourceless_payment_without_checkout(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """Seeded or imported rows with an id but no SimpleFi link are left alone."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q7")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        payment.source = None
+        payment.checkout_url = None
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id not in {p.id for p in results}
+
+    def test_skips_payment_with_unknown_source(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q8")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        payment.source = "manual"
+        payment.checkout_url = "https://pay.simplefi.test/checkout"
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id not in {p.id for p in results}
+
+
+class TestSweeperSourcelessPlan:
+    """An expired plan without ``source`` is reconciled like any SimpleFi plan."""
+
+    def test_expired_sourceless_plan_is_expired_and_releases_coupon(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="nosrc")
+        coupon = _make_coupon(db, popup, current_uses=2)
+        payment = _make_stale_pending_payment(
+            db, tenant_a, popup, coupon=coupon, is_installment_plan=True
+        )
+        payment.source = None
+        payment.checkout_url = "https://pay.simplefi.test/checkout"
+        db.add(payment)
+        db.commit()
+
+        with patch(
+            "app.services.simplefi.client.SimpleFIClient.get_installment_plan_status",
+            return_value=_simplefi_status_mock("expired", paid_installments_count=0),
+        ):
+            asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=1000
+                )
+            )
+
+        assert _fresh_status(db, payment.id) == PaymentStatus.EXPIRED.value
+        assert _fresh_coupon_uses(db, coupon.id) == 1
+
 
 # ---------------------------------------------------------------------------
 # Task 5.9: Sweeper reconciliation matrix
