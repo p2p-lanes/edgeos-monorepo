@@ -14,6 +14,7 @@ from tenacity import (
 )
 
 from app.core.config import settings
+from app.services.simplefi.amounts import payment_request_charged_amount
 
 # ---------------------------------------------------------------------------
 # Cancel outcome helpers (ADR-3)
@@ -76,6 +77,10 @@ class SimpleFIPaymentRequestStatus(BaseModel):
     id: str
     status: str
     paid_installments_count: int | None = None
+    # Charged total of a one-shot payment request (see
+    # ``payment_request_charged_amount``). None for installment plans or when
+    # the record carries no usable amount.
+    amount_charged: Decimal | None = None
 
 
 def _log_path(endpoint: str) -> str:
@@ -386,6 +391,7 @@ class SimpleFIClient:
         return SimpleFIPaymentRequestStatus(
             id=payload["id"],
             status=payload["status"],
+            amount_charged=payment_request_charged_amount(payload),
         )
 
     # ------------------------------------------------------------------

@@ -167,7 +167,9 @@ def _fresh_coupon_uses(db: Session, coupon_id: uuid.UUID) -> int:
 
 
 def _simplefi_status_mock(
-    status_str: str, paid_installments_count: int | None = None
+    status_str: str,
+    paid_installments_count: int | None = None,
+    amount_charged: Decimal | None = None,
 ) -> MagicMock:
     """Build a SimpleFIPaymentRequestStatus-like mock returning the given status.
 
@@ -177,6 +179,7 @@ def _simplefi_status_mock(
     mock = MagicMock()
     mock.status = status_str
     mock.paid_installments_count = paid_installments_count
+    mock.amount_charged = amount_charged
     return mock
 
 
@@ -252,6 +255,110 @@ class TestGetStalePendingPayments:
         )
         result_ids = {p.id for p in results}
         assert payment.id not in result_ids
+
+    def test_returns_activated_plan_with_rail_source(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """Plan activation rewrites source to the rail while still PENDING."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q5")
+        payment = _make_stale_pending_payment(
+            db, tenant_a, popup, is_installment_plan=True
+        )
+        payment.source = PaymentSource.STRIPE.value
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id in {p.id for p in results}
+
+    def test_returns_sourceless_payment_with_simplefi_checkout(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """A payment predating ``source`` is identified by its checkout URL."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q6")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        payment.source = None
+        payment.checkout_url = "https://pay.simplefi.test/checkout"
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id in {p.id for p in results}
+
+    def test_skips_sourceless_payment_without_checkout(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """Seeded or imported rows with an id but no SimpleFi link are left alone."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q7")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        payment.source = None
+        payment.checkout_url = None
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id not in {p.id for p in results}
+
+    def test_skips_payment_with_unknown_source(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="q8")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        payment.source = "manual"
+        payment.checkout_url = "https://pay.simplefi.test/checkout"
+        db.add(payment)
+        db.commit()
+
+        results = payments_crud.get_stale_pending_payments(
+            db, STALE_MINUTES, batch_size=1000
+        )
+        assert payment.id not in {p.id for p in results}
+
+
+class TestSweeperSourcelessPlan:
+    """An expired plan without ``source`` is reconciled like any SimpleFi plan."""
+
+    def test_expired_sourceless_plan_is_expired_and_releases_coupon(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="nosrc")
+        coupon = _make_coupon(db, popup, current_uses=2)
+        payment = _make_stale_pending_payment(
+            db, tenant_a, popup, coupon=coupon, is_installment_plan=True
+        )
+        payment.source = None
+        payment.checkout_url = "https://pay.simplefi.test/checkout"
+        db.add(payment)
+        db.commit()
+
+        with patch(
+            "app.services.simplefi.client.SimpleFIClient.get_installment_plan_status",
+            return_value=_simplefi_status_mock("expired", paid_installments_count=0),
+        ):
+            asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=1000
+                )
+            )
+
+        assert _fresh_status(db, payment.id) == PaymentStatus.EXPIRED.value
+        assert _fresh_coupon_uses(db, coupon.id) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -342,6 +449,69 @@ class TestSweeperMatrix:
         # Coupon must NOT be released (hold legitimately consumed)
         assert _fresh_coupon_uses(db, coupon.id) == 2
         assert result["approved_reconciled"] >= 1
+
+    def test_approved_status_records_amount_charged(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """The sweeper records the provider's charged total on approval."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="mx3amt")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+
+        with patch(
+            PATCH_STATUS,
+            return_value=_simplefi_status_mock(
+                "approved", amount_charged=Decimal("0.50")
+            ),
+        ):
+            asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=100
+                )
+            )
+
+        db.expire_all()
+        fresh = db.get(Payments, payment.id)
+        assert fresh is not None
+        assert fresh.status == PaymentStatus.APPROVED.value
+        assert fresh.amount_charged == Decimal("0.50")
+
+    def test_approved_status_records_card_surcharge_from_provider_record(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """The real status read parses the provider record with the shared rule."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="mx3rec")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+        record = {
+            "payment_request": {
+                "id": payment.external_id,
+                "status": "approved",
+                "amount": 100,
+                "card_payment": {
+                    "provider": "stripe",
+                    "price_details": {"final_amount": 104.5},
+                },
+            }
+        }
+
+        with patch(
+            "app.services.simplefi.client.SimpleFIClient._make_request",
+            return_value=record,
+        ):
+            asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=100
+                )
+            )
+
+        db.expire_all()
+        fresh = db.get(Payments, payment.id)
+        assert fresh is not None
+        assert fresh.status == PaymentStatus.APPROVED.value
+        assert fresh.amount_charged == Decimal("104.50")
 
     def test_still_pending_status_is_skipped(
         self,

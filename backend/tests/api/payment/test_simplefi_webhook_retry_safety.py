@@ -291,7 +291,9 @@ def test_concurrent_webhook_and_return_confirmation_approve_once(
 
     def status_after_barrier(payment_request_id: str):
         ready.wait(timeout=10)
-        return SimpleNamespace(id=payment_request_id, status="approved")
+        return SimpleNamespace(
+            id=payment_request_id, status="approved", amount_charged=None
+        )
 
     purchase.provider.get_payment_request_status = status_after_barrier
     payload = SimpleFIWebhookPayload(
@@ -601,18 +603,10 @@ def test_cache_fails_open_when_redis_errors(monkeypatch) -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        # Plan-level event: no payment_request, and the plan may be unknown.
-        {
-            "id": "evt-plan-expired",
-            "event_type": "installment_plan_expired",
-            "entity_type": "installment_plan",
-            "entity_id": "6b0000000000000000000abc",
-            "data": {"installment_plan": None},
-        },
         _payment_body("payment_request_created", "6b0000000000000000000abd"),
         {"event_type": "something_new"},
     ],
-    ids=["installment_plan_expired", "payment_request_created", "unknown"],
+    ids=["payment_request_created", "unknown"],
 )
 def test_unhandled_event_is_acknowledged_without_verification(
     client, monkeypatch, body
