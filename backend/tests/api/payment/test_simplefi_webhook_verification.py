@@ -336,6 +336,31 @@ def test_plan_cancellation_requires_provider_cancelled_status() -> None:
     assert _reason(exc) == (409, "installment_plan_status_mismatch")
 
 
+@pytest.mark.parametrize("provider_status", ["active", "cancelled", "completed"])
+def test_plan_expiry_requires_provider_expired_status(provider_status: str) -> None:
+    # Expiry releases the payment's holds, so it must match the provider state.
+    provider = FakeProvider(plans={PLAN_ID: _plan(provider_status, paid=0)})
+
+    with pytest.raises(SimpleFIWebhookRejected) as exc:
+        _verify(
+            _plan_event("installment_plan_expired", status="expired", paid=0),
+            _local_payment(PLAN_ID),
+            provider,
+        )
+
+    assert _reason(exc) == (409, "installment_plan_status_mismatch")
+
+
+def test_plan_expiry_is_rebuilt_from_provider_record() -> None:
+    provider = FakeProvider(plans={PLAN_ID: _plan("expired", paid=0)})
+    body = _plan_event("installment_plan_expired", status="expired", paid=3)
+
+    verified = _verify(body, _local_payment(PLAN_ID), provider)
+
+    assert verified["data"]["installment_plan"]["paid_installments_count"] == 0
+    assert provider.calls == [("installment_plan", PLAN_ID)]
+
+
 def test_plan_event_for_another_payment_is_rejected_without_provider_call() -> None:
     provider = FakeProvider(plans={PLAN_ID: _plan("completed")})
 
