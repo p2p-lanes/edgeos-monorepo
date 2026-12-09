@@ -41,7 +41,12 @@ from app.api.attendee.validation import validate_required_fields
 from app.api.attendee_category.models import AttendeeCategories
 from app.api.coupon.crud import coupons_crud
 from app.api.human.crud import humans_crud
-from app.api.payment.models import PaymentProducts, PaymentRecipients, Payments
+from app.api.payment.models import (
+    PaymentProducts,
+    PaymentRecipients,
+    Payments,
+    is_simplefi_plan,
+)
 from app.api.payment.schemas import (
     PaymentCreate,
     PaymentFilter,
@@ -5385,7 +5390,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
 
         # Call SimpleFi cancel OUTSIDE any DB lock (ADR-2, ADR-3)
         try:
-            if prior.is_installment_plan:
+            if is_simplefi_plan(prior):
                 outcome = simplefi_client.cancel_installment_plan(
                     str(prior.external_id)
                 )

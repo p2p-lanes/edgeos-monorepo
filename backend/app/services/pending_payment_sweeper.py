@@ -38,7 +38,7 @@ from sqlmodel import Session
 
 from app.api.payment.crud import payments_crud
 from app.api.payment.fee_approval import approve_fee_payment
-from app.api.payment.models import Payments
+from app.api.payment.models import Payments, is_simplefi_plan
 from app.api.payment.schemas import PaymentStatus, PaymentType
 from app.services.simplefi import get_simplefi_client
 
@@ -106,9 +106,13 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
 
     simplefi_client = get_simplefi_client(api_key)
 
+    # The endpoint depends on what external_id is, not on the flag: a
+    # pay-in-full plan keeps a plan id with is_installment_plan=False.
+    is_plan = is_simplefi_plan(payment)
+
     # Fetch current status from SimpleFi OUTSIDE any DB lock (ADR-5).
     try:
-        if payment.is_installment_plan:
+        if is_plan:
             status_resp = simplefi_client.get_installment_plan_status(
                 str(payment.external_id)
             )
@@ -128,7 +132,7 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
 
     normalized = status_resp.status.lower().strip()
 
-    if payment.is_installment_plan:
+    if is_plan:
         # For a plan our Payment row represents only the first cuota. "active"
         # means the plan was activated, not that a cuota cleared, so gate on
         # paid_installments_count instead: >= 1 means the buyer paid at least
@@ -147,9 +151,7 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
         # this run performed that transition.
         # Installment plans accumulate amount_charged per installment webhook;
         # a one-shot request records its charged total here.
-        amount_charged = (
-            None if payment.is_installment_plan else status_resp.amount_charged
-        )
+        amount_charged = None if is_plan else status_resp.amount_charged
         if payment.payment_type == PaymentType.APPLICATION_FEE.value:
             await approve_fee_payment(
                 session, payment.id, amount_charged=amount_charged

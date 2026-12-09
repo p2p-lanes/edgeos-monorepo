@@ -602,6 +602,77 @@ class TestSweeperMatrix:
         )
         assert _fresh_status(db, payment.id) == PaymentStatus.EXPIRED.value
 
+    def test_pay_in_full_plan_uses_plan_status_endpoint(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """An activated 1-installment plan (flag False, total 1) still has a plan
+        id as external_id: the sweeper must query the plan endpoint and apply
+        plan semantics (paid_installments_count) to approve it."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="mx6b")
+        payment = _make_stale_pending_payment(
+            db, tenant_a, popup, is_installment_plan=False
+        )
+        payment.installments_total = 1
+        payment.installments_paid = 0
+        db.add(payment)
+        db.commit()
+        plan_ext_id = str(payment.external_id)
+
+        with (
+            patch(
+                PATCH_PLAN_STATUS,
+                return_value=_simplefi_status_mock(
+                    "completed", paid_installments_count=1
+                ),
+            ) as mock_plan,
+            patch(
+                PATCH_STATUS, side_effect=RuntimeError("404 payment request not found")
+            ) as mock_req,
+        ):
+            result = asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=100
+                )
+            )
+
+        assert plan_ext_id in [c.args[0] for c in mock_plan.call_args_list if c.args]
+        assert plan_ext_id not in [c.args[0] for c in mock_req.call_args_list if c.args]
+        assert _fresh_status(db, payment.id) == PaymentStatus.APPROVED.value
+        assert result["approved_reconciled"] >= 1
+
+    def test_pay_in_full_plan_expired_on_provider_is_expired(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="mx6c")
+        payment = _make_stale_pending_payment(
+            db, tenant_a, popup, is_installment_plan=False
+        )
+        payment.installments_total = 1
+        payment.installments_paid = 0
+        db.add(payment)
+        db.commit()
+
+        with (
+            patch(
+                PATCH_PLAN_STATUS,
+                return_value=_simplefi_status_mock(
+                    "expired", paid_installments_count=0
+                ),
+            ),
+            patch(PATCH_STATUS, side_effect=RuntimeError("404")),
+        ):
+            asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=100
+                )
+            )
+
+        assert _fresh_status(db, payment.id) == PaymentStatus.EXPIRED.value
+
 
 # ---------------------------------------------------------------------------
 # Orphaned payment (no simplefi_api_key)
