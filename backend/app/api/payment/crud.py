@@ -17,6 +17,7 @@ from app.api.audit_log.actor import AuditActor, actor_from_system
 from app.api.audit_log.constants import AuditAction, AuditEntityType
 from app.api.audit_log.crud import audit_logs_crud
 from app.api.human.models import Humans
+from app.api.payment.fee_approval import ApplicationFeeAlreadyPaidError
 
 if TYPE_CHECKING:
     from app.api.checkout.schemas import (
@@ -1968,8 +1969,19 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                             detail=f"A pending fee payment already exists. Checkout URL: {existing.checkout_url}",
                         )
 
+                    if remote_status == PaymentStatus.APPROVED.value:
+                        # Paid while the buyer was away: approve it like any
+                        # other path instead of charging a second fee.
+                        from app.api.payment.fee_approval import apply_fee_approval
+
+                        result = apply_fee_approval(
+                            session,
+                            existing.id,
+                            amount_charged=remote_payment.amount_charged,
+                        )
+                        raise ApplicationFeeAlreadyPaidError(result)
+
                     status_map = {
-                        "approved": PaymentStatus.APPROVED.value,
                         "rejected": PaymentStatus.REJECTED.value,
                         "expired": PaymentStatus.EXPIRED.value,
                         "cancelled": PaymentStatus.CANCELLED.value,
@@ -1981,7 +1993,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                     session.add(existing)
                     session.commit()
                     session.refresh(existing)
-                except HTTPException:
+                except (HTTPException, ApplicationFeeAlreadyPaidError):
                     raise
                 except Exception as exc:
                     logger.warning(
@@ -5000,6 +5012,14 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Payment not found",
             )
+        if fresh.payment_type == PaymentType.APPLICATION_FEE.value:
+            # Fees have no tickets; their approval moves the application out of
+            # PENDING_FEE. The status email is sent by async callers only.
+            from app.api.payment.fee_approval import apply_fee_approval
+
+            return apply_fee_approval(
+                session, payment.id, amount_charged=amount_charged
+            ).payment
         return self.approve_payment(session, payment.id, amount_charged=amount_charged)
 
     def _find_pending_by_application(

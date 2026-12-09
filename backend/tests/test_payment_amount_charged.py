@@ -370,9 +370,10 @@ def test_record_amount_charged_fills_once() -> None:
     assert payment.amount_charged == Decimal("0.50")
 
 
-def test_unchanged_webhook_leaves_fee_payment_untouched(monkeypatch) -> None:
-    """Fee approvals are out of scope here: an approved fee replay neither
-    re-approves nor records amount_charged."""
+def test_unchanged_webhook_routes_fee_payment_to_fee_approval(monkeypatch) -> None:
+    """An approved fee replay goes through the shared fee approval with the
+    verified charged amount (it fills a missing value only), never through
+    approve_payment."""
     pr_id = "pr-fee-approved"
     payment = SimpleNamespace(
         id="payment-fee-approved",
@@ -389,7 +390,16 @@ def test_unchanged_webhook_leaves_fee_payment_untouched(monkeypatch) -> None:
         def approve_payment(self, *_args, **_kwargs):
             raise AssertionError("fee payments must not go through approve_payment")
 
+    fee_calls: list[Decimal | None] = []
+
+    async def fake_fee_approval(_db, fee_payment, **kwargs):
+        assert fee_payment is payment
+        fee_calls.append(kwargs.get("amount_charged"))
+
     monkeypatch.setattr(payment_router_module, "payments_crud", FakePaymentsCRUD())
+    monkeypatch.setattr(
+        payment_router_module, "_handle_fee_payment_approved", fake_fee_approval
+    )
     db = FakeDBSession()
 
     result = asyncio.run(
@@ -397,5 +407,4 @@ def test_unchanged_webhook_leaves_fee_payment_untouched(monkeypatch) -> None:
     )
 
     assert result == {"message": "Payment status unchanged"}
-    assert payment.amount_charged is None
-    assert db.committed == 0
+    assert fee_calls == [Decimal("75.0")]
