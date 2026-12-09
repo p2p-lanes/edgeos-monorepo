@@ -67,6 +67,10 @@ export function describeAuditAction(log: AuditLogPublic): string {
       return `Removed ticket "${asString(d.product_name) ?? "unknown"}"`
     case "payment.approval_needs_review":
       return `Payment approved by ${asString(d.provider) ?? "the provider"} after it was ${asString(d.payment_status) ?? "closed"}: needs review`
+    case "payment.cancelled_by_provider":
+      return `Installment plan cancelled by ${asString(d.provider) ?? "the provider"}`
+    case "payment.expired_by_provider":
+      return `Payment expired by ${asString(d.provider) ?? "the provider"}`
     case "ticket.grant": {
       const names = formatProductList(d.products)
       return names ? `Granted ${names}` : "Granted tickets"
@@ -126,5 +130,13 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   {
     value: "payment.approval_needs_review",
     label: "Late payment approval (needs review)",
+  },
+  {
+    value: "payment.cancelled_by_provider",
+    label: "Payment cancelled by provider",
+  },
+  {
+    value: "payment.expired_by_provider",
+    label: "Payment expired by provider",
   },
 ]

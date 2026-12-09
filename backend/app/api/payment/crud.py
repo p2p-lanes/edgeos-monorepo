@@ -2285,7 +2285,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
 
         if {p.id for p in valid_products} != set(product_ids):
             logger.error(
-                "Some products are not available. Requested: %s, Valid: %s",
+                "Some products are not available. Requested: {}, Valid: {}",
                 product_ids,
                 [p.id for p in valid_products],
             )
@@ -3897,7 +3897,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         ) or (application.popup.simplefi_api_key if application.popup else None)
         if not simplefi_api_key:
             logger.error(
-                "Popup %s does not have SimpleFI API key configured",
+                "Popup {} does not have SimpleFI API key configured",
                 application.popup_id,
             )
             raise HTTPException(

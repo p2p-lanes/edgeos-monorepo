@@ -33,3 +33,4 @@ From an application, "View payments" opens this page filtered to that applicatio
 - "Charged" can differ from "Amount" because of card or crypto adjustments or installments ("so far").
 - Granted tickets have no payment.
 - If the payment provider approves a charge for a payment that is already Expired, Cancelled or Rejected, the payment is not approved automatically. It stays as it was and shows up in [Activity](/activity) as "Late payment approval (needs review)". Platform superadmins also get an email alert. Someone must decide whether to approve it manually or refund the charge with the provider.
+- When the payment provider cancels an installment plan or expires a payment, [Activity](/activity) records it as "Payment cancelled by provider" or "Payment expired by provider", with the previous status. A cancelled plan frees its tickets and stock.

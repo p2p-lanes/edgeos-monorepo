@@ -40,7 +40,7 @@ Events
 Administration (operator and above)
 - "Users" → /admin : backoffice users and roles.
 - "Organization" → /organizations/$id/edit : branding, custom domain, sender email/SMTP, tracking pixels, help button.
-- "Activity" → /activity : audit log of admin actions and payment alerts that need review (admin).
+- "Activity" → /activity : audit log of admin actions, payments closed by the provider and payment alerts that need review (admin).
 - "Webhooks" → /webhooks : send signed HTTP POSTs (for example to a Slack incoming webhook) when a payment is confirmed; add, edit, enable, send a test, rotate the signing secret, delete (admin).
 - "Tasks" → /tasks : product bug/feature board (admin; superadmin edits).
 - "Organizations" → /organizations : all organizations (superadmin).
