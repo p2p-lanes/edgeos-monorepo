@@ -23,7 +23,7 @@ from app.api.payment.form_responses import (
     owned_payment,
     read_responses,
 )
-from app.api.payment.models import Payments
+from app.api.payment.models import Payments, is_simplefi_plan
 from app.api.payment.schemas import (
     ApplicationFeeCreate,
     PaymentCreate,
@@ -261,6 +261,7 @@ def _webhook_payment_external_id(raw_body: dict[str, Any]) -> str | None:
         "installment_plan_activated",
         "installment_plan_cancelled",
         "installment_plan_completed",
+        "installment_plan_expired",
     }:
         entity_id = raw_body.get("entity_id")
         return entity_id if isinstance(entity_id, str) else None
@@ -628,7 +629,7 @@ def _stage_provider_closure_audit(
         "external_id": external_id,
         "provider_status": provider_status,
     }
-    if payment.is_installment_plan:
+    if is_simplefi_plan(payment):
         details["installments_paid"] = payment.installments_paid
         details["installments_total"] = payment.installments_total
 
@@ -1079,7 +1080,7 @@ async def confirm_my_payment(
         and payment.source == PaymentSource.SIMPLEFI.value
         and payment.payment_type
         in (PaymentType.PASS_PURCHASE.value, PaymentType.APPLICATION_FEE.value)
-        and not payment.is_installment_plan
+        and not is_simplefi_plan(payment)
         and payment.external_id
     ):
         api_key = resolve_simplefi_api_key(db, payment)
@@ -1347,6 +1348,7 @@ _SIMPLEFI_HANDLED_EVENT_TYPES = frozenset(
         "installment_plan_activated",
         "installment_plan_completed",
         "installment_plan_cancelled",
+        "installment_plan_expired",
     }
 )
 
@@ -1389,12 +1391,23 @@ async def simplefi_webhook(
     )
 
     # Events EdgeOS does not act on are acknowledged before verification: they
-    # change nothing, and some (e.g. installment_plan_expired) carry no
-    # identifier the verification can resolve, so rejecting them would only
-    # make the provider retry a no-op.
+    # change nothing, so rejecting them would only make the provider retry a
+    # no-op.
     if event_type not in _SIMPLEFI_HANDLED_EVENT_TYPES:
         logger.info("Unhandled event type: {}. Ignoring.", event_type)
         return {"message": f"Event type {event_type} not handled"}
+
+    # Every abandoned checkout ends in an expired plan, including plans EdgeOS
+    # holds no payment for. An expiry can never race the creation of its local
+    # payment, so an unknown plan is acknowledged instead of retried.
+    if event_type == "installment_plan_expired":
+        plan_id = _webhook_payment_external_id(raw_body)
+        if plan_id is None or payments_crud.get_by_external_id(db, plan_id) is None:
+            logger.info(
+                "SimpleFI installment_plan_expired for unknown plan {}. Ignoring.",
+                plan_id,
+            )
+            return {"message": "Installment plan not found"}
 
     payment = _verify_simplefi_webhook_or_raise(raw_body, db)
     raw_body = await _provider_verified_webhook_body(raw_body, payment, db)
@@ -1403,6 +1416,7 @@ async def simplefi_webhook(
         "installment_plan_completed": _handle_installment_plan_completed,
         "installment_plan_activated": _handle_installment_plan_activated,
         "installment_plan_cancelled": _handle_installment_plan_cancelled,
+        "installment_plan_expired": _handle_installment_plan_expired,
     }
     if event_type in plan_handlers:
         plan_handler = plan_handlers[event_type]
@@ -1919,7 +1933,7 @@ async def _handle_installment_plan_completed(
             detail="Payment not found",
         )
 
-    if not payment.is_installment_plan:
+    if not is_simplefi_plan(payment):
         logger.warning(
             "Payment {} is not marked as an installment plan but received "
             "installment_plan_completed webhook",
@@ -1963,6 +1977,30 @@ async def _handle_installment_plan_completed(
     return {"message": "Installment plan payment approved successfully"}
 
 
+def _sync_installment_plan_flag(payment: Payments, installments_total: int) -> bool:
+    """Classify the plan from the buyer's pick; return True if the flag changed.
+
+    SimpleFi creates a "plan" even when the buyer picks pay-in-full
+    (number_of_installments = 1), so data consumers see it as a single
+    payment. A later activation with more installments must reclassify it
+    as a plan again, so the flag follows the total in both directions.
+    Provider lookups don't depend on it (see ``is_simplefi_plan``).
+    """
+    from loguru import logger
+
+    is_plan = installments_total > 1
+    if getattr(payment, "is_installment_plan", None) == is_plan:
+        return False
+    payment.is_installment_plan = is_plan
+    logger.info(
+        "Payment {}: {} installment(s); is_installment_plan set to {}",
+        payment.id,
+        installments_total,
+        is_plan,
+    )
+    return True
+
+
 async def _handle_installment_plan_activated(
     raw_body: dict,
     db: Session,
@@ -2000,6 +2038,8 @@ async def _handle_installment_plan_activated(
             if payment.installments_paid != new_paid:
                 payment.installments_paid = new_paid
                 changed = True
+            if _sync_installment_plan_flag(payment, new_total):
+                changed = True
             if (
                 plan_source is not None
                 and getattr(payment, "source", None) != plan_source
@@ -2025,15 +2065,7 @@ async def _handle_installment_plan_activated(
     payment.installments_total = new_total
     payment.installments_paid = new_paid
 
-    # SimpleFi creates a "plan" even when the buyer picks pay-in-full
-    # (number_of_installments = 1). Normalize the flag so data consumers
-    # don't need a single-installment special case.
-    if new_total == 1 and payment.is_installment_plan:
-        payment.is_installment_plan = False
-        logger.info(
-            "Payment {}: single-installment plan — is_installment_plan normalized to False",
-            payment.id,
-        )
+    _sync_installment_plan_flag(payment, new_total)
 
     # Activation is the only webhook that exposes the plan's rail/provider,
     # so record it here. Settlement must not downgrade it later (see
@@ -2113,3 +2145,82 @@ async def _handle_installment_plan_cancelled(
 
     logger.info("Payment {} cancelled (stock restored)", payment.id)
     return {"message": "Installment plan cancelled successfully"}
+
+
+async def _handle_installment_plan_expired(
+    raw_body: dict,
+    db: Session,
+) -> dict:
+    """Handle the installment_plan_expired webhook event.
+
+    ``raw_body`` has already been rebuilt from SimpleFI's record, which reports
+    the plan as expired. A pending payment is expired through ``update_status``
+    so its held stock, coupon use and credit are released. A plan that had
+    already approved the payment (first installment charged) is left as is:
+    the paid installments stand, and the expiry is recorded for an admin to
+    review instead of revoking tickets automatically.
+    """
+    from loguru import logger
+
+    payload = SimpleFIInstallmentPlanPayload(**raw_body)
+    entity_id = payload.entity_id
+    provider_status = payload.data.installment_plan.status
+
+    logger.info("Installment plan expired: {}", entity_id)
+
+    payment = payments_crud.get_by_external_id(db, entity_id)
+    if not payment:
+        logger.warning("Payment not found for installment plan {}", entity_id)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Payment not found",
+        )
+
+    # Read the status under the row lock so an installment approval racing
+    # this expiry (or a duplicate delivery) is never overwritten.
+    _lock_payment(db, payment)
+
+    if payment.status == PaymentStatus.APPROVED.value:
+        logger.warning(
+            "Installment plan {} expired by SimpleFI after payment {} was approved "
+            "(installments_paid={} of {}); leaving it approved for review",
+            entity_id,
+            payment.id,
+            payment.installments_paid,
+            payment.installments_total,
+        )
+        _stage_provider_closure_audit(
+            db,
+            payment,
+            action=AuditAction.PAYMENT_PLAN_EXPIRED_NEEDS_REVIEW,
+            event_type=payload.event_type,
+            external_id=entity_id,
+            provider_status=provider_status,
+        )
+        db.commit()
+        return {"message": "Payment already approved"}
+
+    if payment.status != PaymentStatus.PENDING.value:
+        logger.info(
+            "Payment {} already finalized (status={}). Skipping plan expiry.",
+            payment.id,
+            payment.status,
+        )
+        db.commit()
+        return {"message": "Payment status unchanged"}
+
+    _stage_provider_closure_audit(
+        db,
+        payment,
+        action=AuditAction.PAYMENT_EXPIRED_BY_PROVIDER,
+        event_type=payload.event_type,
+        external_id=entity_id,
+        provider_status=provider_status,
+    )
+    payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
+    logger.info(
+        "Payment {} marked as expired via SimpleFI plan expiry (external_id: {})",
+        payment.id,
+        entity_id,
+    )
+    return {"message": "Payment marked as expired"}

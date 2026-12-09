@@ -168,6 +168,10 @@ class Settings(BaseSettings):
     # Master kill-switch for the sweeper job. Set to false to disable globally.
     PENDING_SWEEP_ENABLED: bool = True
 
+    # When true, the sweeper job only logs what it would do (no writes). Same
+    # effect as passing --dry-run to the job; runs even if the sweep is disabled.
+    PENDING_SWEEP_DRY_RUN: bool = False
+
     # Age threshold (minutes) beyond which a PENDING SimpleFi payment is a
     # candidate for status reconciliation. Default matches SimpleFi's ~15-min
     # provider-side expiry with a safety margin.

@@ -58,6 +58,11 @@ class AuditAction:
     PAYMENT_CANCELLED_BY_PROVIDER = "payment.cancelled_by_provider"
     PAYMENT_EXPIRED_BY_PROVIDER = "payment.expired_by_provider"
 
+    # The payment provider expired an installment plan whose payment is already
+    # approved (some installments were charged). The payment and its tickets are
+    # left untouched; an admin must decide what to do with the unpaid balance.
+    PAYMENT_PLAN_EXPIRED_NEEDS_REVIEW = "payment.plan_expired_needs_review"
+
 
 class AuditEntityType:
     """Type of the primary entity an event is grouped under."""

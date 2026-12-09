@@ -35,6 +35,7 @@ INSTALLMENT_PLAN_EVENT_STATUSES: dict[str, frozenset[str]] = {
     "installment_plan_activated": frozenset({"active", "completed"}),
     "installment_plan_completed": frozenset({"completed"}),
     "installment_plan_cancelled": frozenset({"cancelled", "canceled"}),
+    "installment_plan_expired": frozenset({"expired"}),
 }
 
 

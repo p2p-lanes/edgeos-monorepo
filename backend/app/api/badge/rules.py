@@ -359,11 +359,13 @@ def evaluate_rule(
     rule: BadgeRules,
     human_ids: set[uuid.UUID] | None = None,
     now: datetime | None = None,
+    dry_run: bool = False,
 ) -> int:
     """Award the rule's badge to everyone (or ``human_ids``) who qualifies.
 
     Idempotent: people the rule already awarded, and people who already hold
-    a non-repeatable badge, are skipped. Returns how many awards were made.
+    a non-repeatable badge, are skipped. Returns how many awards were made, or
+    with ``dry_run`` how many would be made (nothing is written).
     """
     badge = rule.badge
     if not rule.is_active or badge.archived_at is not None:
@@ -386,6 +388,22 @@ def evaluate_rule(
             col(Humans.id).in_(pending), Humans.tenant_id == rule.tenant_id
         )
     ).all()
+    if dry_run:
+        would_award = [
+            human.id
+            for human in humans
+            if badge.repeatable or not crud._has_active_award(db, badge.id, human.id)
+        ]
+        if would_award:
+            logger.info(
+                "badge_rules: dry_run rule={} badge={} tenant={} would_award={} humans={}",
+                rule.id,
+                badge.id,
+                rule.tenant_id,
+                len(would_award),
+                [str(human_id) for human_id in would_award],
+            )
+        return len(would_award)
     awarded = 0
     for human in humans:
         try:
@@ -426,14 +444,19 @@ def preview(
     return len(qualified), len(qualified - held)
 
 
-def sweep_badge_rules(db: Session, now: datetime | None = None) -> dict:
-    """Evaluate every active rule of every tenant (main, unscoped session)."""
+def sweep_badge_rules(
+    db: Session, now: datetime | None = None, dry_run: bool = False
+) -> dict:
+    """Evaluate every active rule of every tenant (main, unscoped session).
+
+    With ``dry_run`` nothing is awarded; ``awarded`` counts what would be.
+    """
     summary = {"rules": 0, "awarded": 0, "failures": 0}
     rules = db.exec(select(BadgeRules).where(col(BadgeRules.is_active).is_(True))).all()
     for rule in rules:
         summary["rules"] += 1
         try:
-            summary["awarded"] += evaluate_rule(db, rule, now=now)
+            summary["awarded"] += evaluate_rule(db, rule, now=now, dry_run=dry_run)
         except Exception:
             db.rollback()
             summary["failures"] += 1
