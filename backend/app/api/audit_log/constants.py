@@ -53,6 +53,11 @@ class AuditAction:
     # an admin must resolve it (honour, refund, ...).
     PAYMENT_APPROVAL_NEEDS_REVIEW = "payment.approval_needs_review"
 
+    # The payment provider closed a payment through a webhook: an installment
+    # plan was cancelled, or a payment request expired or was not approved.
+    PAYMENT_CANCELLED_BY_PROVIDER = "payment.cancelled_by_provider"
+    PAYMENT_EXPIRED_BY_PROVIDER = "payment.expired_by_provider"
+
 
 class AuditEntityType:
     """Type of the primary entity an event is grouped under."""

@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 import redis
 from fastapi import HTTPException
+from loguru import logger
 from sqlmodel import Session, col, select
 
 from app.api.attendee.models import AttendeeProducts
@@ -776,3 +777,147 @@ def test_smtp_failure_does_not_change_webhook_response(
     assert response.json() == {"message": "Payment approval requires manual review"}
     assert len(_review_entries(db, purchase.payment_id)) == 1
     assert _status(db, purchase.payment_id) == PaymentStatus.REJECTED.value
+
+
+# ---------------------------------------------------------------------------
+# A payment closed by the provider leaves one audit entry (no buyer data)
+# ---------------------------------------------------------------------------
+
+
+def _closure_entries(db: Session, payment_id: uuid.UUID, action: str) -> list[AuditLog]:
+    db.expire_all()
+    return list(
+        db.exec(
+            select(AuditLog).where(
+                AuditLog.action == action,
+                col(AuditLog.entity_id) == payment_id,
+            )
+        ).all()
+    )
+
+
+def _assert_scoped_system_entry(entry: AuditLog, payment: Payments) -> None:
+    assert entry.entity_type == AuditEntityType.PAYMENT
+    assert entry.tenant_id == payment.tenant_id
+    assert entry.popup_id == payment.popup_id
+    assert entry.actor_type == "system"
+    assert entry.actor_email is None
+    assert entry.details["provider"] == "SimpleFI"
+    assert "buyer" not in str(entry.details).lower()
+    assert "@" not in str(entry.details)
+
+
+def test_expiry_webhook_records_audit_entry_once(
+    client, db, purchase, monkeypatch
+) -> None:
+    _bypass_cache(monkeypatch)
+    purchase.provider.payment_requests[purchase.external_id] = _payment_request(
+        purchase.external_id, status="expired"
+    )
+    body = _payment_body(
+        "payment_request_expired", purchase.external_id, status="expired"
+    )
+
+    for _ in range(3):
+        assert client.post(WEBHOOK_PATH, json=body).status_code == 200
+
+    assert _status(db, purchase.payment_id) == PaymentStatus.EXPIRED.value
+    [entry] = _closure_entries(
+        db, purchase.payment_id, AuditAction.PAYMENT_EXPIRED_BY_PROVIDER
+    )
+    _assert_scoped_system_entry(entry, db.get(Payments, purchase.payment_id))
+    assert entry.details["previous_status"] == PaymentStatus.PENDING.value
+    assert entry.details["event_type"] == "payment_request_expired"
+    assert entry.details["external_id"] == purchase.external_id
+    assert entry.details["provider_status"] == "expired"
+
+
+@pytest.mark.parametrize(
+    "local_status", [PaymentStatus.CANCELLED, PaymentStatus.REJECTED]
+)
+def test_expiry_webhook_on_closed_payment_records_nothing(
+    client, db, purchase, local_status
+) -> None:
+    payment = db.get(Payments, purchase.payment_id)
+    payment.status = local_status.value
+    db.add(payment)
+    db.commit()
+    purchase.provider.payment_requests[purchase.external_id] = _payment_request(
+        purchase.external_id, status="expired"
+    )
+    body = _payment_body(
+        "payment_request_expired", purchase.external_id, status="expired"
+    )
+
+    assert client.post(WEBHOOK_PATH, json=body).status_code == 200
+    assert _status(db, purchase.payment_id) == local_status.value
+    assert (
+        _closure_entries(
+            db, purchase.payment_id, AuditAction.PAYMENT_EXPIRED_BY_PROVIDER
+        )
+        == []
+    )
+
+
+def test_regular_payment_not_approved_records_expiry(db, purchase) -> None:
+    body = _payment_body("new_payment", purchase.external_id, status="canceled")
+    payload = SimpleFIWebhookPayload(**body)
+
+    for _ in range(2):
+        asyncio.run(_handle_regular_payment(payload, db))
+
+    assert _status(db, purchase.payment_id) == PaymentStatus.EXPIRED.value
+    [entry] = _closure_entries(
+        db, purchase.payment_id, AuditAction.PAYMENT_EXPIRED_BY_PROVIDER
+    )
+    _assert_scoped_system_entry(entry, db.get(Payments, purchase.payment_id))
+    assert entry.details["previous_status"] == PaymentStatus.PENDING.value
+    assert entry.details["event_type"] == "new_payment"
+    assert entry.details["provider_status"] == "canceled"
+
+
+def test_plan_cancellation_records_audit_entry_once(
+    client, db, plan_purchase, monkeypatch
+) -> None:
+    _bypass_cache(monkeypatch)
+    plan = _plan(plan_purchase.plan_id, "cancelled", paid=0)
+    plan_purchase.provider.plans[plan_purchase.plan_id] = plan
+    body = _plan_body("installment_plan_cancelled", plan)
+
+    for _ in range(3):
+        assert client.post(WEBHOOK_PATH, json=body).status_code == 200
+
+    assert _status(db, plan_purchase.payment_id) == PaymentStatus.CANCELLED.value
+    [entry] = _closure_entries(
+        db, plan_purchase.payment_id, AuditAction.PAYMENT_CANCELLED_BY_PROVIDER
+    )
+    _assert_scoped_system_entry(entry, db.get(Payments, plan_purchase.payment_id))
+    assert entry.entity_label == plan_purchase.plan_id
+    assert entry.details["previous_status"] == PaymentStatus.PENDING.value
+    assert entry.details["event_type"] == "installment_plan_cancelled"
+    assert entry.details["external_id"] == plan_purchase.plan_id
+    assert entry.details["provider_status"] == "cancelled"
+    assert "installments_paid" in entry.details
+    assert "installments_total" in entry.details
+
+
+def test_webhook_logs_render_their_values(db, purchase) -> None:
+    """Loguru uses ``{}`` placeholders; ``%s`` would print the literal."""
+    messages: list[str] = []
+    sink_id = logger.add(lambda m: messages.append(str(m)), level="DEBUG")
+    try:
+        purchase.provider.payment_requests[purchase.external_id] = _payment_request(
+            purchase.external_id, status="expired"
+        )
+        body = _payment_body("new_payment", purchase.external_id, status="expired")
+        payload = SimpleFIWebhookPayload(**body)
+        asyncio.run(_handle_regular_payment(payload, db))
+    finally:
+        logger.remove(sink_id)
+
+    joined = "\n".join(messages)
+    assert "%s" not in joined
+    assert f"payment_request_id={purchase.external_id}" in joined
+    assert (
+        f"Payment {purchase.payment_id} marked as expired (status: expired)" in joined
+    )

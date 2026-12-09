@@ -183,7 +183,7 @@ def generate_invoice_pdf(
             flow.append(Spacer(1, 6))
         except Exception:
             logger.warning(
-                "Failed to load invoice header image from %s", header_image_url
+                "Failed to load invoice header image from {}", header_image_url
             )
 
     # ---- Two-column header (seller | invoice meta) ---------------------------

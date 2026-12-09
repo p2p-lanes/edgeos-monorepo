@@ -2,10 +2,28 @@ import asyncio
 import importlib
 from types import SimpleNamespace
 
+import pytest
+
 from app.api.payment.router import _handle_payment_request_expired
 from app.api.payment.schemas import PaymentStatus, SimpleFIWebhookPayload
 
 payment_router_module = importlib.import_module("app.api.payment.router")
+
+
+@pytest.fixture(autouse=True)
+def provider_closure_audits(monkeypatch) -> list[tuple[object, dict]]:
+    """The fake sessions can't hold audit rows; capture the staging calls.
+
+    The audit entry itself is covered against a real database in
+    ``tests/api/payment/test_simplefi_webhook_retry_safety.py``.
+    """
+    calls: list[tuple[object, dict]] = []
+    monkeypatch.setattr(
+        payment_router_module,
+        "_stage_provider_closure_audit",
+        lambda _db, payment, **kwargs: calls.append((payment, kwargs)),
+    )
+    return calls
 
 
 class _LockableDB:
