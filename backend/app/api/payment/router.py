@@ -13,6 +13,7 @@ from sqlmodel import Session, col, select
 
 from app.api.attendee.models import AttendeeProducts
 from app.api.audit_log.actor import actor_from_human
+from app.api.audit_log.constants import AuditAction
 from app.api.check_in.crud import get_last_scan_by_tickets
 from app.api.payment.crud import payments_crud
 from app.api.payment.form_responses import (
@@ -532,7 +533,7 @@ async def _record_approval_on_closed_payment(
     from loguru import logger
 
     from app.api.audit_log.actor import actor_from_system
-    from app.api.audit_log.constants import AuditAction, AuditEntityType
+    from app.api.audit_log.constants import AuditEntityType
     from app.api.audit_log.crud import audit_logs_crud
     from app.api.audit_log.models import AuditLog
 
@@ -589,6 +590,62 @@ async def _record_approval_on_closed_payment(
             occurred_at=occurred_at,
         )
     return {"message": "Payment approval requires manual review"}
+
+
+def _stage_provider_closure_audit(
+    db: Session,
+    payment: Payments,
+    *,
+    action: str,
+    event_type: str,
+    external_id: str,
+    provider_status: str | None,
+) -> None:
+    """Stage an audit entry for a payment the provider closed via webhook.
+
+    Staged in the caller's transaction (no commit) so the entry lands together
+    with the status change it describes. A payment is closed by the provider
+    at most once, so the entry is idempotent per (tenant, action, payment):
+    retried deliveries never duplicate it. Must be called with the payment row
+    locked and before its status changes, so ``previous_status`` is accurate.
+    """
+    from app.api.audit_log.actor import actor_from_system
+    from app.api.audit_log.constants import AuditEntityType
+    from app.api.audit_log.crud import audit_logs_crud
+    from app.api.audit_log.models import AuditLog
+
+    already_recorded = db.exec(
+        select(AuditLog.id).where(
+            AuditLog.tenant_id == payment.tenant_id,
+            AuditLog.action == action,
+            AuditLog.entity_id == payment.id,
+        )
+    ).first()
+    if already_recorded is not None:
+        return
+
+    details: dict[str, object] = {
+        "previous_status": payment.status,
+        "provider": "SimpleFI",
+        "event_type": event_type,
+        "external_id": external_id,
+        "provider_status": provider_status,
+    }
+    if payment.is_installment_plan:
+        details["installments_paid"] = payment.installments_paid
+        details["installments_total"] = payment.installments_total
+
+    audit_logs_crud.record(
+        db,
+        tenant_id=payment.tenant_id,
+        actor=actor_from_system(),
+        action=action,
+        entity_type=AuditEntityType.PAYMENT,
+        entity_id=payment.id,
+        entity_label=payment.external_id,
+        popup_id=payment.popup_id,
+        details=details,
+    )
 
 
 def _recorded_installments_count(payment: Payments) -> int:
@@ -1524,6 +1581,15 @@ async def _handle_regular_payment(
             await _send_payment_confirmed_email_best_effort(payment, db_session=db)
         logger.info("Payment {} approved via SimpleFI webhook", payment.id)
     else:
+        if payment.status == PaymentStatus.PENDING.value:
+            _stage_provider_closure_audit(
+                db,
+                payment,
+                action=AuditAction.PAYMENT_EXPIRED_BY_PROVIDER,
+                event_type=event_type,
+                external_id=payment_request_id,
+                provider_status=payment_request_status,
+            )
         payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
         logger.info(
             "Payment {} marked as expired (status: {})",
@@ -1594,6 +1660,15 @@ async def _handle_payment_request_expired(
     # old_status == PENDING) before marking the payment EXPIRED.
     # Source of truth for per-product quantities: payment.products_snapshot
     # (PaymentProducts rows). SimpleFI's payload only carries payment_request.id.
+    if payment.status == PaymentStatus.PENDING.value:
+        _stage_provider_closure_audit(
+            db,
+            payment,
+            action=AuditAction.PAYMENT_EXPIRED_BY_PROVIDER,
+            event_type=payload.event_type,
+            external_id=payment_request_id,
+            provider_status=payload.data.payment_request.status,
+        )
     payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
     logger.info(
         "Payment {} marked as expired via SimpleFI webhook (external_id: {})",
@@ -2046,6 +2121,14 @@ async def _handle_installment_plan_cancelled(
     # above; the per-product LEAST clamp is the structural safety net.
     payments_crud._restore_payment_stock(db, payment)
 
+    _stage_provider_closure_audit(
+        db,
+        payment,
+        action=AuditAction.PAYMENT_CANCELLED_BY_PROVIDER,
+        event_type=payload.event_type,
+        external_id=entity_id,
+        provider_status=payload.data.installment_plan.status,
+    )
     payment.status = "cancelled"
     db.commit()
 
