@@ -14,8 +14,11 @@ For installment plans the approve gate is ``paid_installments_count >= 1`` (or a
 zero installments charged.  Our Payment row represents only the first cuota, so
 approving on ``active`` alone would assign products before any money cleared.
 
-The sweeper never sends a confirmation email; it only reconciles state.  Email
-delivery stays owned by the webhook path.
+The sweeper never sends a payment confirmation email; it only reconciles state.
+Email delivery stays owned by the webhook path.  The exception is an
+application fee: approving it moves the application out of ``PENDING_FEE``
+through the shared fee approval, which sends the application status email on
+that transition (see ``app.api.payment.fee_approval``).
 
 Popup with no ``simplefi_api_key`` → expire locally (``expired_orphaned``
 action); same policy as ``supersede_pending_payments`` in ADR-2.  These are
@@ -41,8 +44,9 @@ from sqlalchemy import text
 from sqlmodel import Session
 
 from app.api.payment.crud import payments_crud
+from app.api.payment.fee_approval import approve_fee_payment
 from app.api.payment.models import Payments
-from app.api.payment.schemas import PaymentStatus
+from app.api.payment.schemas import PaymentStatus, PaymentType
 from app.services.simplefi import get_simplefi_client
 
 # Session-level advisory lock key — must be distinct from every other job's
@@ -190,17 +194,23 @@ async def _reconcile_candidate(
     if buyer_paid:
         # SimpleFi shows the buyer paid.  Idempotently approve and issue
         # tickets (the webhook may have been lost, leaving the buyer without
-        # products).  The sweeper does NOT send a confirmation email — that
-        # stays owned by the webhook path.
+        # products).  The sweeper does NOT send a payment confirmation email —
+        # that stays owned by the webhook path.  A fee approval moves the
+        # application out of PENDING_FEE and sends its status email only when
+        # this run performed that transition.
         # Installment plans accumulate amount_charged per installment webhook;
         # a one-shot request records its charged total here.
-        payments_crud._reconcile_approved(
-            session,
-            payment,
-            amount_charged=None
-            if payment.is_installment_plan
-            else status_resp.amount_charged,
+        amount_charged = (
+            None if payment.is_installment_plan else status_resp.amount_charged
         )
+        if payment.payment_type == PaymentType.APPLICATION_FEE.value:
+            await approve_fee_payment(
+                session, payment.id, amount_charged=amount_charged
+            )
+        else:
+            payments_crud._reconcile_approved(
+                session, payment, amount_charged=amount_charged
+            )
         logger.info(
             "sweeper: payment={} tenant={} action=approved_reconciled simplefi_status={}",
             payment.id,

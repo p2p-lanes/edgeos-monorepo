@@ -193,6 +193,26 @@ export function useSubmitApplication({
       if (result.status === "pending_fee") {
         const feePayment = await createOrResume(result.id)
 
+        if (feePayment.outcome === "already_paid") {
+          // The previous fee payment was settled at the provider; the
+          // backend approved it and moved the application forward, so the
+          // cached pending_fee state is stale.
+          const popupId = String(popup.id)
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.applications.mine(),
+          })
+          queryClient.invalidateQueries({ queryKey: queryKeys.payments.all })
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.participation.byPopup(popupId),
+          })
+          toast.success(t("application.submitted_title"), {
+            description: t("application.submitted_description"),
+          })
+          router.push(`/portal/${popup.slug}`)
+          setStatusBtn({ loadingDraft: false, loadingSubmit: false })
+          return
+        }
+
         if (!feePayment.checkoutUrl) {
           throw new Error(t("application.fee.missing_checkout_url"))
         }

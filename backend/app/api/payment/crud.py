@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
 from loguru import logger
-from sqlalchemy import desc, not_, or_, text
+from sqlalchemy import and_, desc, not_, or_, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, func, select
@@ -17,6 +17,7 @@ from app.api.audit_log.actor import AuditActor, actor_from_system
 from app.api.audit_log.constants import AuditAction, AuditEntityType
 from app.api.audit_log.crud import audit_logs_crud
 from app.api.human.models import Humans
+from app.api.payment.fee_approval import ApplicationFeeAlreadyPaidError
 
 if TYPE_CHECKING:
     from app.api.checkout.schemas import (
@@ -1968,8 +1969,19 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                             detail=f"A pending fee payment already exists. Checkout URL: {existing.checkout_url}",
                         )
 
+                    if remote_status == PaymentStatus.APPROVED.value:
+                        # Paid while the buyer was away: approve it like any
+                        # other path instead of charging a second fee.
+                        from app.api.payment.fee_approval import apply_fee_approval
+
+                        result = apply_fee_approval(
+                            session,
+                            existing.id,
+                            amount_charged=remote_payment.amount_charged,
+                        )
+                        raise ApplicationFeeAlreadyPaidError(result)
+
                     status_map = {
-                        "approved": PaymentStatus.APPROVED.value,
                         "rejected": PaymentStatus.REJECTED.value,
                         "expired": PaymentStatus.EXPIRED.value,
                         "cancelled": PaymentStatus.CANCELLED.value,
@@ -1981,7 +1993,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                     session.add(existing)
                     session.commit()
                     session.refresh(existing)
-                except HTTPException:
+                except (HTTPException, ApplicationFeeAlreadyPaidError):
                     raise
                 except Exception as exc:
                     logger.warning(
@@ -5000,6 +5012,14 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Payment not found",
             )
+        if fresh.payment_type == PaymentType.APPLICATION_FEE.value:
+            # Fees have no tickets; their approval moves the application out of
+            # PENDING_FEE. The status email is sent by async callers only.
+            from app.api.payment.fee_approval import apply_fee_approval
+
+            return apply_fee_approval(
+                session, payment.id, amount_charged=amount_charged
+            ).payment
         return self.approve_payment(session, payment.id, amount_charged=amount_charged)
 
     def _find_pending_by_application(
@@ -5179,6 +5199,14 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
     ) -> list["Payments"]:
         """Return PENDING SimpleFi payments older than ``threshold_minutes``.
 
+        A payment is SimpleFi-backed when it carries a provider id
+        (``external_id``) and either a provider source or, for payments that
+        predate ``source``, the SimpleFi checkout URL it was created with.
+        Plan activation rewrites ``source`` to the plan's rail (Crypto, Stripe,
+        MercadoPago) while the payment is still pending, so those count too.
+        Rows without ``checkout_url`` and without a source (seeded or imported
+        data) are left alone: nothing ties them to a SimpleFi resource.
+
         Query consumes the ``ix_payments_pending_queue`` partial index
         (``WHERE status = 'pending'``) so the full payments table is never
         scanned.  Results are ordered by ``created_at`` (oldest first) so
@@ -5192,8 +5220,16 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 select(Payments)
                 .where(
                     Payments.status == PaymentStatus.PENDING.value,  # type: ignore[arg-type]
-                    Payments.source == PaymentSource.SIMPLEFI.value,  # type: ignore[arg-type]
                     Payments.external_id.is_not(None),  # type: ignore[union-attr]
+                    or_(
+                        Payments.source.in_(  # type: ignore[union-attr]
+                            [source.value for source in PaymentSource]
+                        ),
+                        and_(
+                            Payments.source.is_(None),  # type: ignore[union-attr]
+                            Payments.checkout_url.is_not(None),  # type: ignore[union-attr]
+                        ),
+                    ),
                     Payments.created_at < threshold,
                 )
                 .order_by(Payments.created_at)

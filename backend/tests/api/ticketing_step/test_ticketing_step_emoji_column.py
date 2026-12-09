@@ -12,5 +12,7 @@ def test_emoji_column_holds_32_characters() -> None:
 
 
 def test_emoji_column_fits_the_longest_shipped_slugs() -> None:
-    longest = max(len(slug) for slug in ("credit-card", "badge-check", "user-circle", "meal-plan"))
+    longest = max(
+        len(slug) for slug in ("credit-card", "badge-check", "user-circle", "meal-plan")
+    )
     assert longest <= TicketingSteps.__table__.c.emoji.type.length

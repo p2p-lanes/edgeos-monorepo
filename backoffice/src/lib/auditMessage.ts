@@ -71,6 +71,8 @@ export function describeAuditAction(log: AuditLogPublic): string {
       return `Installment plan cancelled by ${asString(d.provider) ?? "the provider"}`
     case "payment.expired_by_provider":
       return `Payment expired by ${asString(d.provider) ?? "the provider"}`
+    case "payment.plan_expired_needs_review":
+      return `Installment plan expired by ${asString(d.provider) ?? "the provider"} after it was approved: needs review`
     case "ticket.grant": {
       const names = formatProductList(d.products)
       return names ? `Granted ${names}` : "Granted tickets"
@@ -138,5 +140,9 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   {
     value: "payment.expired_by_provider",
     label: "Payment expired by provider",
+  },
+  {
+    value: "payment.plan_expired_needs_review",
+    label: "Approved plan expired by provider (needs review)",
   },
 ]
