@@ -34,6 +34,7 @@ from app.api.tenant.schemas import TenantCreate
 from app.api.trial.models import PendingTrials
 from app.api.user.models import Users
 from app.core.config import settings
+from app.core.logging import recipient_ref
 from app.core.redis import (
     auth_code_store,
     is_redis_available,
@@ -123,7 +124,7 @@ async def start_trial(
     if is_redis_available():
         pending_trial_store.store(email=email, gathering_name=gathering_name)
         auth_code_store.store_trial_code(email, auth_code)
-        logger.debug(f"Pending trial stored in Redis: {email}")
+        logger.debug("Pending trial stored in Redis: {}", recipient_ref(email))
     else:
         code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
         row = _get_pending_trial_row(session, email)
@@ -143,7 +144,7 @@ async def start_trial(
             )
         session.add(row)
         session.commit()
-        logger.debug(f"Pending trial stored in database: {email}")
+        logger.debug("Pending trial stored in database: {}", recipient_ref(email))
 
     # Same email format as the passwordless login flows; tenant_id=None so
     # delivery uses the global SMTP fallback.
@@ -162,13 +163,15 @@ async def start_trial(
     )
 
     if not success:
-        logger.error(f"Failed to send trial verification code to {email}")
+        logger.error(
+            "Failed to send trial verification code to {}", recipient_ref(email)
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to send verification code",
         )
 
-    logger.info(f"Trial verification code sent to: {email}")
+    logger.info("Trial verification code sent to: {}", recipient_ref(email))
     return email, CODE_EXPIRATION_MINUTES
 
 
@@ -379,6 +382,6 @@ async def verify_trial(
         db_session=session,
     )
     if not sent:
-        logger.error(f"Failed to send trial welcome email to {email}")
+        logger.error("Failed to send trial welcome email to {}", recipient_ref(email))
 
     return tenant, user, popup, access_token

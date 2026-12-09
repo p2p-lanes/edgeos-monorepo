@@ -29,6 +29,7 @@ from app.api.human.schemas import (
 from app.api.product.schemas import CATEGORY_TICKET, TicketDuration
 from app.api.shared.crud import BaseCRUD
 from app.core.filters import build_filter_expression, escape_like
+from app.core.logging import recipient_ref
 
 
 def _enriched_profile_is_missing():
@@ -221,7 +222,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
             session.rollback()
             logger.info(
                 "find_or_create: IntegrityError race on ({}, {}) — fetching existing row",
-                email,
+                recipient_ref(email),
                 tenant_id,
             )
             existing = session.exec(
@@ -279,7 +280,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
             nested.rollback()
             logger.info(
                 "get_or_create_by_email: IntegrityError race on ({}, {}) — fetching winner",
-                email,
+                recipient_ref(email),
                 tenant_id,
             )
             existing = session.exec(
