@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { createElement } from "react"
+import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
 import type { ApplicationPortalPublic, PopupPublic } from "@/client"
 import { ApplicationsService } from "@/client"
@@ -22,18 +23,29 @@ vi.mock("@/client", () => ({
 }))
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en" },
+  }),
+}))
+
+const { mockPush, mockCreateOrResume } = vi.hoisted(() => ({
+  mockPush: vi.fn(),
+  mockCreateOrResume: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
 }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock("@/lib/google-analytics", () => ({
   trackGAApplicationEvent: vi.fn(),
 }))
 vi.mock("@/hooks/useApplicationFee", () => ({
-  useApplicationFee: () => ({ createOrResume: vi.fn(), isPending: false }),
+  useApplicationFee: () => ({
+    createOrResume: mockCreateOrResume,
+    isPending: false,
+  }),
 }))
 vi.mock("@/providers/applicationProvider", () => ({
   useApplication: () => ({ updateApplication: vi.fn() }),
@@ -45,7 +57,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
     custom_fields: {},
     sections: [],
   }
-  const popup = { id: "popup-1" } as PopupPublic
+  const popup = { id: "popup-1", slug: "popup-one" } as PopupPublic
 
   beforeEach(() => vi.clearAllMocks())
 
@@ -251,5 +263,91 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
     )
 
     expect(trackGAApplicationEvent).not.toHaveBeenCalled()
+  })
+
+  describe("fee payment outcome", () => {
+    const originalLocation = window.location
+
+    beforeEach(() => {
+      vi.mocked(ApplicationsService.createMyApplication).mockResolvedValueOnce({
+        id: "app-2",
+        status: "pending_fee",
+        sales_flow_id: "flow-b",
+      } as ApplicationPortalPublic)
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: { href: "http://demo.localhost/portal/popup-one/application" },
+      })
+    })
+
+    afterEach(() => {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      })
+    })
+
+    async function submit() {
+      const { result } = renderHook(
+        () =>
+          useSubmitApplication({
+            popup,
+            schema,
+            values: {},
+            application: null,
+            validate: () => ({ isValid: true, errors: {} }),
+            salesFlowId: "flow-b",
+          }),
+        { wrapper },
+      )
+      await act(async () =>
+        result.current.handleSubmit({ preventDefault: vi.fn() } as never),
+      )
+    }
+
+    it("treats an already-paid fee as a submitted application", async () => {
+      mockCreateOrResume.mockResolvedValueOnce({
+        outcome: "already_paid",
+        checkoutUrl: "",
+      })
+
+      await submit()
+
+      expect(mockCreateOrResume).toHaveBeenCalledWith("app-2")
+      expect(toast.success).toHaveBeenCalledWith(
+        "application.submitted_title",
+        { description: "application.submitted_description" },
+      )
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(mockPush).toHaveBeenCalledWith("/portal/popup-one")
+    })
+
+    it("resumes an already-pending checkout", async () => {
+      mockCreateOrResume.mockResolvedValueOnce({
+        outcome: "already_pending",
+        checkoutUrl: "https://checkout.example/pay/1",
+      })
+
+      await submit()
+
+      expect(window.location.href).toContain("https://checkout.example/pay/1")
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(mockPush).not.toHaveBeenCalled()
+    })
+
+    it("shows the submit error when a checkout has no URL", async () => {
+      mockCreateOrResume.mockResolvedValueOnce({
+        outcome: "already_pending",
+        checkoutUrl: "",
+      })
+
+      await submit()
+
+      expect(toast.error).toHaveBeenCalledWith(
+        "application.submit_error_title",
+        { description: "application.submit_error_description" },
+      )
+      expect(mockPush).not.toHaveBeenCalled()
+    })
   })
 })
