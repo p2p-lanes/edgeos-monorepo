@@ -531,6 +531,7 @@ def test_activated_idempotent_when_total_already_matches(monkeypatch) -> None:
         external_id=plan_id,
         installments_total=6,
         installments_paid=0,
+        is_installment_plan=True,
     )
 
     class FakePaymentsCRUD:
@@ -854,3 +855,84 @@ def test_activated_multi_installment_keeps_flag(monkeypatch) -> None:
     )
     assert payment.installments_total == 6
     assert payment.is_installment_plan is True
+
+
+def _activate(monkeypatch, payment, number: int) -> dict:
+    class FakePaymentsCRUD:
+        def get_by_external_id(self, _db, _ext_id):
+            return payment
+
+    monkeypatch.setattr(payment_router_module, "payments_crud", FakePaymentsCRUD())
+    return asyncio.run(
+        _handle_installment_plan_activated(
+            _make_activated_payload(payment.external_id, number),
+            FakeDBSession(),
+        )
+    )
+
+
+def test_reactivation_with_more_installments_restores_flag(monkeypatch) -> None:
+    """Activation with total 1 normalizes the flag to False; a later
+    activation with total > 1 must classify the payment as a plan again."""
+    payment = SimpleNamespace(
+        id="payment-act-1-then-5",
+        external_id="plan-act-1-then-5",
+        installments_paid=None,
+        installments_total=None,
+        is_installment_plan=True,
+    )
+
+    _activate(monkeypatch, payment, 1)
+    assert payment.installments_total == 1
+    assert payment.is_installment_plan is False
+
+    _activate(monkeypatch, payment, 5)
+    assert payment.installments_total == 5
+    assert payment.is_installment_plan is True
+
+
+def test_reactivation_with_single_installment_clears_flag(monkeypatch) -> None:
+    payment = SimpleNamespace(
+        id="payment-act-5-then-1",
+        external_id="plan-act-5-then-1",
+        installments_paid=None,
+        installments_total=None,
+        is_installment_plan=True,
+    )
+
+    _activate(monkeypatch, payment, 5)
+    assert payment.is_installment_plan is True
+
+    _activate(monkeypatch, payment, 1)
+    assert payment.installments_total == 1
+    assert payment.is_installment_plan is False
+
+
+def test_redelivered_activation_repairs_flag_out_of_sync(monkeypatch) -> None:
+    """Same total re-delivered but the flag disagrees with it: sync the flag."""
+    payment = SimpleNamespace(
+        id="payment-act-resync",
+        external_id="plan-act-resync",
+        installments_paid=0,
+        installments_total=5,
+        is_installment_plan=False,
+    )
+
+    result = _activate(monkeypatch, payment, 5)
+    assert result == {"message": "Installment plan activation synced"}
+    assert payment.is_installment_plan is True
+
+
+def test_is_simplefi_plan_uses_plan_id_not_flag() -> None:
+    """A pay-in-full plan (flag False, total 1) is still a provider plan."""
+    from app.api.payment.models import is_simplefi_plan
+
+    assert is_simplefi_plan(
+        SimpleNamespace(is_installment_plan=False, installments_total=1)
+    )
+    assert is_simplefi_plan(
+        SimpleNamespace(is_installment_plan=True, installments_total=None)
+    )
+    assert not is_simplefi_plan(
+        SimpleNamespace(is_installment_plan=False, installments_total=None)
+    )

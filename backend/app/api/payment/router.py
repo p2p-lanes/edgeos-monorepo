@@ -23,7 +23,7 @@ from app.api.payment.form_responses import (
     owned_payment,
     read_responses,
 )
-from app.api.payment.models import Payments
+from app.api.payment.models import Payments, is_simplefi_plan
 from app.api.payment.schemas import (
     ApplicationFeeCreate,
     PaymentCreate,
@@ -629,7 +629,7 @@ def _stage_provider_closure_audit(
         "external_id": external_id,
         "provider_status": provider_status,
     }
-    if payment.is_installment_plan:
+    if is_simplefi_plan(payment):
         details["installments_paid"] = payment.installments_paid
         details["installments_total"] = payment.installments_total
 
@@ -1080,7 +1080,7 @@ async def confirm_my_payment(
         and payment.source == PaymentSource.SIMPLEFI.value
         and payment.payment_type
         in (PaymentType.PASS_PURCHASE.value, PaymentType.APPLICATION_FEE.value)
-        and not payment.is_installment_plan
+        and not is_simplefi_plan(payment)
         and payment.external_id
     ):
         api_key = resolve_simplefi_api_key(db, payment)
@@ -1933,7 +1933,7 @@ async def _handle_installment_plan_completed(
             detail="Payment not found",
         )
 
-    if not payment.is_installment_plan:
+    if not is_simplefi_plan(payment):
         logger.warning(
             "Payment {} is not marked as an installment plan but received "
             "installment_plan_completed webhook",
@@ -1977,6 +1977,30 @@ async def _handle_installment_plan_completed(
     return {"message": "Installment plan payment approved successfully"}
 
 
+def _sync_installment_plan_flag(payment: Payments, installments_total: int) -> bool:
+    """Classify the plan from the buyer's pick; return True if the flag changed.
+
+    SimpleFi creates a "plan" even when the buyer picks pay-in-full
+    (number_of_installments = 1), so data consumers see it as a single
+    payment. A later activation with more installments must reclassify it
+    as a plan again, so the flag follows the total in both directions.
+    Provider lookups don't depend on it (see ``is_simplefi_plan``).
+    """
+    from loguru import logger
+
+    is_plan = installments_total > 1
+    if getattr(payment, "is_installment_plan", None) == is_plan:
+        return False
+    payment.is_installment_plan = is_plan
+    logger.info(
+        "Payment {}: {} installment(s); is_installment_plan set to {}",
+        payment.id,
+        installments_total,
+        is_plan,
+    )
+    return True
+
+
 async def _handle_installment_plan_activated(
     raw_body: dict,
     db: Session,
@@ -2014,6 +2038,8 @@ async def _handle_installment_plan_activated(
             if payment.installments_paid != new_paid:
                 payment.installments_paid = new_paid
                 changed = True
+            if _sync_installment_plan_flag(payment, new_total):
+                changed = True
             if (
                 plan_source is not None
                 and getattr(payment, "source", None) != plan_source
@@ -2039,15 +2065,7 @@ async def _handle_installment_plan_activated(
     payment.installments_total = new_total
     payment.installments_paid = new_paid
 
-    # SimpleFi creates a "plan" even when the buyer picks pay-in-full
-    # (number_of_installments = 1). Normalize the flag so data consumers
-    # don't need a single-installment special case.
-    if new_total == 1 and payment.is_installment_plan:
-        payment.is_installment_plan = False
-        logger.info(
-            "Payment {}: single-installment plan — is_installment_plan normalized to False",
-            payment.id,
-        )
+    _sync_installment_plan_flag(payment, new_total)
 
     # Activation is the only webhook that exposes the plan's rail/provider,
     # so record it here. Settlement must not downgrade it later (see

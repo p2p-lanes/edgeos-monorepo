@@ -193,6 +193,28 @@ def test_other_payment_paths_keep_their_confirmation_handling(
     provider.get_payment_request_status.assert_not_called()
 
 
+def test_pay_in_full_plan_is_not_looked_up_as_payment_request(
+    returned_payment, client, db
+):
+    """An activated 1-installment plan keeps a plan id as external_id even
+    though is_installment_plan is False; confirm must not query it as a
+    payment request (SimpleFI answers 404 and the buyer would get a 502)."""
+    payment, provider, _, headers, path, events, _ = returned_payment
+    payment.is_installment_plan = False
+    payment.installments_total = 1
+    payment.installments_paid = 0
+    db.add(payment)
+    db.commit()
+    provider.get_payment_request_status.side_effect = RuntimeError("404")
+    response = client.post(path, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "pending"
+    db.refresh(payment)
+    assert payment.status == "pending"
+    assert not events
+    provider.get_payment_request_status.assert_not_called()
+
+
 def test_webhook_during_provider_read(returned_payment, client, db):
     payment, provider, _, headers, path, events, webhook = returned_payment
 

@@ -32,6 +32,22 @@ if TYPE_CHECKING:
     from app.api.tenant.models import Tenants
 
 
+def is_simplefi_plan(payment: object) -> bool:
+    """Return True when the payment's ``external_id`` is a SimpleFI plan id.
+
+    ``is_installment_plan`` is a classification flag: a plan the buyer
+    activated with a single installment (pay in full) has it set to False.
+    Its ``external_id`` is still an installment plan id, so provider lookups
+    and cancellations must use the plan endpoints. ``installments_total`` is
+    only ever written by the plan activation webhook, so a non-null value also
+    identifies a plan.
+    """
+    return (
+        bool(getattr(payment, "is_installment_plan", False))
+        or getattr(payment, "installments_total", None) is not None
+    )
+
+
 class PaymentProducts(PaymentProductBase, table=True):
     """Link table for payment products with snapshot of product at purchase time."""
 

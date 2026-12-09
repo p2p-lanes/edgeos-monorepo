@@ -445,6 +445,49 @@ class TestSupersedeInstallmentPlan:
             _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
 
+    def test_pay_in_full_plan_uses_cancel_installment_plan(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """An activated 1-installment plan has is_installment_plan=False but its
+        external_id is still a plan id: supersede must cancel the plan."""
+        popup = _make_popup(db, tenant_a, slug_prefix="sup-plan1")
+        human = _make_human(db, tenant_a)
+        application = _make_application(db, tenant_a, popup, human)
+        prior_payment = _make_pending_payment(
+            db,
+            tenant_a,
+            popup,
+            application_id=application.id,
+            is_installment_plan=False,
+        )
+        prior_payment.installments_total = 1
+        prior_payment.installments_paid = 0
+        db.add(prior_payment)
+        db.commit()
+
+        with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
+            mock_client = MagicMock()
+            mock_client.cancel_installment_plan.return_value = CancelOutcome.CANCELED
+            mock_client.cancel_payment_request.side_effect = RuntimeError(
+                "404 payment request not found"
+            )
+            mock_client_factory.return_value = mock_client
+
+            payments_crud.supersede_pending_payments(
+                db,
+                application_id=application.id,
+            )
+
+        mock_client.cancel_installment_plan.assert_called_once_with(
+            prior_payment.external_id
+        )
+        mock_client.cancel_payment_request.assert_not_called()
+        assert (
+            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+        )
+
 
 class TestRaceLostApproved:
     """supersede_pending_payments with ALREADY_APPROVED outcome raises 409 previous_payment_completed.
