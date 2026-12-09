@@ -659,3 +659,46 @@ def test_api_key_without_merchant_does_not_change_payment(
     assert provider.calls == []
     db.expire_all()
     assert db.get(Payments, pending_payment.id).status == PaymentStatus.PENDING.value
+
+
+def test_cancelling_plan_without_installment_count_releases_payment(
+    client: TestClient,
+    db: Session,
+    pending_payment: Payments,
+    provider: FakeProvider,
+) -> None:
+    # A plan cancelled before the buyer picked a count carries
+    # number_of_installments=null in both the notification and the provider
+    # record. It must still be acknowledged and release the held stock;
+    # rejecting it makes SimpleFI retry and then drop the notification.
+    external_id = pending_payment.external_id
+    assert external_id is not None
+    plan = {
+        "id": external_id,
+        "merchant_id": MERCHANT,
+        "status": "cancelled",
+        "paid_installments_count": 0,
+        "number_of_installments": None,
+        "payment_method": None,
+        "user_email": "buyer@example.com",
+    }
+    provider.plans[external_id] = plan
+    body = {
+        "id": f"evt-{uuid.uuid4().hex[:8]}",
+        "event_type": "installment_plan_cancelled",
+        "entity_type": "installment_plan",
+        "entity_id": external_id,
+        "merchant_id": MERCHANT,
+        "data": {"installment_plan": plan},
+    }
+
+    response = _post(client, body)
+
+    assert response.status_code == 200, response.text
+    db.expire_all()
+    assert db.get(Payments, pending_payment.id).status == (
+        PaymentStatus.CANCELLED.value
+    )
+    product = pending_payment.products_snapshot[0].product
+    db.refresh(product)
+    assert product.total_stock_remaining == 10
