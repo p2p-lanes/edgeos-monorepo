@@ -26,6 +26,13 @@ Runs as a standalone cross-tenant job using the superuser engine (RLS bypass),
 mirroring ``app/jobs/checkin_pass_dispatch.py``.  The service itself holds the
 Postgres advisory lock so the job entrypoint stays thin.
 
+Dry run (``dry_run=True``): candidates are read and their SimpleFi status is
+fetched exactly as in a real run, but every decision is only logged (one
+``sweeper: dry_run ...`` line per candidate).  The run uses its own connection
+in a ``READ ONLY`` Postgres transaction, so any accidental write fails instead
+of landing; it takes no advisory lock (a preview never blocks a real run) and
+leaves the caller's session untouched.
+
 Design reference: ADR-5 (pending-payment-hold-release).
 """
 
@@ -52,7 +59,31 @@ _TERMINAL_STATUSES = frozenset({"canceled", "cancelled", "expired", "refunded"})
 _APPROVED_STATUSES = frozenset({"approved", "active", "completed"})
 
 
-async def _reconcile_candidate(session: Session, payment: Payments) -> str:
+def _log_dry_run(
+    payment: Payments,
+    action: str,
+    provider_status: str,
+    paid_installments_count: int | None = None,
+) -> None:
+    logger.info(
+        "sweeper: dry_run payment={} tenant={} popup={} status={} "
+        "installment_plan={} created_at={} provider_status={} "
+        "paid_installments={} action={}",
+        payment.id,
+        payment.tenant_id,
+        payment.popup_id,
+        payment.status,
+        payment.is_installment_plan,
+        payment.created_at.isoformat() if payment.created_at else None,
+        provider_status,
+        paid_installments_count,
+        action,
+    )
+
+
+async def _reconcile_candidate(
+    session: Session, payment: Payments, *, dry_run: bool = False
+) -> str:
     """Reconcile one stale PENDING payment against its current SimpleFi status.
 
     Returns a string action token for summary counters:
@@ -65,6 +96,9 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
     Hard contract (ADR-5): NO SimpleFi HTTP call is made while holding any
     DB row lock.  Status is fetched first, then the row is locked inside
     ``update_status`` / ``_reconcile_approved``.
+
+    With ``dry_run`` the same action token is returned but nothing is written;
+    the intended action is logged instead.
     """
     from app.api.popup.models import Popups
     from app.api.sales_flow.models import SalesFlows
@@ -80,6 +114,9 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
     )
 
     if popup is None or not api_key:
+        if dry_run:
+            _log_dry_run(payment, "would_expire_orphaned", "orphaned")
+            return "expired_orphaned"
         # Orphaned payment: no live SimpleFi link to protect.  Expire locally
         # and release holds — same policy as supersede for orphaned payments.
         # Counted as "expired_orphaned", NOT as plain "expired", so the
@@ -120,6 +157,8 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
             payment.tenant_id,
             exc,
         )
+        if dry_run:
+            _log_dry_run(payment, "would_skip_status_error", "unavailable")
         return "skipped_error"
 
     normalized = status_resp.status.lower().strip()
@@ -133,6 +172,20 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
         buyer_paid = normalized == "completed" or paid_count >= 1
     else:
         buyer_paid = normalized in _APPROVED_STATUSES
+
+    if dry_run:
+        if buyer_paid:
+            action = "would_approve"
+        elif normalized in _TERMINAL_STATUSES:
+            action = "would_expire"
+        else:
+            action = "would_skip_still_pending"
+        _log_dry_run(payment, action, normalized, status_resp.paid_installments_count)
+        return {
+            "would_approve": "approved_reconciled",
+            "would_expire": "expired",
+            "would_skip_still_pending": "skipped_still_pending",
+        }[action]
 
     if buyer_paid:
         # SimpleFi shows the buyer paid.  Idempotently approve and issue
@@ -190,8 +243,9 @@ async def _run_sweep(
     *,
     threshold_minutes: int,
     batch_size: int,
+    dry_run: bool = False,
 ) -> dict:
-    """Inner sweep loop — runs after the advisory lock is held."""
+    """Inner sweep loop — runs after the advisory lock is held (real runs)."""
     candidates = payments_crud.get_stale_pending_payments(
         session, threshold_minutes, batch_size
     )
@@ -204,10 +258,12 @@ async def _run_sweep(
         "skipped": 0,
         "failures": 0,
     }
+    if dry_run:
+        summary["dry_run"] = True
 
     for payment in candidates:
         try:
-            action = await _reconcile_candidate(session, payment)
+            action = await _reconcile_candidate(session, payment, dry_run=dry_run)
             if action == "expired":
                 summary["expired"] = int(summary["expired"]) + 1
             elif action == "expired_orphaned":
@@ -236,8 +292,9 @@ async def _run_sweep(
             )
 
     logger.info(
-        "sweeper: run complete candidates={} expired={} expired_orphaned={} "
-        "approved_reconciled={} skipped={} failures={}",
+        "sweeper: run complete dry_run={} candidates={} expired={} "
+        "expired_orphaned={} approved_reconciled={} skipped={} failures={}",
+        dry_run,
         summary["candidates"],
         summary["expired"],
         summary["expired_orphaned"],
@@ -253,6 +310,7 @@ async def sweep_pending_payments(
     *,
     threshold_minutes: int,
     batch_size: int,
+    dry_run: bool = False,
 ) -> dict:
     """Entry point for the pending-payment sweeper.
 
@@ -266,7 +324,13 @@ async def sweep_pending_payments(
 
     Returns a summary dict with keys: ``status``, ``candidates``, ``expired``,
     ``expired_orphaned``, ``approved_reconciled``, ``skipped``, ``failures``.
+    In a dry run the counters report what a real run would have done.
     """
+    if dry_run:
+        return await _dry_run_sweep(
+            session, threshold_minutes=threshold_minutes, batch_size=batch_size
+        )
+
     lock_conn = session.get_bind().connect()
     try:
         got = lock_conn.execute(
@@ -293,3 +357,26 @@ async def sweep_pending_payments(
             lock_conn.commit()
     finally:
         lock_conn.close()
+
+
+async def _dry_run_sweep(
+    session: Session,
+    *,
+    threshold_minutes: int,
+    batch_size: int,
+) -> dict:
+    """Preview a sweep on a dedicated READ ONLY connection; never writes."""
+    with session.get_bind().connect() as conn:
+        readonly_conn = conn.execution_options(postgresql_readonly=True)
+        with Session(bind=readonly_conn) as preview_session:
+            try:
+                result = await _run_sweep(
+                    preview_session,
+                    threshold_minutes=threshold_minutes,
+                    batch_size=batch_size,
+                    dry_run=True,
+                )
+            finally:
+                preview_session.rollback()
+    result["status"] = "ok"
+    return result
