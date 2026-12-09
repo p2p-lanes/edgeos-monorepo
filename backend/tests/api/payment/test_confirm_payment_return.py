@@ -173,14 +173,12 @@ def test_provider_approval_does_not_override_a_concurrent_cancellation(
     assert not events
 
 
-@pytest.mark.parametrize("unsupported", ["fee", "installment", "other_source"])
+@pytest.mark.parametrize("unsupported", ["installment", "other_source"])
 def test_other_payment_paths_keep_their_confirmation_handling(
     returned_payment, client, db, unsupported
 ):
     payment, provider, _, headers, path, events, _ = returned_payment
-    if unsupported == "fee":
-        payment.payment_type = "application_fee"
-    elif unsupported == "installment":
+    if unsupported == "installment":
         payment.is_installment_plan = True
     else:
         payment.source = "Stripe"

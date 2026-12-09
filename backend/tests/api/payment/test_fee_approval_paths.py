@@ -1,0 +1,282 @@
+"""Every path that approves an application fee moves the application on.
+
+A fee approved by the webhook, the sweeper, the portal return confirmation,
+the fee-creation sync, the supersede race guard or a backoffice update must
+leave the application out of PENDING_FEE with the fee granted as credit. The
+application status email is sent once, by the call that performed the
+transition, no matter which paths observe the same approval afterwards.
+"""
+
+import asyncio
+import uuid
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+
+from app.api.application.models import Applications
+from app.api.application.schemas import ApplicationStatus
+from app.api.human.models import Humans
+from app.api.payment.crud import payments_crud
+from app.api.payment.models import Payments
+from app.api.payment.schemas import PaymentSource, PaymentStatus, PaymentType
+from app.api.popup.models import Popups
+from app.api.shared.enums import SaleType
+from app.api.tenant.models import Tenants
+from app.core.redis import WebhookClaim
+from app.core.security import create_access_token
+from app.services.pending_payment_sweeper import _reconcile_candidate
+from tests._flow_helpers import application_flow_id
+from tests._simplefi import TEST_SIMPLEFI_API_KEY
+from tests.api.payment.test_simplefi_webhook_verification import _payment_request
+
+WEBHOOK_PATH = "/api/v1/payments/webhook/simplefi"
+FEE_AMOUNT = Decimal("80.00")
+
+
+class FeeProvider:
+    """SimpleFI double: the fee's payment request is approved remotely."""
+
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+
+    def get_payment_request(self, payment_request_id: str) -> dict[str, Any]:
+        assert payment_request_id == self.external_id
+        return _payment_request(payment_request_id, amount=float(FEE_AMOUNT))
+
+    def get_payment_request_status(self, payment_request_id: str) -> Any:
+        assert payment_request_id == self.external_id
+        return SimpleNamespace(
+            id=payment_request_id, status="approved", paid_installments_count=None
+        )
+
+
+@pytest.fixture
+def fee(db: Session, tenant_a: Tenants, monkeypatch: pytest.MonkeyPatch):
+    popup = Popups(
+        tenant_id=tenant_a.id,
+        name=f"Fee Paths {uuid.uuid4().hex[:6]}",
+        slug=f"fee-paths-{uuid.uuid4().hex[:6]}",
+        sale_type=SaleType.application.value,
+        status="active",
+        currency="USD",
+        requires_application_fee=True,
+        application_fee_amount=FEE_AMOUNT,
+        simplefi_api_key=TEST_SIMPLEFI_API_KEY,
+    )
+    db.add(popup)
+    db.flush()
+    human = Humans(
+        tenant_id=tenant_a.id,
+        email=f"fee-paths-{uuid.uuid4().hex[:8]}@test.com",
+        first_name="Fee",
+        last_name="Paths",
+    )
+    db.add(human)
+    db.flush()
+    application = Applications(
+        sales_flow_id=application_flow_id(db, popup.id),
+        tenant_id=tenant_a.id,
+        popup_id=popup.id,
+        human_id=human.id,
+        status=ApplicationStatus.PENDING_FEE.value,
+        credit=Decimal("0"),
+        fee_credit_granted=False,
+    )
+    db.add(application)
+    db.flush()
+    payment = Payments(
+        tenant_id=tenant_a.id,
+        application_id=application.id,
+        popup_id=popup.id,
+        buyer_human_id=human.id,
+        sales_flow_id=application.sales_flow_id,
+        payment_type=PaymentType.APPLICATION_FEE.value,
+        status=PaymentStatus.PENDING.value,
+        amount=FEE_AMOUNT,
+        currency="USD",
+        source=PaymentSource.SIMPLEFI.value,
+        external_id=uuid.uuid4().hex[:24],
+        checkout_url="https://simplefi.test/checkout",
+    )
+    db.add(payment)
+    db.commit()
+
+    provider = FeeProvider(payment.external_id)
+    for target in (
+        "app.services.simplefi.get_simplefi_client",
+        "app.services.pending_payment_sweeper.get_simplefi_client",
+    ):
+        monkeypatch.setattr(target, lambda _key: provider)
+    # Every delivery reaches the handler: the database is the idempotency guard.
+    monkeypatch.setattr(
+        "app.core.redis.webhook_cache.claim",
+        lambda _fingerprint: (WebhookClaim.ACQUIRED, "token"),
+    )
+    status_email = AsyncMock()
+    monkeypatch.setattr(
+        "app.services.email_helpers.send_application_status_email", status_email
+    )
+    human_headers = {
+        "Authorization": f"Bearer {create_access_token(subject=human.id, token_type='human')}",
+        "X-Tenant-Id": str(tenant_a.id),
+    }
+    return SimpleNamespace(
+        tenant=tenant_a,
+        payment_id=payment.id,
+        application_id=application.id,
+        external_id=payment.external_id,
+        status_email=status_email,
+        human_headers=human_headers,
+    )
+
+
+def _webhook(client: TestClient, external_id: str):
+    return client.post(
+        WEBHOOK_PATH,
+        json={
+            "id": f"evt-{uuid.uuid4().hex[:8]}",
+            "event_type": "new_payment",
+            "entity_type": "payment_request",
+            "entity_id": external_id,
+            "data": {
+                "payment_request": _payment_request(
+                    external_id, amount=float(FEE_AMOUNT)
+                ),
+                "new_payment": None,
+            },
+        },
+    )
+
+
+def _approve(path: str, client: TestClient, db: Session, fee, admin_token: str):
+    if path == "webhook":
+        assert _webhook(client, fee.external_id).status_code == 200
+    elif path == "sweeper":
+        payment = db.get(Payments, fee.payment_id)
+        assert asyncio.run(_reconcile_candidate(db, payment)) == "approved_reconciled"
+    elif path == "portal_confirm":
+        response = client.post(
+            f"/api/v1/payments/my/{fee.payment_id}/confirm",
+            headers=fee.human_headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "approved"
+    elif path == "fee_creation_sync":
+        response = client.post(
+            "/api/v1/payments/my/application-fee",
+            json={"application_id": str(fee.application_id)},
+            headers=fee.human_headers,
+        )
+        assert response.status_code == 409, response.text
+        assert "already been paid" in response.json()["detail"]
+    elif path == "backoffice":
+        response = client.patch(
+            f"/api/v1/payments/{fee.payment_id}",
+            json={"status": "approved"},
+            headers={
+                "Authorization": f"Bearer {admin_token}",
+                "X-Tenant-Id": str(fee.tenant.id),
+            },
+        )
+        assert response.status_code == 200, response.text
+    elif path == "supersede":
+        payment = db.get(Payments, fee.payment_id)
+        payments_crud._reconcile_approved(db, payment)
+    else:  # pragma: no cover
+        raise AssertionError(path)
+
+
+def _state(db: Session, fee) -> tuple[Payments, Applications]:
+    db.expire_all()
+    payment = db.get(Payments, fee.payment_id)
+    application = db.get(Applications, fee.application_id)
+    assert payment is not None and application is not None
+    return payment, application
+
+
+@pytest.mark.parametrize(
+    ("path", "sends_email"),
+    [
+        ("webhook", True),
+        ("sweeper", True),
+        ("portal_confirm", True),
+        ("fee_creation_sync", True),
+        ("backoffice", True),
+        # Synchronous race guard: it transitions but cannot send email.
+        ("supersede", False),
+    ],
+)
+def test_fee_approval_moves_application_out_of_pending_fee(
+    path: str,
+    sends_email: bool,
+    client: TestClient,
+    db: Session,
+    fee,
+    admin_token_tenant_a: str,
+) -> None:
+    _approve(path, client, db, fee, admin_token_tenant_a)
+
+    payment, application = _state(db, fee)
+    assert payment.status == PaymentStatus.APPROVED.value
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert application.credit == FEE_AMOUNT
+    assert application.fee_credit_granted is True
+    assert fee.status_email.await_count == (1 if sends_email else 0)
+    if sends_email:
+        assert fee.status_email.await_args.kwargs["status_before"] == (
+            ApplicationStatus.PENDING_FEE.value
+        )
+
+    # A later webhook for the same charge is a no-op: no second transition,
+    # credit or email.
+    assert _webhook(client, fee.external_id).status_code == 200
+    payment, application = _state(db, fee)
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert application.credit == FEE_AMOUNT
+    assert fee.status_email.await_count == (1 if sends_email else 0)
+
+    # No second fee checkout was opened.
+    fee_payments = db.exec(
+        select(Payments).where(
+            Payments.application_id == fee.application_id,
+            Payments.payment_type == PaymentType.APPLICATION_FEE.value,
+        )
+    ).all()
+    assert len(fee_payments) == 1
+
+
+def test_webhook_repairs_application_left_in_pending_fee(
+    client: TestClient, db: Session, fee
+) -> None:
+    """An approved fee whose application never left PENDING_FEE is repaired."""
+    payment = db.get(Payments, fee.payment_id)
+    payment.status = PaymentStatus.APPROVED.value
+    db.add(payment)
+    db.commit()
+
+    assert _webhook(client, fee.external_id).status_code == 200
+    assert _webhook(client, fee.external_id).status_code == 200
+
+    _, application = _state(db, fee)
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert application.credit == FEE_AMOUNT
+    assert fee.status_email.await_count == 1
+
+
+def test_sweeper_after_webhook_sends_no_second_email(
+    client: TestClient, db: Session, fee
+) -> None:
+    assert _webhook(client, fee.external_id).status_code == 200
+    payment = db.get(Payments, fee.payment_id)
+    # A sweeper run that loaded the payment while it was still pending.
+    asyncio.run(_reconcile_candidate(db, payment))
+
+    _, application = _state(db, fee)
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert application.credit == FEE_AMOUNT
+    assert fee.status_email.await_count == 1
