@@ -139,7 +139,15 @@ async def _reconcile_candidate(session: Session, payment: Payments) -> str:
         # tickets (the webhook may have been lost, leaving the buyer without
         # products).  The sweeper does NOT send a confirmation email — that
         # stays owned by the webhook path.
-        payments_crud._reconcile_approved(session, payment)
+        # Installment plans accumulate amount_charged per installment webhook;
+        # a one-shot request records its charged total here.
+        payments_crud._reconcile_approved(
+            session,
+            payment,
+            amount_charged=None
+            if payment.is_installment_plan
+            else status_resp.amount_charged,
+        )
         logger.info(
             "sweeper: payment={} tenant={} action=approved_reconciled simplefi_status={}",
             payment.id,

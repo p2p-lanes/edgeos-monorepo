@@ -167,7 +167,9 @@ def _fresh_coupon_uses(db: Session, coupon_id: uuid.UUID) -> int:
 
 
 def _simplefi_status_mock(
-    status_str: str, paid_installments_count: int | None = None
+    status_str: str,
+    paid_installments_count: int | None = None,
+    amount_charged: Decimal | None = None,
 ) -> MagicMock:
     """Build a SimpleFIPaymentRequestStatus-like mock returning the given status.
 
@@ -177,6 +179,7 @@ def _simplefi_status_mock(
     mock = MagicMock()
     mock.status = status_str
     mock.paid_installments_count = paid_installments_count
+    mock.amount_charged = amount_charged
     return mock
 
 
@@ -342,6 +345,33 @@ class TestSweeperMatrix:
         # Coupon must NOT be released (hold legitimately consumed)
         assert _fresh_coupon_uses(db, coupon.id) == 2
         assert result["approved_reconciled"] >= 1
+
+    def test_approved_status_records_amount_charged(
+        self,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        """The sweeper records the provider's charged total on approval."""
+        popup = _make_popup_with_key(db, tenant_a, slug_prefix="mx3amt")
+        payment = _make_stale_pending_payment(db, tenant_a, popup)
+
+        with patch(
+            PATCH_STATUS,
+            return_value=_simplefi_status_mock(
+                "approved", amount_charged=Decimal("0.50")
+            ),
+        ):
+            asyncio.run(
+                sweep_pending_payments(
+                    db, threshold_minutes=STALE_MINUTES, batch_size=100
+                )
+            )
+
+        db.expire_all()
+        fresh = db.get(Payments, payment.id)
+        assert fresh is not None
+        assert fresh.status == PaymentStatus.APPROVED.value
+        assert fresh.amount_charged == Decimal("0.50")
 
     def test_still_pending_status_is_skipped(
         self,

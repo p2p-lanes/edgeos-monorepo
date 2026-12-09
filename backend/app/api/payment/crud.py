@@ -4224,6 +4224,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         settlement_currency: str | None = None,
         rate: Decimal | None = None,
         source: str | None = None,
+        amount_charged: Decimal | None = None,
     ) -> Payments:
         """
         Approve a payment and add products to attendees.
@@ -4231,6 +4232,10 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         Called by provider webhooks and return-time reconciliation. Only the
         first committed approval schedules server-side Purchase notifications.
         All changes are committed atomically -- on failure, everything is rolled back.
+
+        ``amount_charged`` is the provider-verified charged total. It is
+        recorded when the payment has none yet, including on a replay over an
+        already-approved payment, and never overwrites a recorded value.
         """
         payment = session.exec(
             select(Payments)
@@ -4263,6 +4268,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 payment.rate = rate
             if source is not None:
                 payment.source = source
+            self._record_amount_charged(payment, amount_charged)
             session.add(payment)
 
             self._reconcile_payment_fulfillment(
@@ -4325,6 +4331,29 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 )
 
         return payment
+
+    @staticmethod
+    def _record_amount_charged(
+        payment: Payments, amount_charged: Decimal | None
+    ) -> None:
+        """Set ``amount_charged`` once from the provider-verified value.
+
+        The first verified value wins: a later path that reads the same
+        provider record (webhook after portal confirmation, or the reverse)
+        only fills a missing value and never rewrites a recorded one.
+        """
+        if amount_charged is None:
+            return
+        if payment.amount_charged is None:
+            payment.amount_charged = amount_charged
+        elif payment.amount_charged != amount_charged:
+            logger.warning(
+                "Payment {} already records amount_charged={}; ignoring "
+                "provider value {}",
+                payment.id,
+                payment.amount_charged,
+                amount_charged,
+            )
 
     @staticmethod
     def _fulfillment_error() -> HTTPException:
@@ -4946,6 +4975,8 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         self,
         session: Session,
         payment: Payments,
+        *,
+        amount_charged: Decimal | None = None,
     ) -> Payments:
         """Idempotently approve a payment whose SimpleFi status is already approved.
 
@@ -4969,7 +5000,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Payment not found",
             )
-        return self.approve_payment(session, payment.id)
+        return self.approve_payment(session, payment.id, amount_charged=amount_charged)
 
     def _find_pending_by_application(
         self, session: Session, application_id: uuid.UUID

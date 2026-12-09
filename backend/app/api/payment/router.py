@@ -389,19 +389,17 @@ def _extract_settlement_details(
     return settlement_currency, settlement_rate, source
 
 
-def _extract_charged_amount(payment_request: SimpleFIPaymentRequest) -> Decimal:
+def _extract_charged_amount(
+    payment_request: SimpleFIPaymentRequest,
+) -> Decimal | None:
     """Total the buyer was actually charged, in the request's fiat currency.
 
-    SimpleFi merchants can configure signed per-rail price adjustments, so this
-    can differ from the quoted Payment.amount. Card payments carry the adjusted
-    fiat total in card_payment.price_details.final_amount; the request's legacy
-    `amount` scalar mirrors the crypto-rail adjusted total. `amount_paid` is NOT
-    usable for card checkouts — SimpleFi normalizes the discount back out of it.
+    Same rule as every other approval path; see
+    ``app.services.simplefi.amounts.payment_request_charged_amount``.
     """
-    card_payment = payment_request.card_payment
-    if card_payment is not None and card_payment.price_details is not None:
-        return Decimal(str(card_payment.price_details.final_amount))
-    return Decimal(str(payment_request.amount))
+    from app.services.simplefi.amounts import payment_request_charged_amount
+
+    return payment_request_charged_amount(payment_request.model_dump())
 
 
 def _plan_payment_source(plan: SimpleFIInstallmentPlan) -> str | None:
@@ -1091,7 +1089,9 @@ async def confirm_my_payment(
             # Recheck after the provider request; no network call holds this lock.
             db.refresh(payment, with_for_update=True)
             if payment.status == PaymentStatus.PENDING.value:
-                payment = payments_crud.approve_payment(db, payment.id)
+                payment = payments_crud.approve_payment(
+                    db, payment.id, amount_charged=remote.amount_charged
+                )
                 await _send_payment_confirmed_email_best_effort(payment, db_session=db)
     return PaymentStatusCheck(id=payment.id, status=PaymentStatus(payment.status))
 
@@ -1538,7 +1538,15 @@ async def _handle_regular_payment(
             payment_request_status == PaymentStatus.APPROVED.value
             and payment.payment_type != PaymentType.APPLICATION_FEE.value
         ):
-            payments_crud.approve_payment(db, payment.id)
+            # Already approved, e.g. by portal-return confirmation or the
+            # sweeper. Replays only reconcile: fulfillment is idempotent, a
+            # missing amount_charged is filled from the verified record, and
+            # no confirmation email or Purchase event is sent again.
+            payments_crud.approve_payment(
+                db,
+                payment.id,
+                amount_charged=_extract_charged_amount(payload.data.payment_request),
+            )
         logger.info(
             "Payment status unchanged ({}). Skipping...", payment_request_status
         )
@@ -1559,10 +1567,11 @@ async def _handle_regular_payment(
     settlement_currency, settlement_rate, source = _extract_settlement_details(payload)
 
     if payment_request_status == "approved":
-        # Recorded before approval so it lands in the same commit.
-        payment.amount_charged = _extract_charged_amount(payload.data.payment_request)
+        amount_charged = _extract_charged_amount(payload.data.payment_request)
 
         if payment.payment_type == PaymentType.APPLICATION_FEE.value:
+            # Recorded before approval so it lands in the same commit.
+            payment.amount_charged = amount_charged
             await _handle_fee_payment_approved(
                 db,
                 payment,
@@ -1577,6 +1586,7 @@ async def _handle_regular_payment(
                 settlement_currency=settlement_currency,
                 rate=settlement_rate,
                 source=source,
+                amount_charged=amount_charged,
             )
             await _send_payment_confirmed_email_best_effort(payment, db_session=db)
         logger.info("Payment {} approved via SimpleFI webhook", payment.id)
