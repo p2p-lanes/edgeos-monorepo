@@ -8,6 +8,7 @@ from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, 
 from app.api.user import crud
 from app.api.user.schemas import UserCreate, UserPublic, UserUpdate
 from app.core.dependencies.users import CurrentOperatorJwtOnly, CurrentUser, SessionDep
+from app.core.logging import recipient_ref
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -157,7 +158,11 @@ async def create_user(
         )
 
     user = crud.create(db, user_in)
-    logger.info(f"User created: {user.email} by {current_user.email}")
+    logger.info(
+        "User created: {} by {}",
+        recipient_ref(user.email),
+        recipient_ref(current_user.email),
+    )
 
     return UserPublic.model_validate(user)
 
@@ -215,7 +220,11 @@ async def update_user(
             )
 
     updated = crud.update(db, user, user_in)
-    logger.info(f"User updated: {updated.email} by {current_user.email}")
+    logger.info(
+        "User updated: {} by {}",
+        recipient_ref(updated.email),
+        recipient_ref(current_user.email),
+    )
 
     return UserPublic.model_validate(updated)
 
@@ -272,4 +281,8 @@ async def delete_user(
         )
 
     crud.soft_delete(db, user)
-    logger.info(f"User deleted: {user.email} by {current_user.email}")
+    logger.info(
+        "User deleted: {} by {}",
+        recipient_ref(user.email),
+        recipient_ref(current_user.email),
+    )

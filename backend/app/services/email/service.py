@@ -1,5 +1,4 @@
 import datetime
-import hashlib
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ from sqlmodel import Session
 
 from app.api.email_template.schemas import EmailTemplateType, TemplateScope
 from app.core.config import settings
+from app.core.logging import recipient_ref
 from app.services.email.templates import (
     TEMPLATE_TYPE_TO_FILE,
     AbandonedApplicationContext,
@@ -59,23 +59,6 @@ if TYPE_CHECKING:
 
 
 CURRENCY_SYMBOLS: dict[str, str] = {"USD": "$", "ARS": "$", "EUR": "€"}
-
-
-def recipient_ref(to: str | list[str] | None) -> str:
-    """Non-personal reference to email recipient(s), safe to log.
-
-    Logs must not contain email addresses. A short SHA-256 of the normalized
-    address still lets operators correlate log lines for the same recipient
-    (and match them against ``email_logs`` offline) without exposing it.
-    """
-    addresses = to if isinstance(to, list) else [to] if to else []
-    if not addresses:
-        return "none"
-    refs = [
-        hashlib.sha256(addr.strip().lower().encode()).hexdigest()[:12]
-        for addr in addresses
-    ]
-    return ",".join(refs)
 
 
 def _smtp_error_summary(exc: Exception) -> str:

@@ -16,6 +16,7 @@ from app.api.shared.enums import HumanRating, UserRole
 from app.api.tenant.models import Tenants
 from app.api.user.models import Users
 from app.core.config import settings
+from app.core.logging import recipient_ref
 from app.core.redis import (
     auth_code_store,
     is_redis_available,
@@ -105,7 +106,7 @@ async def login_user(
     # Try Redis first, fall back to database
     if is_redis_available():
         auth_code_store.store_user_code(user.id, auth_code)
-        logger.debug(f"Auth code stored in Redis for user: {email}")
+        logger.debug("Auth code stored in Redis for user: {}", recipient_ref(email))
     else:
         # Fall back to database storage
         code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
@@ -114,7 +115,7 @@ async def login_user(
         user.auth_attempts = 0
         session.add(user)
         session.commit()
-        logger.debug(f"Auth code stored in database for user: {email}")
+        logger.debug("Auth code stored in database for user: {}", recipient_ref(email))
 
     if user.tenant_id:
         tenant = session.get(Tenants, user.tenant_id)
@@ -148,13 +149,13 @@ async def login_user(
     )
 
     if not success:
-        logger.error(f"Failed to send auth code email to {email}")
+        logger.error("Failed to send auth code email to {}", recipient_ref(email))
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to send authentication code",
         )
 
-    logger.info(f"Auth code sent to user: {email}")
+    logger.info("Auth code sent to user: {}", recipient_ref(email))
     return email, CODE_EXPIRATION_MINUTES
 
 
@@ -240,7 +241,7 @@ async def authenticate_user(
             detail="User not found",
         )
 
-    logger.info(f"User authenticated successfully: {email}")
+    logger.info("User authenticated successfully: {}", recipient_ref(email))
     return user
 
 
@@ -270,7 +271,10 @@ async def _send_human_code(
         auth_code_store.store_human_code(
             tenant_id, human.email, auth_code, is_pending=False, origin=origin
         )
-        logger.debug(f"Auth code stored in Redis for existing human: {human.email}")
+        logger.debug(
+            "Auth code stored in Redis for existing human: {}",
+            recipient_ref(human.email),
+        )
     else:
         code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
         human.auth_code = auth_code
@@ -297,13 +301,13 @@ async def _send_human_code(
     )
 
     if not success:
-        logger.error(f"Failed to send auth code email to {human.email}")
+        logger.error("Failed to send auth code email to {}", recipient_ref(human.email))
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to send authentication code",
         )
 
-    logger.info(f"Auth code sent to human: {human.email}")
+    logger.info("Auth code sent to human: {}", recipient_ref(human.email))
     return human.email, CODE_EXPIRATION_MINUTES
 
 
@@ -378,7 +382,7 @@ async def login_human(
         auth_code_store.store_human_code(
             data.tenant_id, data.email, auth_code, is_pending=True
         )
-        logger.debug(f"Pending human stored in Redis: {data.email}")
+        logger.debug("Pending human stored in Redis: {}", recipient_ref(data.email))
     else:
         # Fall back to database storage
         code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
@@ -429,13 +433,13 @@ async def login_human(
     )
 
     if not success:
-        logger.error(f"Failed to send auth code email to {data.email}")
+        logger.error("Failed to send auth code email to {}", recipient_ref(data.email))
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to send verification code",
         )
 
-    logger.info(f"Auth code sent to pending human: {data.email}")
+    logger.info("Auth code sent to pending human: {}", recipient_ref(data.email))
     return data.email, CODE_EXPIRATION_MINUTES
 
 
@@ -553,7 +557,7 @@ async def authenticate_human(
             session.commit()
 
         _link_pending_attendees_after_auth(session, existing_human)
-        logger.info(f"Human authenticated successfully: {email}")
+        logger.info("Human authenticated successfully: {}", recipient_ref(email))
         return existing_human
 
     # Human doesn't exist: use pending human flow
@@ -664,5 +668,7 @@ async def authenticate_human(
             "Whitelist resolution failed for human {} — signup continues", human.id
         )
 
-    logger.info(f"Human created and authenticated successfully: {email}")
+    logger.info(
+        "Human created and authenticated successfully: {}", recipient_ref(email)
+    )
     return human
