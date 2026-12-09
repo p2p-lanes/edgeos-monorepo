@@ -35,6 +35,7 @@ from app.api.tenant.models import Tenants
 from app.core.redis import WebhookClaim
 from app.core.security import create_access_token
 from app.services.pending_payment_sweeper import _reconcile_candidate
+from app.services.simplefi.amounts import payment_request_charged_amount
 from tests._flow_helpers import application_flow_id
 from tests._simplefi import TEST_SIMPLEFI_API_KEY
 from tests.api.payment.test_simplefi_webhook_verification import _payment_request
@@ -48,15 +49,19 @@ class FeeProvider:
 
     def __init__(self, external_id: str) -> None:
         self.external_id = external_id
+        self.record = _payment_request(external_id, amount=float(FEE_AMOUNT))
 
     def get_payment_request(self, payment_request_id: str) -> dict[str, Any]:
         assert payment_request_id == self.external_id
-        return _payment_request(payment_request_id, amount=float(FEE_AMOUNT))
+        return self.record
 
     def get_payment_request_status(self, payment_request_id: str) -> Any:
         assert payment_request_id == self.external_id
         return SimpleNamespace(
-            id=payment_request_id, status="approved", paid_installments_count=None
+            id=payment_request_id,
+            status="approved",
+            paid_installments_count=None,
+            amount_charged=payment_request_charged_amount(self.record),
         )
 
 
@@ -137,30 +142,26 @@ def fee(db: Session, tenant_a: Tenants, monkeypatch: pytest.MonkeyPatch):
         external_id=payment.external_id,
         status_email=status_email,
         human_headers=human_headers,
+        provider=provider,
     )
 
 
-def _webhook(client: TestClient, external_id: str):
+def _webhook(client: TestClient, fee):
     return client.post(
         WEBHOOK_PATH,
         json={
             "id": f"evt-{uuid.uuid4().hex[:8]}",
             "event_type": "new_payment",
             "entity_type": "payment_request",
-            "entity_id": external_id,
-            "data": {
-                "payment_request": _payment_request(
-                    external_id, amount=float(FEE_AMOUNT)
-                ),
-                "new_payment": None,
-            },
+            "entity_id": fee.external_id,
+            "data": {"payment_request": fee.provider.record, "new_payment": None},
         },
     )
 
 
 def _approve(path: str, client: TestClient, db: Session, fee, admin_token: str):
     if path == "webhook":
-        assert _webhook(client, fee.external_id).status_code == 200
+        assert _webhook(client, fee).status_code == 200
     elif path == "sweeper":
         payment = db.get(Payments, fee.payment_id)
         assert asyncio.run(_reconcile_candidate(db, payment)) == "approved_reconciled"
@@ -239,7 +240,7 @@ def test_fee_approval_moves_application_out_of_pending_fee(
 
     # A later webhook for the same charge is a no-op: no second transition,
     # credit or email.
-    assert _webhook(client, fee.external_id).status_code == 200
+    assert _webhook(client, fee).status_code == 200
     payment, application = _state(db, fee)
     assert application.status == ApplicationStatus.ACCEPTED.value
     assert application.credit == FEE_AMOUNT
@@ -264,8 +265,8 @@ def test_webhook_repairs_application_left_in_pending_fee(
     db.add(payment)
     db.commit()
 
-    assert _webhook(client, fee.external_id).status_code == 200
-    assert _webhook(client, fee.external_id).status_code == 200
+    assert _webhook(client, fee).status_code == 200
+    assert _webhook(client, fee).status_code == 200
 
     _, application = _state(db, fee)
     assert application.status == ApplicationStatus.ACCEPTED.value
@@ -276,7 +277,7 @@ def test_webhook_repairs_application_left_in_pending_fee(
 def test_sweeper_after_webhook_sends_no_second_email(
     client: TestClient, db: Session, fee
 ) -> None:
-    assert _webhook(client, fee.external_id).status_code == 200
+    assert _webhook(client, fee).status_code == 200
     payment = db.get(Payments, fee.payment_id)
     # A sweeper run that loaded the payment while it was still pending.
     asyncio.run(_reconcile_candidate(db, payment))
@@ -301,7 +302,7 @@ def test_webhook_fee_moves_application_to_review_under_a_review_strategy(
     )
     db.commit()
 
-    assert _webhook(client, fee.external_id).status_code == 200
+    assert _webhook(client, fee).status_code == 200
 
     payment, application = _state(db, fee)
     assert payment.status == PaymentStatus.APPROVED.value
@@ -318,7 +319,7 @@ def test_webhook_replay_sends_no_second_transition_or_email(
     client: TestClient, db: Session, fee
 ) -> None:
     for _ in range(3):
-        assert _webhook(client, fee.external_id).status_code == 200
+        assert _webhook(client, fee).status_code == 200
 
     _, application = _state(db, fee)
     assert application.status == ApplicationStatus.ACCEPTED.value
@@ -342,7 +343,7 @@ def test_application_no_longer_pending_fee_is_left_untouched(
     db.add(application)
     db.commit()
 
-    assert _webhook(client, fee.external_id).status_code == 200
+    assert _webhook(client, fee).status_code == 200
 
     payment, application = _state(db, fee)
     assert payment.status == PaymentStatus.APPROVED.value
@@ -421,3 +422,62 @@ def test_regular_payments_do_not_use_fee_approval(
     _, application = _state(db, fee)
     assert application.status == ApplicationStatus.PENDING_FEE.value
     assert fee.status_email.await_count == 0
+
+
+SURCHARGED = Decimal("83.60")
+
+
+def _card_surcharge(fee) -> None:
+    fee.provider.record["card_payment"] = {
+        "provider": "stripe",
+        "status": "correct",
+        "coin": "USD",
+        "price_details": {
+            "currency": "USD",
+            "final_amount": float(SURCHARGED),
+            "rate": 1.0,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "path", ["portal_confirm", "sweeper", "webhook", "fee_creation_sync"]
+)
+def test_fee_approval_records_card_surcharge_final_amount(
+    path: str, client: TestClient, db: Session, fee, admin_token_tenant_a: str
+) -> None:
+    _card_surcharge(fee)
+
+    _approve(path, client, db, fee, admin_token_tenant_a)
+
+    payment, application = _state(db, fee)
+    assert payment.status == PaymentStatus.APPROVED.value
+    assert payment.amount_charged == SURCHARGED
+    assert application.status == ApplicationStatus.ACCEPTED.value
+    assert fee.status_email.await_count == 1
+
+    # A later webhook for the same charge keeps the recorded value.
+    assert _webhook(client, fee).status_code == 200
+    payment, _ = _state(db, fee)
+    assert payment.amount_charged == SURCHARGED
+    assert fee.status_email.await_count == 1
+
+
+def test_webhook_replay_fills_missing_fee_amount_charged_only(
+    client: TestClient, db: Session, fee
+) -> None:
+    """The "unchanged" replay fills a missing charged amount, never rewrites it."""
+    payment = db.get(Payments, fee.payment_id)
+    payment.status = PaymentStatus.APPROVED.value
+    db.add(payment)
+    db.commit()
+    _card_surcharge(fee)
+
+    assert _webhook(client, fee).status_code == 200
+    payment, _ = _state(db, fee)
+    assert payment.amount_charged == SURCHARGED
+
+    fee.provider.record["card_payment"]["price_details"]["final_amount"] = 99.0
+    assert _webhook(client, fee).status_code == 200
+    payment, _ = _state(db, fee)
+    assert payment.amount_charged == SURCHARGED

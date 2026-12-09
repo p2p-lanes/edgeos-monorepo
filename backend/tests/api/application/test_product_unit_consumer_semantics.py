@@ -236,9 +236,9 @@ def test_purchases_http_includes_paymentless_active_grants(
     attendee = next(
         row for row in response.json() if row["attendee_id"] == str(world.granted.id)
     )
-    assert [(product["id"], product["quantity"]) for product in attendee["products"]] == [
-        (str(world.ticket.id), 1)
-    ]
+    assert [
+        (product["id"], product["quantity"]) for product in attendee["products"]
+    ] == [(str(world.ticket.id), 1)]
 
 
 def test_directory_http_uses_the_same_ticket_population(

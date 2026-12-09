@@ -84,14 +84,10 @@ def test_execution_claim_rejects_a_changed_payload(
     admin_user_tenant_a: Users,
 ) -> None:
     tool_call_id = _tool_call_id()
-    claim_execution(
-        db, tenant_a.id, admin_user_tenant_a.id, tool_call_id, "a" * 64
-    )
+    claim_execution(db, tenant_a.id, admin_user_tenant_a.id, tool_call_id, "a" * 64)
 
     with pytest.raises(HTTPException) as exc_info:
-        claim_execution(
-            db, tenant_a.id, admin_user_tenant_a.id, tool_call_id, "b" * 64
-        )
+        claim_execution(db, tenant_a.id, admin_user_tenant_a.id, tool_call_id, "b" * 64)
 
     assert exc_info.value.status_code == 409
 
@@ -103,9 +99,7 @@ def test_expired_execution_can_be_claimed_again(
 ) -> None:
     tool_call_id = _tool_call_id()
     fingerprint = "a" * 64
-    claim_execution(
-        db, tenant_a.id, admin_user_tenant_a.id, tool_call_id, fingerprint
-    )
+    claim_execution(db, tenant_a.id, admin_user_tenant_a.id, tool_call_id, fingerprint)
     record = db.exec(
         select(AIExecutions).where(
             AIExecutions.tenant_id == tenant_a.id,
