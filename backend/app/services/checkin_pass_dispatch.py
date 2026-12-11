@@ -38,7 +38,7 @@ from app.api.tenant.utils import get_portal_url
 from app.services.checkin_qr import generate_checkin_qr_url
 from app.services.email import CheckInPassContext, CheckInQrItem, get_email_service
 from app.services.email.templates import render_default_subject
-from app.utils.calendar_date import start_of_day_utc
+from app.utils.calendar_date import has_gathering_ended, start_of_day_utc
 
 # Arbitrary fixed key identifying the "check-in pass dispatch" advisory lock.
 # Every run contends on this same key so only one dispatch proceeds at a time.
@@ -111,10 +111,11 @@ def _due_flows(db: Session, now: datetime) -> list[tuple[SalesFlows, Popups]]:
     The window's other half stays the popup's, because the dates being counted
     back from are the event's — a flow has no start or end of its own.
 
-    Window: ``start_date - lead_days <= now`` and (no end_date or
-    ``now < end_date``). The post-start tail is intentional — tickets bought
-    after the event begins are picked up by the next run without needing a
-    separate code path.
+    Window: ``start_date - lead_days <= now`` and the gathering has not
+    ended (no end_date, or ``end_date`` — an inclusive day — not yet over in
+    UTC). The post-start tail is intentional — tickets bought after the event
+    begins, including on its last day, are picked up by the next run without
+    needing a separate code path.
     """
     due: list[tuple[SalesFlows, Popups]] = []
     for flow, popup in _flows_with_a_lead_time(db):
@@ -124,11 +125,10 @@ def _due_flows(db: Session, now: datetime) -> list[tuple[SalesFlows, Popups]]:
         start = _as_utc(popup.start_date)
         if start is None:
             continue
-        end = _as_utc(popup.end_date)
         send_from = start - timedelta(days=lead)
         if now < send_from:
             continue
-        if end is not None and now >= end:
+        if has_gathering_ended(popup.end_date, now):
             continue
         due.append((flow, popup))
     return due

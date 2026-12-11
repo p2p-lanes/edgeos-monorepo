@@ -1,4 +1,8 @@
-import { parseLocalDate } from "@edgeos/shared-form-ui/gathering-date"
+import {
+  gatheringDayKey,
+  hasGatheringEnded,
+  hasGatheringStarted,
+} from "@edgeos/shared-form-ui/gathering-date"
 import { Calendar1, MapPinned, Users } from "lucide-react"
 import Image from "next/image"
 import { useState } from "react"
@@ -183,14 +187,13 @@ function ConnectionsCard({
 const StatsCards = ({ stats, isLoading }: StatsCardsProps) => {
   const { t } = useTranslation()
   const { tenant } = useTenant()
-  const today = new Date()
   const pastPopups =
-    stats?.popups.filter(
-      (popup) => (parseLocalDate(popup.end_date) ?? today) < today,
-    ) ?? []
+    stats?.popups.filter((popup) => hasGatheringEnded(popup.end_date)) ?? []
   const upcomingPopups =
     stats?.popups.filter(
-      (popup) => (parseLocalDate(popup.start_date) ?? today) > today,
+      (popup) =>
+        !!gatheringDayKey(popup.start_date) &&
+        !hasGatheringStarted(popup.start_date),
     ).length ?? 0
   const popupsAttended = stats ? pastPopups.length : null
   const totalDays = stats?.total_days ?? null

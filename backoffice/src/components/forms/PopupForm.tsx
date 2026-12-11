@@ -1,4 +1,8 @@
 import {
+  gatheringDayKey,
+  todayUtcKey,
+} from "@edgeos/shared-form-ui/gathering-date"
+import {
   CUSTOM_HOME_HTML_MAX_BYTES,
   popupHomeHtmlByteLength,
 } from "@edgeos/shared-form-ui/popup-home"
@@ -638,11 +642,10 @@ export function PopupForm({
                 validators={{
                   onChange: ({ value }) => {
                     if (readOnly || !value || isEdit) return undefined
-                    const today = new Date()
-                    today.setHours(0, 0, 0, 0)
-                    const startDate = new Date(value)
-                    startDate.setHours(0, 0, 0, 0)
-                    if (startDate < today) {
+                    // Compare calendar days; "today" is the UTC day, as in
+                    // the backend's ended rule.
+                    const startKey = gatheringDayKey(value)
+                    if (startKey && startKey < todayUtcKey()) {
                       return "Start date must be today or in the future"
                     }
                     return undefined

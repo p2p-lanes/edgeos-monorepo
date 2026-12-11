@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import PopupsHistory from "./PopupsHistory"
 
 vi.mock("react-i18next", () => ({
@@ -46,7 +46,47 @@ beforeEach(() => {
   ]
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe("PopupsHistory", () => {
+  it("keeps a gathering on its last day upcoming and lists it as past the day after", () => {
+    state.applications = [
+      { id: "app-1", popup_id: "popup-1", status: "accepted", attendees: [] },
+    ]
+    state.popups = [
+      {
+        id: "popup-1",
+        name: "Last day gathering",
+        status: "active",
+        start_date: "2027-01-10",
+        end_date: "2027-01-20",
+      },
+    ]
+    const history = [
+      {
+        popup_id: "popup-1",
+        popup_name: "Attended gathering",
+        start_date: "2027-01-10",
+        end_date: "2027-01-20",
+        total_days: 3,
+      },
+    ]
+
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2027-01-20T23:00:00Z"))
+    const { unmount } = render(<PopupsHistory popups={history} />)
+    expect(screen.getByText("Last day gathering")).toBeTruthy()
+    expect(screen.queryByText("Attended gathering")).toBeNull()
+    unmount()
+
+    vi.setSystemTime(new Date("2027-01-21T00:00:00Z"))
+    render(<PopupsHistory popups={history} />)
+    expect(screen.queryByText("Last day gathering")).toBeNull()
+    expect(screen.getByText("Attended gathering")).toBeTruthy()
+  })
+
   it("labels a withdrawn application as withdrawn instead of upcoming", () => {
     render(<PopupsHistory popups={[]} />)
     expect(screen.getByText("Withdrawn gathering")).toBeTruthy()

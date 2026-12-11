@@ -94,7 +94,7 @@ from app.services.event_itip import (
     gather_event_recipients as _gather_event_recipients,
 )
 from app.services.event_itip import send_event_itip as _send_event_itip
-from app.utils.calendar_date import start_of_day_utc
+from app.utils.calendar_date import end_of_day_utc, start_of_day_utc
 from app.utils.email import email_in
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -591,9 +591,7 @@ def _check_event_within_popup_window(
                 f"({start_bound.isoformat()})."
             ),
         )
-    if end_bound is not None and _aware(end_time) > start_of_day_utc(
-        end_bound
-    ) + timedelta(days=1):
+    if end_bound is not None and _aware(end_time) > end_of_day_utc(end_bound):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(

@@ -1,10 +1,7 @@
-"""Tests for the automatic active -> ended popup transition job.
-
-TDD phase: RED — written BEFORE implementation.
-"""
+"""Tests for the automatic active -> ended popup transition job."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlmodel import Session
 
@@ -18,7 +15,7 @@ def _make_popup(
     db: Session,
     tenant: Tenants,
     *,
-    end_date: datetime | None,
+    end_date: date | None,
     status: str = "active",
     slug_prefix: str = "recap",
 ) -> Popups:
@@ -47,7 +44,7 @@ def _fresh_status(db: Session, popup_id: uuid.UUID) -> str:
 def test_active_popup_past_end_date_becomes_ended(
     db: Session, tenant_a: Tenants
 ) -> None:
-    past = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1)
+    past = datetime.now(UTC).date() - timedelta(days=1)
     popup = _make_popup(db, tenant_a, end_date=past, slug_prefix="past")
 
     summary = transition_ended_popups(db)
@@ -57,8 +54,18 @@ def test_active_popup_past_end_date_becomes_ended(
     assert summary["failures"] == 0
 
 
+def test_active_popup_on_its_last_day_untouched(db: Session, tenant_a: Tenants) -> None:
+    # end_date is inclusive: a gathering whose last day is today is still on.
+    today = datetime.now(UTC).date()
+    popup = _make_popup(db, tenant_a, end_date=today, slug_prefix="lastday")
+
+    transition_ended_popups(db)
+
+    assert _fresh_status(db, popup.id) == PopupStatus.active
+
+
 def test_active_popup_future_end_date_untouched(db: Session, tenant_a: Tenants) -> None:
-    future = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=5)
+    future = datetime.now(UTC).date() + timedelta(days=5)
     popup = _make_popup(db, tenant_a, end_date=future, slug_prefix="future")
 
     transition_ended_popups(db)
@@ -77,7 +84,7 @@ def test_active_popup_without_end_date_untouched(
 
 
 def test_already_ended_popup_not_reprocessed(db: Session, tenant_a: Tenants) -> None:
-    past = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1)
+    past = datetime.now(UTC).date() - timedelta(days=1)
     popup = _make_popup(
         db, tenant_a, end_date=past, status="ended", slug_prefix="already"
     )

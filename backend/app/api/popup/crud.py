@@ -1,5 +1,5 @@
 import secrets
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import case
@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from app.api.popup.models import Popups
 from app.api.popup.schemas import PopupCreate, PopupStatus, PopupUpdate
 from app.api.shared.crud import BaseCRUD
+from app.utils.calendar_date import today_utc
 
 
 class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
@@ -129,14 +130,14 @@ class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
     ) -> list[Popups]:
         """Active popups whose end_date is in the past — due to transition to ended.
 
-        ``end_date`` is a calendar day; the popup counts as past it from
-        midnight UTC at the start of that day (``end_date <= now``'s UTC day).
+        ``end_date`` is an inclusive calendar day: the popup is past it only
+        once that whole day is over in UTC (``end_date < today``), matching
+        ``app.utils.calendar_date.has_gathering_ended``.
         """
-        today_utc = now.astimezone(UTC).date() if now.tzinfo else now.date()
         statement = select(Popups).where(
             Popups.status == PopupStatus.active,
             Popups.end_date.is_not(None),  # type: ignore[union-attr]
-            Popups.end_date <= today_utc,  # type: ignore[operator]
+            Popups.end_date < today_utc(now),  # type: ignore[operator]
         )
         return list(session.exec(statement).all())
 
