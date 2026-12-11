@@ -47,6 +47,21 @@ describe("custom home template", () => {
     ).toBe("March 10, 2027")
   })
 
+  it.each([
+    "",
+    "Z",
+    "+05:30",
+  ])("keeps the calendar days of gathering timestamps (suffix %j)", (suffix) => {
+    const template = "{{ popup.start_date }} - {{ popup.end_date }}"
+    expect(
+      interpolatePopupHome(template, {
+        name: "Edge City NY",
+        start_date: `2027-05-14T00:00:00${suffix}`,
+        end_date: `2027-06-13T00:00:00${suffix}`,
+      }),
+    ).toBe("May 14, 2027 - June 13, 2027")
+  })
+
   it("handles missing and invalid details without showing null or Invalid Date", () => {
     expect(
       interpolatePopupHome(

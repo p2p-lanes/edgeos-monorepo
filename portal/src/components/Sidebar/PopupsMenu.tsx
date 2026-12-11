@@ -11,7 +11,7 @@ import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import type { PopupPublic } from "@/client"
 import { Badge } from "@/components/ui/badge"
-import { formatDate } from "@/helpers/dates"
+import { formatGatheringDate } from "@/helpers/dates"
 import { imageOptimization } from "@/lib/image-optimization"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -32,7 +32,7 @@ const PopupsMenu = () => {
   const isCollapsed = state === "collapsed"
   const city = getCity()
   const popups = getPopups()
-  const cityDate = formatDate(city?.start_date, {
+  const cityDate = formatGatheringDate(city?.start_date, {
     day: "numeric",
     month: "long",
     year: "numeric",
