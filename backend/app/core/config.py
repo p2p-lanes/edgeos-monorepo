@@ -186,5 +186,11 @@ class Settings(BaseSettings):
     # payment before creating a new one.
     SUPERSEDE_PENDING_ENABLED: bool = True
 
+    # Self-serve trial signup (POST /trials, POST /trials/verify). Off by
+    # default: when false both endpoints answer 404 before touching storage,
+    # sending email or provisioning anything. Existing trial tenants keep
+    # working (expiration, suspension, reminders) regardless of this flag.
+    TRIAL_SIGNUP_ENABLED: bool = False
+
 
 settings = Settings()
