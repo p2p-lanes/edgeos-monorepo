@@ -56,6 +56,26 @@ def simplefi(monkeypatch: pytest.MonkeyPatch) -> FakeSimpleFI:
 
 
 @pytest.fixture(autouse=True)
+def sent_emails(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, dict]]:
+    """Capture outgoing SMTP messages instead of opening a connection.
+
+    Without this, every email went to whatever SMTP the environment or a
+    tenant row named: a local Mailpit, or a test host that never answers.
+    Each entry is ``(message, smtp_kwargs)``. Tests that patch
+    ``aiosmtplib.send`` themselves still take precedence.
+    """
+    import aiosmtplib
+
+    sent: list[tuple[object, dict]] = []
+
+    async def _send(message: object, **kwargs: object) -> None:
+        sent.append((message, kwargs))
+
+    monkeypatch.setattr(aiosmtplib, "send", _send)
+    return sent
+
+
+@pytest.fixture(autouse=True)
 def _directory_cache_disabled(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
     """Tests mutate rows between directory reads, so caching is opt-in per test."""
     from app.api.application.directory_cache import directory_cache
