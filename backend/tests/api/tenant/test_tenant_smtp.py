@@ -10,6 +10,7 @@ from app.services.email.service import EmailService
 from app.utils.encryption import decrypt, encrypt
 
 _SMTP_FIELDS = (
+    "name",
     "smtp_host",
     "smtp_port",
     "smtp_user",
@@ -21,7 +22,7 @@ _SMTP_FIELDS = (
 
 @pytest.fixture(autouse=True)
 def _restore_tenant_a_smtp(db: Session, tenant_a: Tenants) -> Generator[None]:
-    """tenant_a is shared by the whole session; leave its SMTP as found."""
+    """tenant_a is shared by the whole session; leave its name and SMTP as found."""
     db.refresh(tenant_a)
     saved = {field: getattr(tenant_a, field) for field in _SMTP_FIELDS}
     yield

@@ -51,7 +51,8 @@ jobs:
           SUPERADMIN: ci@example.com
           BACKOFFICE_URL: http://localhost
           PORTAL_URL: http://localhost
-        run: uv run pytest -v
+        # One worker per CPU, each with its own Postgres container.
+        run: uv run pytest -v -n auto
 
   frontend:
     name: Frontend (biome + tsc)
