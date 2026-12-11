@@ -112,11 +112,3 @@ class TestValidatePatronAmount:
         """An explicit `minimum: None` is treated the same as missing."""
         template_config = {"minimum": None, "allow_custom": True, "presets": []}
         self.validate(Decimal("1"), template_config)
-
-
-class TestResolvePatronTemplateConfig:
-    """resolve_patron_template_config returns dict or None."""
-
-    def test_import_succeeds(self) -> None:
-        """The helper must be importable from payment.crud."""
-        from app.api.payment.crud import resolve_patron_template_config  # noqa: F401

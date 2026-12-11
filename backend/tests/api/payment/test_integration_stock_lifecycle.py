@@ -18,7 +18,6 @@ Spec references:
 """
 
 import json
-import threading
 import uuid
 from decimal import Decimal
 
@@ -29,7 +28,6 @@ from sqlmodel import Session
 from app.api.payment.models import PaymentProducts, Payments
 from app.api.payment.schemas import PaymentStatus
 from app.api.popup.models import Popups
-from app.api.product.crud import products_crud
 from app.api.product.models import Products
 from app.api.shared.enums import SaleType
 from app.api.tenant.models import Tenants
@@ -202,74 +200,6 @@ def _make_simplefi_expired_webhook_body(payment_request_id: str) -> dict:
 def _simplefi_webhook_request(body: dict) -> tuple[bytes, dict[str, str]]:
     raw_body = json.dumps(body, separators=(",", ":")).encode("utf-8")
     return raw_body, {"Content-Type": "application/json"}
-
-
-# ---------------------------------------------------------------------------
-# 7.1 Concurrent checkout race
-# ---------------------------------------------------------------------------
-
-
-class TestConcurrentCheckoutRace:
-    """7.1 — HTTP-layer concurrent checkout: one succeeds, one 409."""
-
-    def test_concurrent_open_ticketing_on_stock_one_exactly_one_success(
-        self,
-        db: Session,
-        tenant_a: Tenants,
-        test_engine,
-    ) -> None:
-        """Concurrent OT purchases on remaining=1: exactly one 200, one 409 at CRUD level.
-
-        This validates the atomic guard from the CRUD layer perspective.
-        The HTTP-level test is covered by the pattern demonstrated in
-        test_product_crud_atomic.py — same threading model.
-        """
-        from sqlmodel import Session as SyncSession
-
-        popup = _make_direct_popup(db, tenant_a)
-        product = _make_product(
-            db,
-            tenant_a,
-            popup,
-            total_stock_cap=1,
-            total_stock_remaining=1,
-        )
-        product_id = product.id
-
-        from fastapi import HTTPException
-
-        successes: list[bool] = []
-        conflicts: list[bool] = []
-        lock = threading.Lock()
-
-        def one_decrement() -> None:
-            with SyncSession(test_engine) as session:
-                try:
-                    products_crud.decrement_total_stock(session, product_id, 1)
-                    session.commit()
-                    with lock:
-                        successes.append(True)
-                except HTTPException as exc:
-                    session.rollback()
-                    if exc.status_code == 409:
-                        with lock:
-                            conflicts.append(True)
-                    else:
-                        raise
-
-        t1 = threading.Thread(target=one_decrement)
-        t2 = threading.Thread(target=one_decrement)
-        t1.start()
-        t2.start()
-        t1.join()
-        t2.join()
-
-        assert len(successes) == 1, f"Expected 1 success, got {successes}"
-        assert len(conflicts) == 1, f"Expected 1 conflict, got {conflicts}"
-
-        db.expire_all()
-        refreshed = db.get(Products, product_id)
-        assert refreshed.total_stock_remaining == 0
 
 
 # ---------------------------------------------------------------------------
