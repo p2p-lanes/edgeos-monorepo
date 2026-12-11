@@ -266,7 +266,6 @@ describe("SalesFlowForm - flow-owned settings", () => {
     await user.click(
       await screen.findByRole("button", {
         name: "Remove reviewer",
-        exact: true,
       }),
     )
     expect(mockListReviewers).toHaveBeenCalledWith({
@@ -293,7 +292,7 @@ describe("SalesFlowForm - flow-owned settings", () => {
       })
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
       expect(
-        screen.queryByRole("button", { name: "Remove reviewer", exact: true }),
+        screen.queryByRole("button", { name: "Remove reviewer" }),
       ).not.toBeInTheDocument()
     })
     expect(screen.getByText("Demo Admin")).toBeInTheDocument()
@@ -314,7 +313,7 @@ describe("SalesFlowForm - flow-owned settings", () => {
 
     expect(await screen.findByText("Demo Admin")).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: "Remove reviewer", exact: true }),
+      screen.queryByRole("button", { name: "Remove reviewer" }),
     ).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Add Reviewer" }))
     const dialog = screen.getByRole("dialog", { name: "Add Reviewer" })
@@ -339,7 +338,6 @@ describe("SalesFlowForm - flow-owned settings", () => {
     expect(
       await screen.findByRole("button", {
         name: "Remove reviewer",
-        exact: true,
       }),
     ).toBeInTheDocument()
   })

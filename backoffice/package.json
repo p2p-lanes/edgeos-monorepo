@@ -9,6 +9,7 @@
     "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
     "preview": "vite preview",
     "test": "vitest run",
+    "typecheck:tests": "tsc -p tsconfig.json --noEmit",
     "test:ai": "vitest run src/components/ai",
     "generate-client": "openapi-ts"
   },

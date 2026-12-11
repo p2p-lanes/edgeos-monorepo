@@ -113,7 +113,7 @@ describe("ProductForm — ticket-as-first-class-entity (Phase 8.2)", () => {
 
     mockListProducts.mockResolvedValue({
       results: [],
-      paging: { total: 0 },
+      paging: { offset: 0, limit: 100, total: 0 },
     } as Awaited<ReturnType<typeof ProductsService.listProducts>>)
 
     mockGetPopup.mockResolvedValue(

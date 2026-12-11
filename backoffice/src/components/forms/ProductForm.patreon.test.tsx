@@ -53,7 +53,7 @@ vi.mock("@/hooks/useUnsavedChanges", () => ({
   UnsavedChangesDialog: () => null,
 }))
 
-import { PopupsService, ProductsService } from "@/client"
+import { PopupsService, type ProductPublic, ProductsService } from "@/client"
 import { ProductForm } from "./ProductForm"
 
 const mockGetPopup = vi.mocked(PopupsService.getPopup)
@@ -71,8 +71,9 @@ const POPUP_BASE = {
   default_language: "en",
 }
 
-const PRODUCT_PATREON_BASE = {
+const PRODUCT_PATREON_BASE: ProductPublic = {
   id: "product-patron-1",
+  tenant_id: "tenant-1",
   name: "Patron",
   price: "0",
   category: "patreon",
@@ -81,7 +82,6 @@ const PRODUCT_PATREON_BASE = {
   exclusive: false,
   popup_id: "popup-1",
   insurance_eligible: false,
-  deleted_at: null,
 }
 
 function makeWrapper() {
@@ -114,7 +114,7 @@ describe("ProductForm — patron-product-rules (Phase 3.1)", () => {
     // Default: no existing patreon product
     mockListProducts.mockResolvedValue({
       results: [],
-      paging: { total: 0 },
+      paging: { offset: 0, limit: 100, total: 0 },
     } as Awaited<ReturnType<typeof ProductsService.listProducts>>)
   })
 
@@ -212,7 +212,7 @@ describe("ProductForm — patron-product-rules (Phase 3.1)", () => {
     // Popup already has a patreon product
     mockListProducts.mockResolvedValue({
       results: [PRODUCT_PATREON_BASE],
-      paging: { total: 1 },
+      paging: { offset: 0, limit: 100, total: 1 },
     } as Awaited<ReturnType<typeof ProductsService.listProducts>>)
 
     render(<ProductForm onSuccess={vi.fn()} />, { wrapper: makeWrapper() })
@@ -237,18 +237,11 @@ describe("ProductForm — patron-product-rules (Phase 3.1)", () => {
     // Popup has a patreon product — but we're editing that same product
     mockListProducts.mockResolvedValue({
       results: [PRODUCT_PATREON_BASE],
-      paging: { total: 1 },
+      paging: { offset: 0, limit: 100, total: 1 },
     } as Awaited<ReturnType<typeof ProductsService.listProducts>>)
 
     render(
-      <ProductForm
-        defaultValues={
-          PRODUCT_PATREON_BASE as Parameters<
-            typeof ProductForm
-          >[0]["defaultValues"]
-        }
-        onSuccess={vi.fn()}
-      />,
+      <ProductForm defaultValues={PRODUCT_PATREON_BASE} onSuccess={vi.fn()} />,
       { wrapper: makeWrapper() },
     )
 

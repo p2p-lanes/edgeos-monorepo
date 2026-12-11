@@ -178,7 +178,7 @@ describe("backoffice participants by occurrence", () => {
     )
     await screen.findByText("Other attendee")
     expect(screen.getByText("Current attendee")).toBeTruthy()
-    expect(mocks.attendance.mock.calls.at(-1)?.[0]).toEqual(
+    expect(mocks.attendance.mock.lastCall?.[0]).toEqual(
       expect.objectContaining({ occurrenceStart: FIRST }),
     )
     expect(mocks.participants).toHaveBeenCalledWith({
@@ -256,7 +256,7 @@ describe("backoffice participants by occurrence", () => {
     expect(mocks.getEvent).toHaveBeenCalledWith({
       eventId: "event-1",
     })
-    expect(mocks.attendance.mock.calls.at(-1)?.[0]).toEqual(
+    expect(mocks.attendance.mock.lastCall?.[0]).toEqual(
       expect.objectContaining({ occurrenceStart: selected }),
     )
     const expectedDay = occ ? "Tue, Mar 4, 2031" : "Mon, Mar 3, 2031"

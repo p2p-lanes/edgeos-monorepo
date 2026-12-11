@@ -15,6 +15,7 @@ vi.mock("@/client", () => ({
 }))
 
 import { SalesFlowsService } from "@/client"
+import { CancelablePromise } from "@/client/core/CancelablePromise"
 import { salesFlowsQueryKey } from "@/lib/salesFlowQueries"
 import { useFlowScope } from "./useFlowScope"
 
@@ -55,12 +56,13 @@ function makeWrapper() {
   )
 }
 
+// Generated services return a CancelablePromise, so the mock does too.
 function deferred<T>() {
-  let resolve: (value: T) => void
-  const promise = new Promise<T>((resolvePromise) => {
+  let resolve!: (value: T) => void
+  const promise = new CancelablePromise<T>((resolvePromise) => {
     resolve = resolvePromise
   })
-  return { promise, resolve: resolve! }
+  return { promise, resolve }
 }
 
 function renderScope(urlFlowId?: string, onResolved = vi.fn()) {

@@ -85,6 +85,9 @@ jobs:
       - name: Typecheck (backoffice)
         run: pnpm --filter backoffice exec tsc -p tsconfig.build.json --noEmit
 
+      - name: Typecheck tests (backoffice)
+        run: pnpm --filter backoffice typecheck:tests
+
       - name: Unit tests (backoffice)
         run: pnpm --filter backoffice test
 
