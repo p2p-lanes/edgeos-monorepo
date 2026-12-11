@@ -724,3 +724,14 @@ def _scrub_patron_state(db: Session) -> Generator[None, None, None]:
         .values(is_enabled=False)
     )
     db.commit()
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Run the DB invariant audit last, after every other test wrote its rows.
+
+    Pytest runs a folder's own files before its subfolders, so a file name
+    cannot put this module after ``api/``, ``core/`` and the rest.
+    """
+    audit = [item for item in items if item.path.name == "test_db_invariants.py"]
+    if audit:
+        items[:] = [item for item in items if item not in audit] + audit

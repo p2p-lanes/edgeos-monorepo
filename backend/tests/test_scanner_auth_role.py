@@ -13,11 +13,12 @@ Covers:
 
 import uuid
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.api.attendee.models import AttendeeProducts, Attendees
+from app.api.auth.crud import CODE_EXPIRATION_MINUTES
+from app.api.auth.utils import create_code_expiration
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
 from app.api.product.models import Products
@@ -102,14 +103,20 @@ def _make_ticket(
     return ticket
 
 
-def _seed_otp(user: Users, code: str = "123456") -> None:
-    """Seed an OTP for a user directly via the auth_code_store (Redis)."""
+def _seed_otp(db: Session, user: Users, code: str = "123456") -> None:
+    """Seed an OTP where the auth flow will look for it.
+
+    Redis when it is configured, otherwise the database fallback the auth
+    flow uses without Redis, so these tests run in every environment.
+    """
     if is_redis_available():
         auth_code_store.store_user_code(user.id, code)
-    else:
-        pytest.skip(
-            "OTP seeding requires Redis; Redis not available in this environment"
-        )
+        return
+    user.auth_code = code
+    user.code_expiration = create_code_expiration(CODE_EXPIRATION_MINUTES)
+    user.auth_attempts = 0
+    db.add(user)
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -149,10 +156,11 @@ class TestAuthRoleRejection:
     def test_user_authenticate_rejects_check_in_controller(
         self,
         client: TestClient,
+        db: Session,
         check_in_controller_user_tenant_a: Users,
     ) -> None:
         """CHECK_IN_CONTROLLER gets 404 from /auth/user/authenticate (parity with unknown email — no leak)."""
-        _seed_otp(check_in_controller_user_tenant_a, "111111")
+        _seed_otp(db, check_in_controller_user_tenant_a, "111111")
         # auth/user/authenticate is unauthenticated — no Bearer token needed
         response = client.post(
             "/api/v1/auth/user/authenticate",
@@ -166,10 +174,11 @@ class TestAuthRoleRejection:
     def test_user_authenticate_accepts_admin(
         self,
         client: TestClient,
+        db: Session,
         admin_user_tenant_a: Users,
     ) -> None:
         """ADMIN user still gets 200 from POST /auth/user/authenticate with valid OTP."""
-        _seed_otp(admin_user_tenant_a, "222222")
+        _seed_otp(db, admin_user_tenant_a, "222222")
         response = client.post(
             "/api/v1/auth/user/authenticate",
             json={"email": admin_user_tenant_a.email, "code": "222222"},
@@ -183,10 +192,11 @@ class TestAuthRoleRejection:
     def test_scanner_authenticate_rejects_viewer(
         self,
         client: TestClient,
+        db: Session,
         viewer_user_tenant_a: Users,
     ) -> None:
         """VIEWER gets 404 from /auth/scanner/authenticate (parity with unknown email — no leak)."""
-        _seed_otp(viewer_user_tenant_a, "333333")
+        _seed_otp(db, viewer_user_tenant_a, "333333")
         response = client.post(
             "/api/v1/auth/scanner/authenticate",
             json={"email": viewer_user_tenant_a.email, "code": "333333"},
@@ -199,10 +209,11 @@ class TestAuthRoleRejection:
     def test_scanner_authenticate_accepts_check_in_controller(
         self,
         client: TestClient,
+        db: Session,
         check_in_controller_user_tenant_a: Users,
     ) -> None:
         """CHECK_IN_CONTROLLER gets 200 + access_token from POST /auth/scanner/authenticate."""
-        _seed_otp(check_in_controller_user_tenant_a, "444444")
+        _seed_otp(db, check_in_controller_user_tenant_a, "444444")
         response = client.post(
             "/api/v1/auth/scanner/authenticate",
             json={
