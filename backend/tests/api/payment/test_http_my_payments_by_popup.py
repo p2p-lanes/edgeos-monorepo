@@ -10,7 +10,7 @@ Spec scenarios:
 5. Both legs combined, no duplicates
 6. limit=100 (max) → 200
 7. limit=101 (exceeds max) → 422
-8. Cross-tenant popup → 200, empty results (RLS isolates)
+8. Other popups, other humans and other tenants are excluded
 """
 
 import uuid
@@ -454,6 +454,39 @@ class TestListMyPaymentsByPopupHttp:
         )
 
         assert response.status_code == 422
+
+    def test_other_popup_payments_are_excluded(
+        self, client: TestClient, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup_a = _make_popup(db, tenant_a, suffix="d-iso-pa")
+        popup_b = _make_popup(db, tenant_a, suffix="d-iso-pb")
+        human = _make_human(db, tenant_a, suffix="d-iso-popup")
+        payment_a = _make_app_payment(db, tenant_a, popup_a, human)
+        _make_app_payment(db, tenant_a, popup_b, human)
+
+        response = client.get(_payments_url(popup_a.id), headers=_auth(human))
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["paging"]["total"] == 1
+        assert [r["id"] for r in body["results"]] == [str(payment_a.id)]
+
+    def test_other_human_payments_are_excluded(
+        self, client: TestClient, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup(db, tenant_a, suffix="d-iso-human")
+        human_a = _make_human(db, tenant_a, suffix="d-iso-ha")
+        human_b = _make_human(db, tenant_a, suffix="d-iso-hb")
+        payment_a = _make_app_payment(db, tenant_a, popup, human_a)
+        _make_app_payment(db, tenant_a, popup, human_b)
+        _make_direct_payment(db, tenant_a, popup, human_b)
+
+        response = client.get(_payments_url(popup.id), headers=_auth(human_a))
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["paging"]["total"] == 1
+        assert [r["id"] for r in body["results"]] == [str(payment_a.id)]
 
     def test_cross_tenant_popup_returns_empty(
         self, client: TestClient, db: Session, tenant_a: Tenants, tenant_b: Tenants

@@ -23,16 +23,16 @@ from app.api.payment.schemas import PaymentStatus
 from app.api.product.models import Products
 from app.api.tenant.models import Tenants
 from app.core.redis import WebhookClaim
-from tests.api.payment.test_integration_stock_lifecycle import (
-    _make_direct_popup,
-    _make_payment_with_product,
-    _make_product,
-)
 from tests.api.payment.test_pending_hold_pr3_sweeper import _make_coupon
 from tests.api.payment.test_simplefi_webhook_verification import (
     MERCHANT,
     FakeProvider,
     _post,
+)
+from tests.api.payment.test_stock_restoration import (
+    _make_direct_popup,
+    _make_payment_with_product,
+    _make_product,
 )
 
 STOCK_CAP = 10

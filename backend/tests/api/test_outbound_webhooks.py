@@ -11,7 +11,7 @@ from app.api.outbound_webhook.models import OutboundWebhook
 from app.core.config import Environment, settings
 from app.services import outbound_webhooks
 from app.utils.encryption import decrypt
-from tests.api.payment.test_pending_release_return import _make_popup
+from tests.api.payment._pending_hold_helpers import make_popup
 
 BASE = "/api/v1/outbound-webhooks"
 SECRET_URL = "http://127.0.0.1:8089/private-path?token=private-token"
@@ -50,10 +50,8 @@ def test_webhook_crud_permissions_and_test_send(
     monkeypatch.setattr(settings, "OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", True)
     monkeypatch.setattr(settings, "ENVIRONMENT", Environment.DEV)
     monkeypatch.setattr(outbound_webhooks, "engine", test_engine)
-    popup = _make_popup(db, tenant_a, slug_prefix="webhook", commit=True)
-    foreign_popup = _make_popup(
-        db, tenant_b, slug_prefix="webhook-foreign", commit=True
-    )
+    popup = make_popup(db, tenant_a, slug_prefix="webhook", commit=True)
+    foreign_popup = make_popup(db, tenant_b, slug_prefix="webhook-foreign", commit=True)
     admin = _auth(admin_token_tenant_a)
     other = _auth(admin_token_tenant_b, tenant_a.id)
     superadmin = _auth(superadmin_token, tenant_a.id)

@@ -1,42 +1,50 @@
-"""Integration tests for stock restoration — product-inventory-redesign, Slice 3 / Phase 5.
+"""Stock restoration when a payment leaves PENDING/APPROVED without being kept.
 
-Payload source decision (Task ZERO):
-  Path (b) — SimpleFI's payment_request_expired event carries only payment_request.id
-  (stored locally as Payments.external_id).  The handler looks up the local Payments
-  row and reads per-product qty from payment.products_snapshot (PaymentProducts rows).
-  No per-product data in the webhook payload itself.
-
-Covers:
-  5.1 _handle_payment_request_expired: total_stock restored;
-       idempotency (double webhook); NULL-stock no-op.
-  5.3 update_status CANCELLED/REJECTED: same restoration matrix.
-  Edge: payment with no products → no-op.
-  Edge: payment already EXPIRED → restoration is no-op (idempotency).
-
-Spec references:
-  §Domain 3 "Webhook Handlers Restore Both Counters"
-  §Domain 3 "Cancel restores both counters"
-  §Domain 3 "Idempotent double-fire"
-  §Domain 3 "Webhook for NULL-stock product is safe"
+Expiry arrives through the SimpleFI webhook, cancel/reject through the admin
+PATCH endpoint; both delegate to ``payments_crud.update_status``. The CRUD-level
+tests cover the guards the endpoints cannot reach on their own (the webhook
+short-circuits repeated expiries before calling update_status).
 """
 
+import json
 import uuid
 from decimal import Decimal
 
+import pytest
+from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.api.payment.crud import payments_crud
 from app.api.payment.models import PaymentProducts, Payments
 from app.api.payment.schemas import PaymentStatus
 from app.api.popup.models import Popups
-from app.api.product.crud import products_crud
 from app.api.product.models import Products
+from app.api.shared.enums import SaleType
 from app.api.tenant.models import Tenants
+from app.api.user.models import Users
+from app.core.security import create_access_token
 from tests._flow_helpers import application_flow_id
+from tests._simplefi import TEST_SIMPLEFI_API_KEY, TEST_SIMPLEFI_MERCHANT_ID
 
 # ---------------------------------------------------------------------------
 # Fixtures / Helpers
 # ---------------------------------------------------------------------------
+
+
+def _make_direct_popup(db: Session, tenant: Tenants) -> Popups:
+    popup = Popups(
+        tenant_id=tenant.id,
+        name=f"Integration Popup {uuid.uuid4().hex[:6]}",
+        slug=f"integ-{uuid.uuid4().hex[:6]}",
+        sale_type=SaleType.direct.value,
+        status="active",
+        simplefi_api_key=TEST_SIMPLEFI_API_KEY,
+        currency="ARS",
+    )
+    db.add(popup)
+    db.commit()
+    db.refresh(popup)
+    return popup
 
 
 def _make_product(
@@ -44,20 +52,24 @@ def _make_product(
     tenant: Tenants,
     popup: Popups,
     *,
-    total_stock_cap: int | None = 10,
-    total_stock_remaining: int | None = 10,
+    total_stock_cap: int | None = None,
+    total_stock_remaining: int | None = None,
+    max_per_order: int | None = None,
+    price: str = "0",
+    name: str | None = None,
 ) -> Products:
     suffix = uuid.uuid4().hex[:8]
     product = Products(
         tenant_id=tenant.id,
         popup_id=popup.id,
-        name=f"restore-test-{suffix}",
-        slug=f"restore-{suffix}",
-        price=Decimal("50"),
+        name=name or f"integ-prod-{suffix}",
+        slug=f"integ-{suffix}",
+        price=Decimal(price),
         category="ticket",
+        is_active=True,
         total_stock_cap=total_stock_cap,
         total_stock_remaining=total_stock_remaining,
-        is_active=True,
+        max_per_order=max_per_order,
     )
     db.add(product)
     db.commit()
@@ -65,32 +77,37 @@ def _make_product(
     return product
 
 
-def _make_pending_payment(
+def _make_payment_with_product(
     db: Session,
     tenant: Tenants,
     popup: Popups,
-    product_qty_pairs: list[tuple[Products, int]],
+    product: Products | None,
+    quantity: int = 1,
+    *,
     external_id: str | None = None,
 ) -> Payments:
-    """Create a PENDING payment with PaymentProducts snapshot rows."""
-    if external_id is None:
-        external_id = f"sf-{uuid.uuid4().hex[:16]}"
+    """Create a PENDING payment with a PaymentProducts snapshot row (if a product
+    is given).
 
-    # We need a minimal attendee to satisfy the FK on PaymentProducts.
+    Creates a minimal Human → Application → Attendee chain required by
+    PaymentProducts FK (attendee_id is part of the primary key).
+    """
+    from app.api.application.models import Applications
+    from app.api.application.schemas import ApplicationStatus
     from app.api.attendee.models import Attendees
     from app.api.human.models import Humans
 
+    ext_id = external_id or f"simplefi-integ-{uuid.uuid4().hex[:8]}"
+    suffix = uuid.uuid4().hex[:8]
+
     human = Humans(
         tenant_id=tenant.id,
-        email=f"restore-human-{uuid.uuid4().hex[:8]}@test.com",
-        first_name="Restore",
+        email=f"integ-human-{suffix}@test.com",
+        first_name="Integ",
         last_name="Test",
     )
     db.add(human)
     db.flush()
-
-    from app.api.application.models import Applications
-    from app.api.application.schemas import ApplicationStatus
 
     application = Applications(
         sales_flow_id=application_flow_id(db, popup.id),
@@ -106,9 +123,9 @@ def _make_pending_payment(
         tenant_id=tenant.id,
         application_id=application.id,
         popup_id=popup.id,
-        name="Restore Attendee",
+        name="Integ Attendee",
         category="main",
-        email=f"att-{uuid.uuid4().hex[:8]}@test.com",
+        email=f"att-{suffix}@test.com",
     )
     db.add(attendee)
     db.flush()
@@ -118,353 +135,419 @@ def _make_pending_payment(
         application_id=application.id,
         popup_id=popup.id,
         status=PaymentStatus.PENDING.value,
-        amount=Decimal("50"),
+        amount=Decimal("0"),
         currency="ARS",
-        external_id=external_id,
+        external_id=ext_id,
+        checkout_url="https://checkout.example.com",
+        payment_type="regular",
     )
     db.add(payment)
     db.flush()
 
-    for product, qty in product_qty_pairs:
-        pp = PaymentProducts(
-            tenant_id=tenant.id,
-            payment_id=payment.id,
-            product_id=product.id,
-            attendee_id=attendee.id,
-            quantity=qty,
-            product_name=product.name,
-            product_description=None,
-            product_price=product.price,
-            product_category=product.category or "ticket",
-            product_currency="ARS",
+    if product is not None:
+        db.add(
+            PaymentProducts(
+                tenant_id=tenant.id,
+                payment_id=payment.id,
+                product_id=product.id,
+                attendee_id=attendee.id,
+                quantity=quantity,
+                product_name=product.name,
+                product_description=None,
+                product_price=product.price,
+                product_category=product.category or "ticket",
+                product_currency="ARS",
+            )
         )
-        db.add(pp)
-
     db.commit()
     db.refresh(payment)
     return payment
 
 
+def _make_simplefi_expired_webhook_body(payment_request_id: str) -> dict:
+    return {
+        "id": f"evt-{uuid.uuid4().hex[:8]}",
+        "event_type": "payment_request_expired",
+        "entity_type": "payment_request",
+        "entity_id": payment_request_id,
+        "data": {
+            "payment_request": {
+                "id": payment_request_id,
+                "order_id": 1,
+                "amount": 0,
+                "amount_paid": 0,
+                "currency": "ARS",
+                "reference": {},
+                "status": "expired",
+                "status_detail": "expired",
+                "transactions": [],
+                "card_payment": None,
+                "payments": [],
+                "installment_plan_id": None,
+            },
+            "new_payment": None,
+        },
+    }
+
+
+def _simplefi_webhook_request(body: dict) -> tuple[bytes, dict[str, str]]:
+    raw_body = json.dumps(body, separators=(",", ":")).encode("utf-8")
+    return raw_body, {"Content-Type": "application/json"}
+
+
 # ---------------------------------------------------------------------------
-# Helpers: decrement to simulate eager-decrement at purchase time
+# 7.2 Webhook expiry restoration — HTTP layer
 # ---------------------------------------------------------------------------
 
 
-def _decrement(db: Session, product: Products, qty: int) -> None:
-    """Simulate the eager-decrement that happens at purchase time."""
-    products_crud.decrement_total_stock(db, product.id, qty)
-    db.commit()
+class TestWebhookExpiryRestoration:
+    """7.2 — Create payment → fire expired webhook via HTTP → assert stock restored."""
 
+    @pytest.fixture(autouse=True)
+    def _provider_reports_expired(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """SimpleFI confirms every payment request as expired."""
 
-# ---------------------------------------------------------------------------
-# 5.1 — _handle_payment_request_expired restoration
-# ---------------------------------------------------------------------------
+        class ExpiredProvider:
+            def get_payment_request(self, payment_request_id: str) -> dict:
+                record = _make_simplefi_expired_webhook_body(payment_request_id)
+                return {
+                    **record["data"]["payment_request"],
+                    "merchant_id": TEST_SIMPLEFI_MERCHANT_ID,
+                }
 
+        monkeypatch.setattr(
+            "app.services.simplefi.get_simplefi_client",
+            lambda _api_key: ExpiredProvider(),
+        )
 
-class TestHandlePaymentRequestExpiredRestoration:
-    """Spec §Domain 3 — _handle_payment_request_expired restores both counters."""
-
-    def test_standalone_product_total_stock_restored(
+    def test_expiry_webhook_restores_stock_end_to_end(
         self,
+        client: TestClient,
         db: Session,
         tenant_a: Tenants,
-        popup_tenant_a: Popups,
     ) -> None:
-        """Expired payment → total_stock_remaining restored to pre-payment value."""
-        product = _make_product(
-            db, tenant_a, popup_tenant_a, total_stock_cap=10, total_stock_remaining=10
-        )
-        _decrement(db, product, 3)  # simulates purchase: remaining=7
-
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 3)])
-
-        # Expire via update_status (simulating what the webhook handler does internally
-        # after we wire restoration — for now just assert restoration method exists
-        # and works when called directly).
-        # This test will FAIL until _handle_payment_request_expired is wired.
-        # We test the route that the handler ultimately calls.
-        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
-
-        db.expire_all()
-        refreshed = db.get(Products, product.id)
-        assert refreshed.total_stock_remaining == 10, (
-            f"Expected remaining=10 after expiry, got {refreshed.total_stock_remaining}. "
-            "update_status EXPIRED path must restore total_stock."
-        )
-
-    def test_null_stock_product_no_error(
-        self,
-        db: Session,
-        tenant_a: Tenants,
-        popup_tenant_a: Popups,
-    ) -> None:
-        """NULL-stock (unlimited) product in payment → handler completes without error."""
+        popup = _make_direct_popup(db, tenant_a)
         product = _make_product(
             db,
             tenant_a,
-            popup_tenant_a,
-            total_stock_cap=None,
-            total_stock_remaining=None,
+            popup,
+            total_stock_cap=10,
+            total_stock_remaining=7,  # 3 units sold
         )
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 5)])
 
-        # Should not raise; NULL counters are no-op
-        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
+        external_id = f"simplefi-expire-e2e-{uuid.uuid4().hex[:8]}"
+        payment = _make_payment_with_product(
+            db, tenant_a, popup, product, quantity=3, external_id=external_id
+        )
+
+        stock_before = db.get(Products, product.id).total_stock_remaining
+        assert stock_before == 7
+
+        raw_body, headers = _simplefi_webhook_request(
+            _make_simplefi_expired_webhook_body(external_id)
+        )
+
+        # Fire the webhook via HTTP with the real SimpleFI request shape.
+        response = client.post(
+            "/api/v1/payments/webhook/simplefi",
+            content=raw_body,
+            headers=headers,
+        )
+
+        assert response.status_code == 200, response.text
 
         db.expire_all()
-        refreshed = db.get(Products, product.id)
-        assert refreshed.total_stock_remaining is None
+        payment_after = db.get(Payments, payment.id)
+        assert payment_after.status == PaymentStatus.EXPIRED.value
 
-    def test_idempotency_double_expire_does_not_exceed_cap(
+        product_after = db.get(Products, product.id)
+        # 7 + 3 = 10; LEAST(10, 10) = 10
+        assert product_after.total_stock_remaining == 10
+
+    def test_expiry_webhook_idempotent_double_fire(
         self,
+        client: TestClient,
         db: Session,
         tenant_a: Tenants,
-        popup_tenant_a: Popups,
     ) -> None:
-        """Double expiry (webhook fires twice): stock does not exceed cap."""
+        popup = _make_direct_popup(db, tenant_a)
         product = _make_product(
-            db, tenant_a, popup_tenant_a, total_stock_cap=5, total_stock_remaining=5
+            db,
+            tenant_a,
+            popup,
+            total_stock_cap=10,
+            total_stock_remaining=8,  # 2 units sold
         )
-        _decrement(db, product, 2)  # remaining=3
 
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 2)])
+        external_id = f"simplefi-expire-idem-{uuid.uuid4().hex[:8]}"
+        _make_payment_with_product(
+            db, tenant_a, popup, product, quantity=2, external_id=external_id
+        )
 
-        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
-        # Second call: payment is already EXPIRED → restoration must be a no-op
-        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
+        webhook_body = _make_simplefi_expired_webhook_body(external_id)
+        raw_body, headers = _simplefi_webhook_request(webhook_body)
+
+        # First fire — should restore
+        r1 = client.post(
+            "/api/v1/payments/webhook/simplefi", content=raw_body, headers=headers
+        )
+        assert r1.status_code == 200
 
         db.expire_all()
-        refreshed = db.get(Products, product.id)
-        assert refreshed.total_stock_remaining <= 5, (
-            f"Stock must not exceed cap=5, got {refreshed.total_stock_remaining}"
-        )
-        assert refreshed.total_stock_remaining == 5, (
-            f"Expected 5 after first restore; no second restore. Got {refreshed.total_stock_remaining}"
-        )
+        after_first = db.get(Products, product.id).total_stock_remaining
+        assert after_first == 10  # 8 + 2
 
-    def test_payment_with_no_products_no_error(
-        self,
-        db: Session,
-        tenant_a: Tenants,
-        popup_tenant_a: Popups,
-    ) -> None:
-        """Payment with no products → no-op, no error."""
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [])
-        # Should complete without any exception
-        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
+        # Second fire — different fingerprint event_id so no cache dedup;
+        # but payment is now EXPIRED so update_status is a no-op
+        webhook_body["id"] = f"evt-second-{uuid.uuid4().hex[:8]}"
+        raw_body, headers = _simplefi_webhook_request(webhook_body)
+        r2 = client.post(
+            "/api/v1/payments/webhook/simplefi", content=raw_body, headers=headers
+        )
+        assert r2.status_code == 200
 
         db.expire_all()
-        refreshed = db.get(Payments, payment.id)
-        assert refreshed.status == PaymentStatus.EXPIRED.value
-
-    def test_already_expired_payment_is_noop(
-        self,
-        db: Session,
-        tenant_a: Tenants,
-        popup_tenant_a: Popups,
-    ) -> None:
-        """Payment already EXPIRED when expiry fires again → restoration is no-op."""
-        product = _make_product(
-            db, tenant_a, popup_tenant_a, total_stock_cap=5, total_stock_remaining=5
-        )
-        _decrement(db, product, 1)  # remaining=4
-
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 1)])
-
-        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
-
-        db.expire_all()
-        after_first = db.get(Products, product.id)
-        stock_after_first = after_first.total_stock_remaining  # should be 5
-
-        # Fire again (idempotency)
-        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
-
-        db.expire_all()
-        after_second = db.get(Products, product.id)
-        assert after_second.total_stock_remaining == stock_after_first, (
-            "Second expiry must not change stock counters."
-        )
+        after_second = db.get(Products, product.id).total_stock_remaining
+        # Must NOT exceed cap — idempotency guard holds
+        assert after_second == 10
 
 
 # ---------------------------------------------------------------------------
-# 5.3 — update_status CANCELLED / REJECTED restoration
+# 7.3 Cancel / reject restoration — HTTP PATCH layer
 # ---------------------------------------------------------------------------
 
 
-class TestUpdateStatusCancelledRejectedRestoration:
-    """Spec §Domain 3 — Cancel/reject restores both counters."""
+class TestCancelRejectRestoration:
+    """7.3 — Create payment → admin cancels via HTTP → assert restoration."""
 
-    def test_cancel_from_pending_restores_total_stock(
+    def test_cancel_pending_payment_restores_stock(
         self,
+        client: TestClient,
         db: Session,
         tenant_a: Tenants,
-        popup_tenant_a: Popups,
+        admin_user_tenant_a: Users,
     ) -> None:
-        """update_status(CANCELLED) from PENDING → total_stock_remaining restored."""
+        popup = _make_direct_popup(db, tenant_a)
         product = _make_product(
-            db, tenant_a, popup_tenant_a, total_stock_cap=8, total_stock_remaining=8
+            db,
+            tenant_a,
+            popup,
+            total_stock_cap=10,
+            total_stock_remaining=6,  # 4 units sold
         )
-        _decrement(db, product, 3)  # remaining=5
 
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 3)])
+        payment = _make_payment_with_product(db, tenant_a, popup, product, quantity=4)
 
-        payments_crud.update_status(db, payment.id, PaymentStatus.CANCELLED)
+        admin_token = create_access_token(
+            subject=admin_user_tenant_a.id, token_type="user"
+        )
+
+        response = client.patch(
+            f"/api/v1/payments/{payment.id}",
+            json={"status": PaymentStatus.CANCELLED.value},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert response.status_code == 200, response.text
 
         db.expire_all()
-        refreshed = db.get(Products, product.id)
-        assert refreshed.total_stock_remaining == 8, (
-            f"Expected remaining=8 after cancel, got {refreshed.total_stock_remaining}"
-        )
+        payment_after = db.get(Payments, payment.id)
+        assert payment_after.status == PaymentStatus.CANCELLED.value
 
-    def test_reject_from_pending_restores_total_stock(
+        product_after = db.get(Products, product.id)
+        assert product_after.total_stock_remaining == 10  # 6 + 4
+
+    def test_reject_pending_payment_restores_stock(
         self,
+        client: TestClient,
         db: Session,
         tenant_a: Tenants,
-        popup_tenant_a: Popups,
+        admin_user_tenant_a: Users,
     ) -> None:
-        """update_status(REJECTED) from PENDING → total_stock_remaining restored."""
+        popup = _make_direct_popup(db, tenant_a)
         product = _make_product(
-            db, tenant_a, popup_tenant_a, total_stock_cap=6, total_stock_remaining=6
+            db,
+            tenant_a,
+            popup,
+            total_stock_cap=5,
+            total_stock_remaining=3,  # 2 units sold
         )
-        _decrement(db, product, 2)  # remaining=4
 
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 2)])
+        payment = _make_payment_with_product(db, tenant_a, popup, product, quantity=2)
 
-        payments_crud.update_status(db, payment.id, PaymentStatus.REJECTED)
+        admin_token = create_access_token(
+            subject=admin_user_tenant_a.id, token_type="user"
+        )
+
+        response = client.patch(
+            f"/api/v1/payments/{payment.id}",
+            json={"status": PaymentStatus.REJECTED.value},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert response.status_code == 200, response.text
 
         db.expire_all()
-        refreshed = db.get(Products, product.id)
-        assert refreshed.total_stock_remaining == 6, (
-            f"Expected remaining=6 after reject, got {refreshed.total_stock_remaining}"
+        product_after = db.get(Products, product.id)
+        assert product_after.total_stock_remaining == 5  # 3 + 2
+
+    def test_cancel_approved_payment_restores_stock(
+        self,
+        client: TestClient,
+        db: Session,
+        tenant_a: Tenants,
+        admin_user_tenant_a: Users,
+    ) -> None:
+        """APPROVED -> CANCELLED restores the immutable commercial quantity."""
+        popup = _make_direct_popup(db, tenant_a)
+        product = _make_product(
+            db,
+            tenant_a,
+            popup,
+            total_stock_cap=10,
+            total_stock_remaining=6,  # 4 units sold
         )
 
-    def test_cancel_from_approved_restores_commercial_quantity(
+        payment = _make_payment_with_product(db, tenant_a, popup, product, quantity=4)
+        # Set to APPROVED first
+        payment.status = PaymentStatus.APPROVED.value
+        db.add(payment)
+        db.commit()
+        db.refresh(payment)
+
+        stock_before = db.get(Products, product.id).total_stock_remaining
+        assert stock_before == 6
+
+        admin_token = create_access_token(
+            subject=admin_user_tenant_a.id, token_type="user"
+        )
+
+        response = client.patch(
+            f"/api/v1/payments/{payment.id}",
+            json={"status": PaymentStatus.CANCELLED.value},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert response.status_code == 200, response.text
+
+        db.expire_all()
+        product_after = db.get(Products, product.id)
+        assert product_after.total_stock_remaining == 10
+
+
+# ---------------------------------------------------------------------------
+# update_status guards (CRUD level)
+# ---------------------------------------------------------------------------
+
+
+class TestUpdateStatusRestorationGuards:
+    @pytest.mark.parametrize(
+        "terminal_status", [PaymentStatus.EXPIRED, PaymentStatus.CANCELLED]
+    )
+    def test_repeated_terminal_status_restores_stock_once(
+        self, db: Session, tenant_a: Tenants, terminal_status: PaymentStatus
+    ) -> None:
+        popup = _make_direct_popup(db, tenant_a)
+        product = _make_product(
+            db, tenant_a, popup, total_stock_cap=10, total_stock_remaining=8
+        )
+        payment = _make_payment_with_product(db, tenant_a, popup, product, quantity=2)
+
+        payments_crud.update_status(db, payment.id, terminal_status)
+        db.expire_all()
+        assert db.get(Products, product.id).total_stock_remaining == 10
+
+        payments_crud.update_status(db, payment.id, terminal_status)
+        db.expire_all()
+        assert db.get(Products, product.id).total_stock_remaining == 10
+
+    @pytest.mark.parametrize(
+        "terminal_status", [PaymentStatus.EXPIRED, PaymentStatus.CANCELLED]
+    )
+    def test_unlimited_stock_product_stays_unlimited(
+        self, db: Session, tenant_a: Tenants, terminal_status: PaymentStatus
+    ) -> None:
+        popup = _make_direct_popup(db, tenant_a)
+        product = _make_product(db, tenant_a, popup)
+        payment = _make_payment_with_product(db, tenant_a, popup, product, quantity=5)
+
+        payments_crud.update_status(db, payment.id, terminal_status)
+
+        db.expire_all()
+        assert db.get(Products, product.id).total_stock_remaining is None
+
+    def test_payment_without_products_expires_cleanly(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_direct_popup(db, tenant_a)
+        payment = _make_payment_with_product(db, tenant_a, popup, None)
+
+        payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
+
+        db.expire_all()
+        assert db.get(Payments, payment.id).status == PaymentStatus.EXPIRED.value
+
+
+# ---------------------------------------------------------------------------
+# 7.4 Application flow enforcement — add_product via CRUD
+# ---------------------------------------------------------------------------
+
+
+class TestApplicationFlowEnforcement:
+    """7.4 — add_product against capacity=0 → 409."""
+
+    def test_add_product_at_capacity_returns_409(
         self,
         db: Session,
         tenant_a: Tenants,
-        popup_tenant_a: Popups,
     ) -> None:
-        """APPROVED → CANCELLED restores the immutable commercial quantity."""
-        product = _make_product(
-            db, tenant_a, popup_tenant_a, total_stock_cap=10, total_stock_remaining=10
-        )
-        _decrement(db, product, 2)  # remaining=8
+        from fastapi import HTTPException
 
-        # Build an APPROVED payment directly (skip SimpleFI).
         from app.api.application.models import Applications
         from app.api.application.schemas import ApplicationStatus
+        from app.api.attendee.crud import attendees_crud
         from app.api.attendee.models import Attendees
         from app.api.human.models import Humans
 
+        popup = _make_direct_popup(db, tenant_a)
+        product = _make_product(
+            db,
+            tenant_a,
+            popup,
+            total_stock_cap=0,
+            total_stock_remaining=0,
+        )
+
+        # Create human + application + attendee
         human = Humans(
             tenant_id=tenant_a.id,
-            email=f"approved-human-{uuid.uuid4().hex[:8]}@test.com",
-            first_name="Approved",
-            last_name="Test",
+            email=f"enf-int-{uuid.uuid4().hex[:8]}@test.com",
+            first_name="Enf",
+            last_name="Int",
         )
         db.add(human)
         db.flush()
+
         application = Applications(
-            sales_flow_id=application_flow_id(db, popup_tenant_a.id),
+            sales_flow_id=application_flow_id(db, popup.id),
             tenant_id=tenant_a.id,
-            popup_id=popup_tenant_a.id,
+            popup_id=popup.id,
             human_id=human.id,
             status=ApplicationStatus.ACCEPTED.value,
         )
         db.add(application)
         db.flush()
+
         attendee = Attendees(
             tenant_id=tenant_a.id,
+            popup_id=popup.id,
             application_id=application.id,
-            popup_id=popup_tenant_a.id,
-            name="Approved Attendee",
+            name="Test Attendee",
             category="main",
-            email=f"att-approved-{uuid.uuid4().hex[:8]}@test.com",
+            email=f"test-{uuid.uuid4().hex[:6]}@test.com",
         )
         db.add(attendee)
-        db.flush()
-
-        payment = Payments(
-            tenant_id=tenant_a.id,
-            application_id=application.id,
-            popup_id=popup_tenant_a.id,
-            status=PaymentStatus.APPROVED.value,
-            amount=Decimal("100"),
-            currency="ARS",
-        )
-        db.add(payment)
-        db.flush()
-        pp = PaymentProducts(
-            tenant_id=tenant_a.id,
-            payment_id=payment.id,
-            product_id=product.id,
-            attendee_id=attendee.id,
-            quantity=2,
-            product_name=product.name,
-            product_description=None,
-            product_price=product.price,
-            product_category="ticket",
-            product_currency="ARS",
-        )
-        db.add(pp)
         db.commit()
-        db.refresh(payment)
+        db.refresh(attendee)
 
-        payments_crud.update_status(db, payment.id, PaymentStatus.CANCELLED)
+        with pytest.raises(HTTPException) as exc_info:
+            attendees_crud.add_product(db, attendee.id, product.id)
 
-        db.expire_all()
-        refreshed = db.get(Products, product.id)
-        assert refreshed.total_stock_remaining == 10
-
-    def test_cancel_idempotency_already_cancelled(
-        self,
-        db: Session,
-        tenant_a: Tenants,
-        popup_tenant_a: Popups,
-    ) -> None:
-        """CANCELLED → CANCELLED (second call): stock not restored twice."""
-        product = _make_product(
-            db, tenant_a, popup_tenant_a, total_stock_cap=10, total_stock_remaining=10
-        )
-        _decrement(db, product, 2)  # remaining=8
-
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 2)])
-
-        payments_crud.update_status(db, payment.id, PaymentStatus.CANCELLED)
-
-        db.expire_all()
-        after_first = db.get(Products, product.id)
-        stock_after_first = after_first.total_stock_remaining  # should be 10
-
-        # Second cancel — already CANCELLED, must be no-op
-        payments_crud.update_status(db, payment.id, PaymentStatus.CANCELLED)
-
-        db.expire_all()
-        after_second = db.get(Products, product.id)
-        assert after_second.total_stock_remaining == stock_after_first, (
-            "Second cancel must not restore stock a second time."
-        )
-        assert after_second.total_stock_remaining <= 10
-
-    def test_null_stock_cancel_no_error(
-        self,
-        db: Session,
-        tenant_a: Tenants,
-        popup_tenant_a: Popups,
-    ) -> None:
-        """NULL-stock product cancelled → no error, NULL remains NULL."""
-        product = _make_product(
-            db,
-            tenant_a,
-            popup_tenant_a,
-            total_stock_cap=None,
-            total_stock_remaining=None,
-        )
-        payment = _make_pending_payment(db, tenant_a, popup_tenant_a, [(product, 1)])
-
-        payments_crud.update_status(db, payment.id, PaymentStatus.CANCELLED)
-
-        db.expire_all()
-        refreshed = db.get(Products, product.id)
-        assert refreshed.total_stock_remaining is None
+        assert exc_info.value.status_code == 409
