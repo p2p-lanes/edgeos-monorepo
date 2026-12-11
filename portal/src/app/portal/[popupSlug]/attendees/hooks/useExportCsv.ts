@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { OpenAPI } from "@/client"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -11,6 +12,7 @@ type UseExportCsvReturn = {
 }
 
 const useExportCsv = (): UseExportCsvReturn => {
+  const { t } = useTranslation()
   const { getCity } = useCityProvider()
   const [isExporting, setIsExporting] = useState(false)
 
@@ -42,6 +44,10 @@ const useExportCsv = (): UseExportCsvReturn => {
         { headers },
       )
 
+      if (response.status === 403) {
+        toast.error(t("attendees.access_denied"), { id: dismissId })
+        return
+      }
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`)
       }
@@ -66,7 +72,7 @@ const useExportCsv = (): UseExportCsvReturn => {
     } finally {
       setIsExporting(false)
     }
-  }, [getCity])
+  }, [getCity, t])
 
   return { isExporting, handleExportCsv }
 }

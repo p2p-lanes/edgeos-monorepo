@@ -29,11 +29,27 @@ const Page = () => {
     searchQuery,
     setSearchQuery,
     attendeeDirectoryEnabled,
+    accessDenied,
   } = useGetData()
   const { isExporting, handleExportCsv } = useExportCsv()
 
   if (!attendeeDirectoryEnabled) {
     return null
+  }
+
+  if (accessDenied) {
+    return (
+      <Permissions>
+        <div className="flex flex-col h-full max-w-5xl mx-auto p-6">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t("attendees.title")}
+          </h1>
+          <p className="text-sm text-muted-foreground mt-4">
+            {t("attendees.access_denied")}
+          </p>
+        </div>
+      </Permissions>
+    )
   }
 
   return (

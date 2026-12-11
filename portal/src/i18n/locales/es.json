@@ -775,6 +775,7 @@
     "privacy_saved": "Se guardaron tus preferencias de privacidad.",
     "privacy_error": "No se pudieron guardar tus preferencias.",
     "privacy_no_application": "Completá una aplicación en el sales flow principal de este encuentro para administrar tus datos del directorio.",
+    "access_denied": "El directorio solo está disponible para quienes tienen una entrada o una aplicación aceptada en este encuentro.",
     "fields": {
       "first_name": "Nombre",
       "last_name": "Apellido",

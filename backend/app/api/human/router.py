@@ -57,6 +57,7 @@ from app.core.dependencies.users import (
     needs,
 )
 from app.core.rate_limit import RateLimit
+from app.core.security import TokenPayload, get_token_payload
 from app.services.email_helpers import send_application_status_email
 
 router = APIRouter(prefix="/humans", tags=["humans"])
@@ -422,7 +423,8 @@ async def get_public_profile(
 )
 async def search_humans_portal(
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
+    token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
     popup_id: uuid.UUID,
     search: str | None = None,
     skip: PaginationSkip = 0,
@@ -437,6 +439,11 @@ async def search_humans_portal(
     tenant; the slim response schema omits email.
     """
     from app.api.application.crud import applications_crud
+    from app.api.application.directory_access import ensure_directory_viewer
+    from app.api.popup.guards import ensure_api_key_popup
+
+    ensure_api_key_popup(token_payload, popup_id)
+    ensure_directory_viewer(db, popup_id, current_human)
 
     humans, total = applications_crud.find_directory_humans(
         db,
