@@ -10,6 +10,8 @@ from sqlmodel import Session, select
 
 from app.api.api_key import crud as api_key_crud
 from app.api.api_key.models import ApiKeys
+from app.api.application.models import Applications
+from app.api.application.schemas import ApplicationStatus
 from app.api.attendee.models import AttendeeProducts, Attendees
 from app.api.event.models import EventInvitations, Events
 from app.api.event.schemas import EventStatus, EventVisibility
@@ -941,6 +943,19 @@ def _make_directory_popup(db: Session, tenant: Tenants) -> Popups:
     return popup
 
 
+def _accept_into_popup(db: Session, popup: Popups, human: Humans) -> None:
+    db.add(
+        Applications(
+            tenant_id=popup.tenant_id,
+            popup_id=popup.id,
+            human_id=human.id,
+            sales_flow_id=application_flow_id(db, popup.id),
+            status=ApplicationStatus.ACCEPTED.value,
+        )
+    )
+    db.commit()
+
+
 class TestDirectoryApiKeyScope:
     def test_directory_scope_can_list_directory(
         self,
@@ -950,6 +965,7 @@ class TestDirectoryApiKeyScope:
     ) -> None:
         popup = _make_directory_popup(db, tenant_a)
         human = _make_human(db, tenant_a)
+        _accept_into_popup(db, popup, human)
         raw_key = _make_pat(db, tenant_a, human, popup, scopes=["directory:read"])
 
         resp = client.get(
@@ -959,6 +975,25 @@ class TestDirectoryApiKeyScope:
 
         assert resp.status_code == 200, resp.text
         assert "results" in resp.json()
+
+    def test_directory_scope_needs_a_participating_owner(
+        self,
+        client: TestClient,
+        db: Session,
+        tenant_a: Tenants,
+    ) -> None:
+        # The key's owner holds no ticket and no accepted application here.
+        popup = _make_directory_popup(db, tenant_a)
+        human = _make_human(db, tenant_a)
+        raw_key = _make_pat(db, tenant_a, human, popup, scopes=["directory:read"])
+
+        resp = client.get(
+            f"/api/v1/applications/my/directory/{popup.id}",
+            headers=_pat_auth(raw_key),
+        )
+
+        assert resp.status_code == 403, resp.text
+        assert "results" not in resp.json()
 
     def test_events_scope_cannot_list_directory(
         self,

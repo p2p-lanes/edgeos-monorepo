@@ -8,6 +8,7 @@ from app.api.attendee_category.schemas import (
     AttendeeCategoryPublic,
     AttendeeCategoryUpdate,
 )
+from app.api.popup.guards import get_popup_or_404
 from app.api.shared.response import ListModel, Paging
 from app.core.dependencies.users import (
     CurrentHuman,
@@ -30,6 +31,7 @@ async def list_attendee_categories(
     _: CurrentUser,
 ) -> ListModel[AttendeeCategoryPublic]:
     """List attendee categories for a popup (VIEWER and ADMIN can read)."""
+    get_popup_or_404(db, popup_id)
     categories = attendee_categories_crud.list_by_popup(db, popup_id)
     results = [AttendeeCategoryPublic.model_validate(c) for c in categories]
     return ListModel[AttendeeCategoryPublic](
@@ -54,6 +56,7 @@ async def list_attendee_categories_portal(
     When sales_flow_id is supplied, returns categories owned by that flow.
     Popup-only callers receive all active flow-owned rows for compatibility.
     """
+    get_popup_or_404(db, popup_id)
     if sales_flow_id is not None:
         from app.api.sales_flow.crud import sales_flows_crud
 

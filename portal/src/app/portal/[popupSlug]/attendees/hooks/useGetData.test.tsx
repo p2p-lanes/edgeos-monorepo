@@ -125,4 +125,14 @@ describe("directory data", () => {
     expect(result.current.attendeeDirectoryEnabled).toBe(false)
     expect(mocks.listDirectory).not.toHaveBeenCalled()
   })
+
+  it("reports a 403 as access denied without retrying", async () => {
+    mocks.listDirectory.mockRejectedValue(
+      Object.assign(new Error("Forbidden"), { status: 403 }),
+    )
+    const { result } = renderDirectory()
+    await waitFor(() => expect(result.current.accessDenied).toBe(true))
+    expect(result.current.attendees).toEqual([])
+    expect(mocks.listDirectory).toHaveBeenCalledTimes(1)
+  })
 })

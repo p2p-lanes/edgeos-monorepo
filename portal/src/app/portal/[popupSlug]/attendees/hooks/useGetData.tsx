@@ -5,6 +5,13 @@ import { queryKeys } from "@/lib/query-keys"
 import { useCityProvider } from "@/providers/cityProvider"
 import type { AttendeeDirectory } from "@/types/Attendee"
 
+// The backend answers 403 when the caller holds no active ticket and no
+// accepted application in this popup.
+export const isDirectoryAccessDenied = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { status?: unknown }).status === 403
+
 const useGetData = () => {
   const { getCity } = useCityProvider()
   const city = getCity()
@@ -28,7 +35,11 @@ const useGetData = () => {
     return () => clearTimeout(timeoutId)
   }, [searchQuery, activeSearch])
 
-  const { data, isLoading: loading } = useQuery({
+  const {
+    data,
+    isLoading: loading,
+    error,
+  } = useQuery({
     queryKey: [
       ...queryKeys.attendees.directory(city?.id ?? ""),
       { hideEmptyRows: true },
@@ -53,6 +64,9 @@ const useGetData = () => {
     // Keep the previous page's data (including total) while the next page
     // loads, so the page count never collapses to 0 mid-navigation.
     placeholderData: keepPreviousData,
+    // Eligibility does not change between retries.
+    retry: (failureCount, err) =>
+      !isDirectoryAccessDenied(err) && failureCount < 3,
   })
 
   const handlePageChange = (page: number) => {
@@ -75,6 +89,7 @@ const useGetData = () => {
     searchQuery,
     setSearchQuery,
     attendeeDirectoryEnabled,
+    accessDenied: isDirectoryAccessDenied(error),
   }
 }
 
