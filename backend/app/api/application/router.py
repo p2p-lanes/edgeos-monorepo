@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from loguru import logger
 
 from app.api.application import crud
+from app.api.application.directory_access import ensure_directory_viewer
 from app.api.application.directory_cache import directory_cache
 from app.api.application.history_crud import build_previous_applications
 from app.api.application.models import ApplicationComment, Applications
@@ -1631,6 +1632,7 @@ def list_attendees_directory(
     # below is cached.
     ensure_api_key_popup(token_payload, popup_id)
     _ensure_attendee_directory_enabled(db, popup_id)
+    ensure_directory_viewer(db, popup_id, current_human)
 
     def compute() -> ListModel[AttendeesDirectoryEntry]:
         attendees, total = crud.applications_crud.find_directory(
@@ -1711,14 +1713,17 @@ def get_my_directory_values(
 def export_attendees_directory_csv(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
+    token_payload: CallerToken,
     q: str | None = None,
 ) -> Response:
     """Export attendees directory as CSV (Portal).
 
     No pagination — fetches all matching primary-flow entries.
     """
+    ensure_api_key_popup(token_payload, popup_id)
     _ensure_attendee_directory_enabled(db, popup_id)
+    ensure_directory_viewer(db, popup_id, current_human)
 
     attendees, _ = crud.applications_crud.find_directory(
         db,

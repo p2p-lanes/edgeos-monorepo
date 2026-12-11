@@ -647,6 +647,7 @@
     "privacy_saved": "共享设置已保存。",
     "privacy_error": "无法保存共享设置。",
     "privacy_no_application": "通过此活动的主要销售流程提交申请后，即可管理您在名录中的信息。",
+    "access_denied": "名录仅对持有此活动门票或申请已获批准的人开放。",
     "fields": {
       "first_name": "名字",
       "last_name": "姓氏",
