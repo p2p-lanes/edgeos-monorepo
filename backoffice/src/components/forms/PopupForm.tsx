@@ -349,18 +349,16 @@ export function PopupForm({
         )
         return
       }
-      const toUTCDate = (dateStr: string) => {
-        if (!dateStr) return null
-        return `${dateStr.slice(0, 10)}T00:00:00.000Z`
-      }
+      const toCalendarDate = (dateStr: string) =>
+        dateStr ? dateStr.slice(0, 10) : null
       const payload = {
         name: value.name,
         tagline: value.tagline || null,
         location: value.location || null,
         status: value.status as PopupCreate["status"],
         visible_in_portal: value.visible_in_portal,
-        start_date: toUTCDate(value.start_date),
-        end_date: toUTCDate(value.end_date),
+        start_date: toCalendarDate(value.start_date),
+        end_date: toCalendarDate(value.end_date),
         image_url: value.image_url || null,
         icon_url: value.icon_url || null,
         favicon_url: value.favicon_url || null,

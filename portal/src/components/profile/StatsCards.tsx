@@ -1,3 +1,4 @@
+import { parseLocalDate } from "@edgeos/shared-form-ui/gathering-date"
 import { Calendar1, MapPinned, Users } from "lucide-react"
 import Image from "next/image"
 import { useState } from "react"
@@ -185,11 +186,11 @@ const StatsCards = ({ stats, isLoading }: StatsCardsProps) => {
   const today = new Date()
   const pastPopups =
     stats?.popups.filter(
-      (popup) => popup.end_date && new Date(popup.end_date) < today,
+      (popup) => (parseLocalDate(popup.end_date) ?? today) < today,
     ) ?? []
   const upcomingPopups =
     stats?.popups.filter(
-      (popup) => popup.start_date && new Date(popup.start_date) > today,
+      (popup) => (parseLocalDate(popup.start_date) ?? today) > today,
     ).length ?? 0
   const popupsAttended = stats ? pastPopups.length : null
   const totalDays = stats?.total_days ?? null
