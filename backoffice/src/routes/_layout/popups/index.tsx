@@ -1,3 +1,4 @@
+import { parseLocalDate } from "@edgeos/shared-form-ui/gathering-date"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -116,12 +117,8 @@ function PopupActionsMenu({ popup }: { popup: PopupAdmin }) {
 }
 
 function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return "—"
-  try {
-    return format(new Date(dateStr), "MMM d, yyyy")
-  } catch {
-    return "—"
-  }
+  const date = parseLocalDate(dateStr)
+  return date ? format(date, "MMM d, yyyy") : "—"
 }
 
 function WaysInBadges({ popup }: { popup: PopupAdmin }) {

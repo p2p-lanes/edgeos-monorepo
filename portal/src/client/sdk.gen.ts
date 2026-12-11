@@ -10361,10 +10361,11 @@ export class PaymentsService {
 
     /**
      * Confirm My Payment
-     * Confirm an owned one-shot pass payment on Portal return, without cancelling it.
+     * Confirm an owned one-shot pass or fee payment on Portal return, without cancelling it.
      *
      * Only a matching SimpleFI approved response can advance a pending payment.
-     * Other local states, fees and installment plans retain their existing handling.
+     * Fees go through the shared fee approval. Other local states and installment
+     * plans retain their existing handling.
      * Provider failure leaves local state unchanged and is safe to retry.
      * @param data The data for the request.
      * @param data.paymentId

@@ -48,12 +48,9 @@ def build_series_summary(db: Session, master: Events) -> EventSeriesSummary:
         raise HTTPException(
             400, "Set gathering start and end dates to view other occurrences."
         )
-    window_start = _utc(
-        datetime.combine(popup.start_date.date(), datetime.min.time(), tz)
-    )
+    window_start = _utc(datetime.combine(popup.start_date, datetime.min.time(), tz))
     window_end = _utc(
-        datetime.combine(popup.end_date.date(), datetime.min.time(), tz)
-        + timedelta(days=1)
+        datetime.combine(popup.end_date, datetime.min.time(), tz) + timedelta(days=1)
     )
     if window_end <= window_start:
         raise HTTPException(400, "The gathering has an invalid date range")
