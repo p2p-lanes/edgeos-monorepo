@@ -23,6 +23,7 @@ def create(
     name: str,
     expires_at: datetime | None,
     scopes: list[str],
+    commit: bool = True,
 ) -> tuple[ApiKeys, str]:
     """Mint and persist an admin-owned key. Returns (row, raw_token)."""
     return _base.create_for_user(
@@ -32,6 +33,7 @@ def create(
         name=name,
         expires_at=expires_at,
         scopes=scopes,
+        commit=commit,
     )
 
 
@@ -55,6 +57,6 @@ def get_any(session: Session, key_id: uuid.UUID) -> ApiKeys | None:
     return _base.get_any_admin_key(session, key_id)
 
 
-def revoke(session: Session, row: ApiKeys) -> ApiKeys:
+def revoke(session: Session, row: ApiKeys, *, commit: bool = True) -> ApiKeys:
     """Soft-revoke: set revoked_at. Idempotent if already revoked."""
-    return _base.revoke(session, row)
+    return _base.revoke(session, row, commit=commit)

@@ -127,6 +127,7 @@ def create(
     allowed_api_key_scopes: list[str],
     sso_start_url: str | None = None,
     sso_redirect_uri: str | None = None,
+    commit: bool = True,
 ) -> tuple[ThirdPartyApps, str]:
     """Mint a raw key, hash it, persist the app row.
 
@@ -152,8 +153,7 @@ def create(
         sso_redirect_uri=sso_redirect_uri,
     )
     session.add(app)
-    session.commit()
-    session.refresh(app)
+    _finish(session, app, commit)
     return app, raw_key
 
 
@@ -186,6 +186,8 @@ def update(
     session: Session,
     app: ThirdPartyApps,
     data: ThirdPartyAppUpdate,
+    *,
+    commit: bool = True,
 ) -> ThirdPartyApps:
     """Apply provided fields; the SSO URL pair can be explicitly cleared to None."""
     start = (
@@ -212,14 +214,15 @@ def update(
         app.allowed_api_key_scopes = data.allowed_api_key_scopes
     app.updated_at = datetime.now(UTC)
     session.add(app)
-    session.commit()
-    session.refresh(app)
+    _finish(session, app, commit)
     return app
 
 
 def rotate_key(
     session: Session,
     app: ThirdPartyApps,
+    *,
+    commit: bool = True,
 ) -> tuple[ThirdPartyApps, str]:
     """Replace key_hash and prefix atomically. Returns (app, new_raw_key).
 
@@ -230,12 +233,20 @@ def rotate_key(
     app.prefix = raw_key[:8]
     app.updated_at = datetime.now(UTC)
     session.add(app)
-    session.commit()
-    session.refresh(app)
+    _finish(session, app, commit)
     return app, raw_key
 
 
-def soft_revoke(session: Session, app: ThirdPartyApps) -> None:
+def _finish(session: Session, app: ThirdPartyApps, commit: bool) -> None:
+    """Commit and refresh, or only flush when the caller owns the transaction."""
+    if commit:
+        session.commit()
+        session.refresh(app)
+    else:
+        session.flush()
+
+
+def soft_revoke(session: Session, app: ThirdPartyApps, *, commit: bool = True) -> None:
     """Soft-delete: set revoked_at = now() and active = False.
 
     Does NOT hard-delete the row — preserves audit trail and allows in-flight
@@ -245,4 +256,7 @@ def soft_revoke(session: Session, app: ThirdPartyApps) -> None:
     app.active = False
     app.updated_at = datetime.now(UTC)
     session.add(app)
-    session.commit()
+    if commit:
+        session.commit()
+    else:
+        session.flush()

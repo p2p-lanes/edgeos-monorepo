@@ -13,6 +13,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from sqlmodel import select
 
+from app.api.audit_log.access import record_publishable_key
+from app.api.audit_log.actor import actor_from_user
+from app.api.audit_log.constants import AuditAction
 from app.api.publishable_key import crud
 from app.api.publishable_key.models import PopupPublishableKeys
 from app.api.publishable_key.schemas import (
@@ -57,7 +60,16 @@ async def create_publishable_key(
         tenant_id=tenant_id,
         name=payload.name.strip(),
         allowed_origins=payload.allowed_origins,
+        commit=False,
     )
+    record_publishable_key(
+        db,
+        actor=actor_from_user(current_user),
+        row=row,
+        action=AuditAction.PUBLISHABLE_KEY_CREATED,
+    )
+    db.commit()
+    db.refresh(row)
     return PublishableKeyCreated.model_validate({**row.model_dump(), "key": raw})
 
 
@@ -84,11 +96,20 @@ async def list_publishable_keys(
 async def revoke_publishable_key(
     key_id: uuid.UUID,
     db: TenantSession,
+    current_user: CurrentAdmin,
 ) -> Response:
     # RLS on the tenant-scoped session means a key from another tenant is
     # invisible here → 404, so no explicit tenant check is needed.
     row = db.get(PopupPublishableKeys, key_id)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
-    crud.revoke(db, row)
+    if row.revoked_at is None:
+        crud.revoke(db, row, commit=False)
+        record_publishable_key(
+            db,
+            actor=actor_from_user(current_user),
+            row=row,
+            action=AuditAction.PUBLISHABLE_KEY_REVOKED,
+        )
+        db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

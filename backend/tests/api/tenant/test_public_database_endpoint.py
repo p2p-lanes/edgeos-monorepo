@@ -1,5 +1,6 @@
 from importlib import import_module
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -19,8 +20,10 @@ def test_public_database_endpoint_does_not_change_internal_connection(
     tenant_id = uuid4()
     app = FastAPI()
     app.include_router(tenant_router.router)
-    app.dependency_overrides[get_session] = lambda: object()
-    actor = SimpleNamespace(role=UserRole.ADMIN, tenant_id=tenant_id)
+    app.dependency_overrides[get_session] = lambda: MagicMock()
+    actor = SimpleNamespace(
+        id=uuid4(), role=UserRole.ADMIN, tenant_id=tenant_id, email=None
+    )
     app.dependency_overrides[get_admin] = lambda: actor
     monkeypatch.setattr(settings, "POSTGRES_SERVER", "private-db")
     monkeypatch.setattr(settings, "POSTGRES_PORT", 5544)
@@ -30,6 +33,12 @@ def test_public_database_endpoint_does_not_change_internal_connection(
         tenant_router,
         "get_tenant_credential",
         lambda _db, _tenant_id, kind: (f"tenant_{kind.value}", "test-password"),
+    )
+    audited: list[list[str]] = []
+    monkeypatch.setattr(
+        tenant_router,
+        "record_tenant_credentials",
+        lambda _db, **kwargs: audited.append(kwargs["credential_types"]),
     )
     internal_uri = str(settings.SQLALCHEMY_DATABASE_URI)
     credentials = [
@@ -67,3 +76,5 @@ def test_public_database_endpoint_does_not_change_internal_connection(
         CredentialType.CRUD.value,
     }
     assert str(settings.SQLALCHEMY_DATABASE_URI) == internal_uri
+    # Every successful read is audited; the forbidden one is not.
+    assert audited == [["readonly"], ["readonly"], ["crud", "readonly"]]

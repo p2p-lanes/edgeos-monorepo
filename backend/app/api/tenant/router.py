@@ -3,10 +3,15 @@ from html import escape
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import select
 
+from app.api.audit_log.access import record_tenant_credentials
+from app.api.audit_log.actor import actor_from_user
+from app.api.audit_log.constants import AuditAction
 from app.api.shared.enums import CredentialType, LandingMode, UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.tenant import crud
+from app.api.tenant.credential_models import TenantCredentials
 from app.api.tenant.credential_schemas import CredentialInfo, TenantCredentialResponse
 from app.api.tenant.schemas import (
     TenantAnonymousPublic,
@@ -605,6 +610,19 @@ async def get_credentials(
             detail="Tenant has no credentials configured",
         )
 
+    # Disclosing a database password is an access event. The entry is committed
+    # before the response is built, so a failed audit write returns no password.
+    tenant = crud.get(db, tenant_id)
+    record_tenant_credentials(
+        db,
+        actor=actor_from_user(current_user),
+        tenant_id=tenant_id,
+        tenant_label=tenant.name if tenant else None,
+        action=AuditAction.TENANT_CREDENTIALS_VIEWED,
+        credential_types=[info.credential_type.value for info in credential_infos],
+    )
+    db.commit()
+
     public_host = settings.TENANT_DB_PUBLIC_HOST
     return TenantCredentialResponse(
         credentials=credential_infos,
@@ -622,8 +640,16 @@ async def get_credentials(
 async def delete_credentials(
     tenant_id: uuid.UUID,
     db: SessionDep,
-    _: CurrentSuperadmin,
+    current_user: CurrentSuperadmin,
 ) -> None:
+    credential_types = [
+        str(credential_type.value)
+        for credential_type in db.exec(
+            select(TenantCredentials.credential_type).where(
+                TenantCredentials.tenant_id == tenant_id
+            )
+        ).all()
+    ]
     revoked = revoke_tenant_credentials(db, tenant_id)
 
     if not revoked:
@@ -631,3 +657,16 @@ async def delete_credentials(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Tenant has no credentials to revoke",
         )
+
+    # Dropping the database roles cannot share a transaction with the audit
+    # entry, so it is written right after.
+    tenant = crud.get(db, tenant_id)
+    record_tenant_credentials(
+        db,
+        actor=actor_from_user(current_user),
+        tenant_id=tenant_id,
+        tenant_label=tenant.name if tenant else None,
+        action=AuditAction.TENANT_CREDENTIALS_REVOKED,
+        credential_types=credential_types,
+    )
+    db.commit()
