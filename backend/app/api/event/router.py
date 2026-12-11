@@ -60,6 +60,7 @@ from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
     ensure_popup_writable,
+    get_popup_or_404,
     resolve_api_key_popup_filter,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
@@ -3338,6 +3339,7 @@ async def list_portal_popup_tags(
 ) -> list[str]:
     """Distinct event tags for the popup — used by the portal events
     toolbar to populate the tag filter."""
+    get_popup_or_404(db, popup_id)
     return crud.events_crud.list_distinct_tags(
         db, popup_id=popup_id, only_published_public=False
     )
