@@ -1,14 +1,12 @@
-"""Tests for scanner-auth-role change (PR1 slice).
+"""Scanner (CHECK_IN_CONTROLLER) authentication and check-in.
 
-TDD cycle — this file grows RED first, then GREEN as implementations land.
+- The backoffice login (/auth/user/*) and the scanner login (/auth/scanner/*)
+  each accept only their own roles, and answer other roles with the same 404
+  as an unknown email so the login surface does not leak roles.
+- Scanning a ticket works for ADMIN and CHECK_IN_CONTROLLER, and the
+  controller's tenant session uses CRUD (not READONLY) credentials.
 
-Covers:
-- CurrentCheckInOperator dep rejects VIEWER, accepts ADMIN and CHECK_IN_CONTROLLER
-- POST /auth/scanner/login and POST /auth/scanner/authenticate endpoints
-- POST /auth/user/authenticate rejects CHECK_IN_CONTROLLER (still accepts ADMIN)
-- ROLE_HIERARCHY: ADMIN can create CHECK_IN_CONTROLLER, controller cannot create users
-- get_tenant_session resolves CRUD (not READONLY) for CHECK_IN_CONTROLLER
-- /users/me still accessible to all authenticated roles
+Status-only role gates for scanner routes live in test_role_matrix.py.
 """
 
 import uuid
@@ -25,7 +23,7 @@ from app.api.product.models import Products
 from app.api.tenant.models import Tenants
 from app.api.user.models import Users
 from app.core.redis import auth_code_store, is_redis_available
-from tests._role_assertions import assert_authorized, assert_forbidden
+from tests._role_assertions import assert_authorized
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -119,39 +117,8 @@ def _seed_otp(db: Session, user: Users, code: str = "123456") -> None:
     db.commit()
 
 
-# ---------------------------------------------------------------------------
-# T4.RED — CurrentCheckInOperator dep rejects VIEWER on check-in route
-# (FAILS until T5.GREEN adds the dep and T10.GREEN re-gates the route)
-# ---------------------------------------------------------------------------
-
-
-class TestCheckInOperatorDepRejectsViewer:
-    """VIEWER must receive 403 on routes gated by CurrentCheckInOperator."""
-
-    def test_check_in_operator_dep_rejects_viewer_on_check_in(
-        self,
-        client: TestClient,
-        viewer_token_tenant_a: str,
-    ) -> None:
-        """VIEWER token → POST /attendees/check-in/{code} → 403 (route re-gated)."""
-        assert_forbidden(
-            client,
-            "POST",
-            "/api/v1/attendees/check-in/SARTEST001",
-            viewer_token_tenant_a,
-            json={"source": "qr"},
-        )
-
-
-# ---------------------------------------------------------------------------
-# T6.RED — auth CRUD: role rejection tests for user/authenticate and scanner/*
-# (FAILS until T7.GREEN adds allowed_roles to authenticate_user and
-#  T8.GREEN adds scanner endpoints + re-gates user/authenticate)
-# ---------------------------------------------------------------------------
-
-
 class TestAuthRoleRejection:
-    """Role gating at the authenticate step."""
+    """Each login surface accepts only its own roles; others get a no-leak 404."""
 
     def test_user_authenticate_rejects_check_in_controller(
         self,
@@ -263,51 +230,18 @@ class TestAuthRoleRejection:
         )
 
 
-# ---------------------------------------------------------------------------
-# T9.RED — scanner route re-gating tests
-# (FAILS until T10.GREEN + T11.GREEN re-gate the routes)
-# ---------------------------------------------------------------------------
+class TestScannerCheckIn:
+    """Scanning a real ticket with each role allowed on the check-in route."""
 
-
-class TestScannerRouteReGating:
-    """Scanner routes must accept CHECK_IN_CONTROLLER and reject VIEWER."""
-
-    def test_check_in_operator_dep_accepts_controller_on_check_in(
+    def test_admin_can_check_in(
         self,
         client: TestClient,
         db: Session,
         tenant_a: Tenants,
         popup_tenant_a: Popups,
-        check_in_controller_user_tenant_a: Users,
-        check_in_controller_token_tenant_a: str,
-    ) -> None:
-        """CHECK_IN_CONTROLLER can scan (POST /attendees/check-in/{code}), response is not 403."""
-        product = _make_product(db, tenant_a, popup_tenant_a)
-        human = _make_human(db, tenant_a)
-        attendee = _make_attendee(db, tenant_a, popup_tenant_a, human)
-        code = f"CTRL{uuid.uuid4().hex[:4].upper()}"
-        _make_ticket(db, tenant_a, attendee, product, code=code)
-
-        response = client.post(
-            f"/api/v1/attendees/check-in/{code}",
-            json={"source": "qr"},
-            headers={"Authorization": f"Bearer {check_in_controller_token_tenant_a}"},
-        )
-        assert response.status_code != 403, (
-            f"CHECK_IN_CONTROLLER must not get 403 on check-in, "
-            f"got {response.status_code}: {response.text}"
-        )
-
-    def test_check_in_operator_dep_accepts_admin_on_check_in(
-        self,
-        client: TestClient,
-        db: Session,
-        tenant_a: Tenants,
-        popup_tenant_a: Popups,
-        admin_user_tenant_a: Users,
         admin_token_tenant_a: str,
     ) -> None:
-        """ADMIN can still scan (POST /attendees/check-in/{code}) after re-gating."""
+        """ADMIN can scan (POST /attendees/check-in/{code}) and gets 200."""
         product = _make_product(db, tenant_a, popup_tenant_a)
         human = _make_human(db, tenant_a)
         attendee = _make_attendee(db, tenant_a, popup_tenant_a, human)
@@ -322,150 +256,18 @@ class TestScannerRouteReGating:
             json={"source": "qr"},
         )
 
-    def test_check_in_controller_can_list_attendees(
-        self,
-        client: TestClient,
-        check_in_controller_token_tenant_a: str,
-    ) -> None:
-        """CHECK_IN_CONTROLLER can GET /attendees (response is not 403)."""
-        response = client.get(
-            "/api/v1/attendees",
-            headers={"Authorization": f"Bearer {check_in_controller_token_tenant_a}"},
-        )
-        assert response.status_code != 403, (
-            f"CHECK_IN_CONTROLLER must not get 403 on GET /attendees, "
-            f"got {response.status_code}: {response.text}"
-        )
-
-    def test_viewer_cannot_list_attendees(
-        self,
-        client: TestClient,
-        viewer_token_tenant_a: str,
-    ) -> None:
-        """VIEWER gets 403 on GET /attendees (re-gated to CurrentCheckInOperator)."""
-        assert_forbidden(
-            client,
-            "GET",
-            "/api/v1/attendees",
-            viewer_token_tenant_a,
-        )
-
-    def test_check_in_controller_can_list_ticket_events(
-        self,
-        client: TestClient,
-        check_in_controller_token_tenant_a: str,
-    ) -> None:
-        """CHECK_IN_CONTROLLER can GET /ticket-events (response is not 403)."""
-        response = client.get(
-            "/api/v1/check-ins",
-            headers={"Authorization": f"Bearer {check_in_controller_token_tenant_a}"},
-        )
-        assert response.status_code != 403, (
-            f"CHECK_IN_CONTROLLER must not get 403 on GET /ticket-events, "
-            f"got {response.status_code}: {response.text}"
-        )
-
-    def test_viewer_cannot_list_ticket_events(
-        self,
-        client: TestClient,
-        viewer_token_tenant_a: str,
-    ) -> None:
-        """VIEWER gets 403 on GET /ticket-events (re-gated to CurrentCheckInOperator)."""
-        assert_forbidden(
-            client,
-            "GET",
-            "/api/v1/check-ins",
-            viewer_token_tenant_a,
-        )
-
-
-# ---------------------------------------------------------------------------
-# T12.RED — admin-only route tests (for PR1: only POST /users matters)
-# (FAILS until T13.GREEN re-gates POST /users to CurrentAdmin)
-# ---------------------------------------------------------------------------
-
-
-class TestAdminOnlyRoutes:
-    """Non-scanner routes must reject CHECK_IN_CONTROLLER."""
-
-    def test_check_in_controller_cannot_create_users(
-        self,
-        client: TestClient,
-        check_in_controller_token_tenant_a: str,
-    ) -> None:
-        """CHECK_IN_CONTROLLER gets 403 on POST /users (re-gated to CurrentAdmin)."""
-        assert_forbidden(
-            client,
-            "POST",
-            "/api/v1/users",
-            check_in_controller_token_tenant_a,
-            json={
-                "email": f"newuser-{uuid.uuid4().hex[:6]}@test.com",
-                "role": "viewer",
-            },
-        )
-
-
-# ---------------------------------------------------------------------------
-# T17.RED — ROLE_HIERARCHY + tenant session + /users/me tests
-# (FAILS until T16.GREEN extends ROLE_HIERARCHY)
-# ---------------------------------------------------------------------------
-
-
-class TestRoleHierarchyAndSession:
-    """ROLE_HIERARCHY extension and ancillary behavior."""
-
-    def test_role_hierarchy_admin_can_create_check_in_controller(
-        self,
-        client: TestClient,
-        admin_token_tenant_a: str,
-    ) -> None:
-        """ADMIN can POST /users with role=check_in_controller → 201."""
-        response = client.post(
-            "/api/v1/users",
-            json={
-                "email": f"new-ctrl-{uuid.uuid4().hex[:6]}@test.com",
-                "role": "check_in_controller",
-            },
-            headers={"Authorization": f"Bearer {admin_token_tenant_a}"},
-        )
-        assert response.status_code == 201, (
-            f"ADMIN must be able to create check_in_controller user, "
-            f"got {response.status_code}: {response.text}"
-        )
-        assert response.json()["role"] == "check_in_controller"
-
-    def test_role_hierarchy_check_in_controller_cannot_create_users(
-        self,
-        client: TestClient,
-        check_in_controller_token_tenant_a: str,
-    ) -> None:
-        """CHECK_IN_CONTROLLER gets 403 on POST /users (dep rejects before hierarchy)."""
-        assert_forbidden(
-            client,
-            "POST",
-            "/api/v1/users",
-            check_in_controller_token_tenant_a,
-            json={
-                "email": f"attempt-{uuid.uuid4().hex[:6]}@test.com",
-                "role": "viewer",
-            },
-        )
-
-    def test_get_tenant_session_resolves_crud_for_controller(
+    def test_check_in_controller_scans_with_crud_credentials(
         self,
         client: TestClient,
         db: Session,
         tenant_a: Tenants,
         popup_tenant_a: Popups,
-        check_in_controller_user_tenant_a: Users,
         check_in_controller_token_tenant_a: str,
     ) -> None:
-        """CHECK_IN_CONTROLLER scan must not fail with 'Tenant credentials not configured'.
+        """CHECK_IN_CONTROLLER passes the gate and its tenant session can write.
 
-        get_tenant_session must resolve CRUD (not READONLY) for CHECK_IN_CONTROLLER.
-        A 200 or 404 response proves CRUD credentials were used; a 403 with the
-        'Tenant credentials not configured' detail would prove READONLY was used.
+        A READONLY credential would surface as a 403 ("Tenant credentials not
+        configured") or a 500, so only 200/404/422 are accepted.
         """
         product = _make_product(db, tenant_a, popup_tenant_a)
         human = _make_human(db, tenant_a)
@@ -478,33 +280,6 @@ class TestRoleHierarchyAndSession:
             json={"source": "qr"},
             headers={"Authorization": f"Bearer {check_in_controller_token_tenant_a}"},
         )
-        # 200 means write succeeded; 404 means code not found — both are acceptable.
-        # 403 with tenant-credentials detail means READONLY was wrongly used.
         assert response.status_code in (200, 404, 422), (
             f"Expected 200/404/422, got {response.status_code}: {response.text}"
-        )
-        if response.status_code == 403:
-            detail = response.json().get("detail", "")
-            assert "Tenant credentials not configured" not in detail, (
-                "CHECK_IN_CONTROLLER must use CRUD credentials, not READONLY"
-            )
-
-    def test_any_authenticated_user_can_reach_users_me(
-        self,
-        client: TestClient,
-        check_in_controller_token_tenant_a: str,
-        viewer_token_tenant_a: str,
-    ) -> None:
-        """Both CHECK_IN_CONTROLLER and VIEWER can GET /users/me (stays on CurrentUser)."""
-        assert_authorized(
-            client,
-            "GET",
-            "/api/v1/users/me",
-            check_in_controller_token_tenant_a,
-        )
-        assert_authorized(
-            client,
-            "GET",
-            "/api/v1/users/me",
-            viewer_token_tenant_a,
         )
