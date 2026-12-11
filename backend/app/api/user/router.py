@@ -192,6 +192,19 @@ async def update_user(
             detail="Cannot update users from other tenants",
         )
 
+    # Nobody can change their own role, superadmins included (mirrors the
+    # backoffice, which disables the role field when editing yourself).
+    # Re-sending the current role is allowed so full-form saves keep working.
+    if (
+        user.id == current_user.id
+        and user_in.role is not None
+        and user_in.role != user.role
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot change your own role",
+        )
+
     # Operators can only update users whose role is within their hierarchy
     if (
         current_user.role == UserRole.OPERATOR
