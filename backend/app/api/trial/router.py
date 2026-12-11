@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.trial import crud
 from app.api.trial.schemas import (
@@ -11,7 +11,24 @@ from app.core.config import settings
 from app.core.dependencies.users import SessionDep
 from app.core.rate_limit import RateLimit
 
-router = APIRouter(prefix="/trials", tags=["trials"])
+
+def require_trial_signup_enabled() -> None:
+    """Reject self-serve trial signup unless TRIAL_SIGNUP_ENABLED is set.
+
+    Runs as a router-level dependency, i.e. before the rate limiter and the
+    handlers, so a disabled signup never stores a pending trial, sends an
+    email, or provisions a tenant, user or DB credentials. Answers 404 so the
+    endpoint looks absent rather than merely forbidden.
+    """
+    if not settings.TRIAL_SIGNUP_ENABLED:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+router = APIRouter(
+    prefix="/trials",
+    tags=["trials"],
+    dependencies=[Depends(require_trial_signup_enabled)],
+)
 
 
 @router.post(

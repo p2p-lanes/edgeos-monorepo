@@ -371,6 +371,7 @@ The `Dockerfile` in `portal/` handles the multi-stage build with dependency cach
 | `BACKEND_URL` | Yes | `http://localhost:8000` | Backend URL |
 | `ENVIRONMENT` | No | `dev` | Environment (`dev`, `staging`, `production`) |
 | `PROJECT_NAME` | No | `EdgeOS` | Application name |
+| `TRIAL_SIGNUP_ENABLED` | No | `false` | Enables public self-serve trial signup (`POST /api/v1/trials`, `/trials/verify`). When `false` both answer 404 and create nothing; existing trial organizations keep expiring and getting reminders. |
 
 #### Security (Required)
 
