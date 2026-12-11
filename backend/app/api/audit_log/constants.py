@@ -63,6 +63,32 @@ class AuditAction:
     # left untouched; an admin must decide what to do with the unpaid balance.
     PAYMENT_PLAN_EXPIRED_NEEDS_REVIEW = "payment.plan_expired_needs_review"
 
+    # Backoffice user (staff) lifecycle. A PATCH that changes the role is
+    # recorded as `user.role_changed` (its diff also lists any other changed
+    # field); every other effective change is `user.updated`.
+    USER_CREATED = "user.created"
+    USER_UPDATED = "user.updated"
+    USER_ROLE_CHANGED = "user.role_changed"
+    USER_DELETED = "user.deleted"
+
+    # Credentials and access grants. Details never carry a secret: no raw key,
+    # no hash, no password; only name, display prefix, scopes and expiry.
+    ADMIN_API_KEY_CREATED = "admin_api_key.created"
+    ADMIN_API_KEY_REVOKED = "admin_api_key.revoked"
+    API_KEY_CREATED = "api_key.created"
+    API_KEY_REVOKED = "api_key.revoked"
+    # Every active key of a human revoked at once (admin action or red flag).
+    API_KEYS_BULK_REVOKED = "api_key.bulk_revoked"
+    PUBLISHABLE_KEY_CREATED = "publishable_key.created"
+    PUBLISHABLE_KEY_REVOKED = "publishable_key.revoked"
+    THIRD_PARTY_APP_CREATED = "third_party_app.created"
+    THIRD_PARTY_APP_UPDATED = "third_party_app.updated"
+    THIRD_PARTY_APP_KEY_ROTATED = "third_party_app.key_rotated"
+    THIRD_PARTY_APP_REVOKED = "third_party_app.revoked"
+    # Direct database credentials of the organization.
+    TENANT_CREDENTIALS_VIEWED = "tenant_credentials.viewed"
+    TENANT_CREDENTIALS_REVOKED = "tenant_credentials.revoked"
+
 
 class AuditEntityType:
     """Type of the primary entity an event is grouped under."""
@@ -79,3 +105,9 @@ class AuditEntityType:
     POPUP = "popup"
     OUTBOUND_WEBHOOK = "outbound_webhook"
     PAYMENT = "payment"
+    USER = "user"
+    ADMIN_API_KEY = "admin_api_key"
+    API_KEY = "api_key"
+    PUBLISHABLE_KEY = "publishable_key"
+    THIRD_PARTY_APP = "third_party_app"
+    TENANT = "tenant"

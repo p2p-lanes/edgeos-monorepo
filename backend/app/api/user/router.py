@@ -3,11 +3,23 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 from loguru import logger
 
+from app.api.audit_log.access import (
+    record_user_created,
+    record_user_deleted,
+    record_user_updated,
+    user_snapshot,
+)
+from app.api.audit_log.actor import actor_from_user
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.user import crud
 from app.api.user.schemas import UserCreate, UserPublic, UserUpdate
-from app.core.dependencies.users import CurrentOperatorJwtOnly, CurrentUser, SessionDep
+from app.core.dependencies.users import (
+    CurrentOperatorJwtOnly,
+    CurrentUser,
+    SessionDep,
+    invalidate_user_cache,
+)
 from app.core.logging import recipient_ref
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -157,7 +169,10 @@ async def create_user(
             detail="An user with this email already exists",
         )
 
-    user = crud.create(db, user_in)
+    user = crud.create(db, user_in, commit=False)
+    record_user_created(db, actor=actor_from_user(current_user), user=user)
+    db.commit()
+    db.refresh(user)
     logger.info(
         "User created: {} by {}",
         recipient_ref(user.email),
@@ -192,6 +207,19 @@ async def update_user(
             detail="Cannot update users from other tenants",
         )
 
+    # Nobody can change their own role, superadmins included (mirrors the
+    # backoffice, which disables the role field when editing yourself).
+    # Re-sending the current role is allowed so full-form saves keep working.
+    if (
+        user.id == current_user.id
+        and user_in.role is not None
+        and user_in.role != user.role
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot change your own role",
+        )
+
     # Operators can only update users whose role is within their hierarchy
     if (
         current_user.role == UserRole.OPERATOR
@@ -219,7 +247,14 @@ async def update_user(
                 detail="An user with this email already exists",
             )
 
-    updated = crud.update(db, user, user_in)
+    before = user_snapshot(user)
+    updated = crud.update(db, user, user_in, commit=False)
+    record_user_updated(
+        db, actor=actor_from_user(current_user), user=updated, before=before
+    )
+    db.commit()
+    db.refresh(updated)
+    invalidate_user_cache(updated.id)
     logger.info(
         "User updated: {} by {}",
         recipient_ref(updated.email),
@@ -280,7 +315,9 @@ async def delete_user(
             detail="Cannot delete yourself",
         )
 
-    crud.soft_delete(db, user)
+    crud.soft_delete(db, user, commit=False)
+    record_user_deleted(db, actor=actor_from_user(current_user), user=user)
+    db.commit()
     logger.info(
         "User deleted: {} by {}",
         recipient_ref(user.email),

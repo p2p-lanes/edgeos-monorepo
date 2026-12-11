@@ -28,6 +28,9 @@ from app.api.admin_api_key.schemas import (
     AdminApiKeyCreated,
     AdminApiKeyPublic,
 )
+from app.api.audit_log.access import record_api_key
+from app.api.audit_log.actor import actor_from_user
+from app.api.audit_log.constants import AuditAction
 from app.api.shared.enums import UserRole
 from app.core.dependencies.users import (
     CurrentAdmin,
@@ -110,7 +113,16 @@ async def create_admin_api_key(
         name=payload.name.strip(),
         expires_at=payload.expires_at,
         scopes=payload.scopes,
+        commit=False,
     )
+    record_api_key(
+        db,
+        actor=actor_from_user(current_user),
+        row=row,
+        action=AuditAction.ADMIN_API_KEY_CREATED,
+    )
+    db.commit()
+    db.refresh(row)
     return AdminApiKeyCreated.model_validate({**row.model_dump(), "raw_key": raw})
 
 
@@ -203,4 +215,13 @@ async def revoke_admin_api_key(
             )
         row = any_row
 
-    crud.revoke(db, row)
+    if row.revoked_at is not None:
+        return  # Already revoked: idempotent, nothing to audit.
+    crud.revoke(db, row, commit=False)
+    record_api_key(
+        db,
+        actor=actor_from_user(current_user),
+        row=row,
+        action=AuditAction.ADMIN_API_KEY_REVOKED,
+    )
+    db.commit()
