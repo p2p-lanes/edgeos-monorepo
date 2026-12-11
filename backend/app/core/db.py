@@ -118,12 +118,12 @@ def _seed_popups(session: Session, seed_data: dict, tenant_id) -> dict:
                 invoice_company_address=popup_data.get("invoice_company_address"),
                 invoice_company_email=popup_data.get("invoice_company_email"),
                 start_date=(
-                    parse_datetime(popup_data["start_date"])
+                    parse_datetime(popup_data["start_date"]).date()
                     if popup_data.get("start_date")
                     else None
                 ),
                 end_date=(
-                    parse_datetime(popup_data["end_date"])
+                    parse_datetime(popup_data["end_date"]).date()
                     if popup_data.get("end_date")
                     else None
                 ),

@@ -2,6 +2,7 @@
 
 import DOMPurify from "dompurify"
 import { useEffect, useState } from "react"
+import { parseLocalDate } from "../gathering-date"
 
 export const CUSTOM_HOME_HTML_MAX_BYTES = 200_000
 
@@ -37,20 +38,15 @@ function escapeHtml(value: string): string {
 }
 
 function formatDate(value: string | null | undefined, locale: string): string {
-  if (!value) return ""
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ""
-  // Popup dates are calendar dates stored at UTC midnight. Do not shift a
-  // gathering's start day when a viewer lives west of UTC.
+  const date = parseLocalDate(value)
+  if (!date) return ""
   try {
     return new Intl.DateTimeFormat(locale, {
       dateStyle: "long",
-      timeZone: "UTC",
     }).format(date)
   } catch {
     return new Intl.DateTimeFormat("en", {
       dateStyle: "long",
-      timeZone: "UTC",
     }).format(date)
   }
 }

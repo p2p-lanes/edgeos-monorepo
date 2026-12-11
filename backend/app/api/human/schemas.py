@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -244,8 +244,8 @@ class HumanProfileStatsPopup(BaseModel):
 
     popup_id: uuid.UUID
     popup_name: str
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: date | None = None
+    end_date: date | None = None
     location: str | None = None
     image_url: str | None = None
     total_days: int

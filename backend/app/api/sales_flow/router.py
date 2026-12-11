@@ -37,6 +37,8 @@ from app.core.dependencies.users import (
     CurrentOperator,
     CurrentWriter,
     HumanTenantSession,
+    OperatorOrApiKey_ProductsRead,
+    OperatorOrApiKeySession_ProductsRead,
     TenantSession,
 )
 from app.services.restrictions.schemas import assert_restriction_rule_allowed_for_type
@@ -198,8 +200,8 @@ def _raise_on_default_conflict(exc: IntegrityError) -> NoReturn:
 
 @router.get("", response_model=ListModel[SalesFlowPublic])
 async def list_sales_flows(
-    db: TenantSession,
-    _: CurrentOperator,
+    db: OperatorOrApiKeySession_ProductsRead,
+    _: OperatorOrApiKey_ProductsRead,
     popup_id: uuid.UUID,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
@@ -320,8 +322,8 @@ async def preview_sales_flow_start(
 @router.get("/{flow_id}", response_model=SalesFlowPublic)
 async def get_sales_flow(
     flow_id: uuid.UUID,
-    db: TenantSession,
-    _: CurrentOperator,
+    db: OperatorOrApiKeySession_ProductsRead,
+    _: OperatorOrApiKey_ProductsRead,
 ) -> SalesFlowPublic:
     """Get a single sales flow (BO only)."""
     flow = crud.sales_flows_crud.get(db, flow_id)

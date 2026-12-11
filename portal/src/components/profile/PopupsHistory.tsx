@@ -1,3 +1,4 @@
+import { parseLocalDate } from "@edgeos/shared-form-ui/gathering-date"
 import { Calendar, Clock, MapPin } from "lucide-react"
 import Image from "next/image"
 import { useTranslation } from "react-i18next"
@@ -6,11 +7,7 @@ import type {
   HumanProfileStatsPopup,
   PopupPublic,
 } from "@/client"
-import {
-  compareOptionalDates,
-  formatDateRange,
-  toTimestamp,
-} from "@/helpers/dates"
+import { compareOptionalDates, formatDateRange } from "@/helpers/dates"
 import { imageOptimization } from "@/lib/image-optimization"
 import { cn } from "@/lib/utils"
 import { useApplication } from "@/providers/applicationProvider"
@@ -166,7 +163,7 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
     // Only show upcoming events. A gathering without an end date has not
     // ended yet (dates TBA), unless the organizer explicitly ended it.
     .filter((popup) => {
-      const endTime = toTimestamp(popup.end_date)
+      const endTime = parseLocalDate(popup.end_date)?.getTime() ?? null
       if (endTime === null) return popup.popup_status !== "ended"
       return endTime > Date.now()
     })
@@ -175,7 +172,7 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
 
   const pastPopups = popups
     .filter((popup) => {
-      const endTime = toTimestamp(popup.end_date)
+      const endTime = parseLocalDate(popup.end_date)?.getTime() ?? null
       return endTime !== null && endTime < Date.now()
     })
     .filter(

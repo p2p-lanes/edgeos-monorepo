@@ -59,6 +59,7 @@ const ADMIN_API_KEY_SCOPES = [
   "translations:write",
   "badges:read",
   "badges:write",
+  "audit_logs:read",
 ] as const
 
 type AdminApiKeyScope = (typeof ADMIN_API_KEY_SCOPES)[number]
@@ -97,6 +98,7 @@ const SCOPE_GROUPS: { label: string; scopes: AdminApiKeyScope[] }[] = [
     ],
   },
   { label: "Financial", scopes: ["payments:read"] },
+  { label: "Activity", scopes: ["audit_logs:read"] },
   {
     label: "Structure",
     scopes: [

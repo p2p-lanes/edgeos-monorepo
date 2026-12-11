@@ -51,10 +51,11 @@ from app.core.dependencies.users import (
     CurrentHuman,
     CurrentOperator,
     CurrentSuperadmin,
-    CurrentUser,
     HumanTenantSession,
     SessionDep,
     TenantSession,
+    UserOrApiKey_HumansRead,
+    UserOrApiKeySession_HumansRead,
     needs,
 )
 from app.core.rate_limit import RateLimit
@@ -736,8 +737,8 @@ def _get_human_in_tenant_or_404(db, human_id: uuid.UUID, current_user):  # noqa:
 @router.get("/{human_id}/comments", response_model=ListModel[HumanCommentPublic])
 async def list_human_comments(
     human_id: uuid.UUID,
-    db: TenantSession,
-    current_user: CurrentUser,
+    db: UserOrApiKeySession_HumansRead,
+    current_user: UserOrApiKey_HumansRead,
 ) -> ListModel[HumanCommentPublic]:
     """List a human's comments, oldest first."""
     _get_human_in_tenant_or_404(db, human_id, current_user)

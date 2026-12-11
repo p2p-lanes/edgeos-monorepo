@@ -220,8 +220,8 @@ export async function createWithdrawnApplicationFixture(superToken: string) {
       name: `Withdrawn E2E ${nonce}`,
       slug: `withdrawn-e2e-${nonce}`,
       status: "active",
-      start_date: start.toISOString(),
-      end_date: end.toISOString(),
+      start_date: start.toISOString().slice(0, 10),
+      end_date: end.toISOString().slice(0, 10),
       visible_in_portal: true,
     },
   })

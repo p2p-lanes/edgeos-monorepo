@@ -36,6 +36,10 @@ describe("formatDate", () => {
   it("formats the calendar date of a valid value", () => {
     expect(formatDate("2026-06-15T09:00:00Z", LONG)).toBe("June 15, 2026")
   })
+
+  it("uses the UTC day of an instant for payment and order dates", () => {
+    expect(formatDate("2027-05-14T00:00:00+05:30", LONG)).toBe("May 13, 2027")
+  })
 })
 
 describe("formatDateRange", () => {
@@ -45,14 +49,36 @@ describe("formatDateRange", () => {
   })
 
   it("returns the single date when only one side is set", () => {
-    expect(formatDateRange("2026-06-15", null, LONG)).toBe("June 15, 2026")
-    expect(formatDateRange(null, "2026-06-20", LONG)).toBe("June 20, 2026")
+    expect(formatDateRange("2027-05-14T00:00:00", null, LONG)).toBe(
+      "May 14, 2027",
+    )
+    expect(formatDateRange(null, "2027-06-13T00:00:00", LONG)).toBe(
+      "June 13, 2027",
+    )
   })
 
-  it("joins both dates when both are set", () => {
-    expect(formatDateRange("2026-06-15", "2026-06-20", LONG)).toBe(
-      "June 15, 2026 - June 20, 2026",
+  it.each([
+    "",
+    "Z",
+    "+05:30",
+  ])("keeps the calendar days of gathering timestamps (suffix %j)", (suffix) => {
+    expect(
+      formatDateRange(
+        `2027-05-14T00:00:00${suffix}`,
+        `2027-06-13T00:00:00${suffix}`,
+        LONG,
+      ),
+    ).toBe("May 14, 2027 - June 13, 2027")
+  })
+
+  it("keeps plain calendar dates as written", () => {
+    expect(formatDateRange("2027-05-14", "2027-06-13", LONG)).toBe(
+      "May 14, 2027 - June 13, 2027",
     )
+  })
+
+  it("ignores an invalid calendar date", () => {
+    expect(formatDateRange("2027-02-29T00:00:00", null, LONG)).toBe("")
   })
 })
 

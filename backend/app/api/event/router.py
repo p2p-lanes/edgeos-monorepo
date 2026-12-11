@@ -71,6 +71,7 @@ from app.core.dependencies.users import (
     AdminOrApiKeySession_EventsRead,
     AdminOrApiKeySession_EventsWrite,
     CurrentHuman,
+    CurrentOperator,
     CurrentPortalStaff,
     CurrentUser,
     HumanTenantSession,
@@ -93,6 +94,7 @@ from app.services.event_itip import (
     gather_event_recipients as _gather_event_recipients,
 )
 from app.services.event_itip import send_event_itip as _send_event_itip
+from app.utils.calendar_date import start_of_day_utc
 from app.utils.email import email_in
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -562,12 +564,12 @@ def _check_event_within_popup_window(
 ) -> None:
     """Reject events that fall outside the popup's [start_date, end_date].
 
-    Both popup bounds are optional — only enforced when set. Comparisons
-    are timezone-aware: bounds without tzinfo are treated as UTC.
+    Both popup bounds are optional — only enforced when set. Popup dates are
+    calendar days counted from midnight UTC; event times without tzinfo are
+    treated as UTC.
 
-    `end_date` is treated as an inclusive calendar day (the popup form is a
-    date-picker that stores midnight UTC of the chosen day), so events ending
-    anywhere on that day are accepted — i.e. the effective upper bound is
+    `end_date` is an inclusive calendar day, so events ending anywhere on
+    that day are accepted — i.e. the effective upper bound is
     `end_date + 1 day`. Used by portal-facing endpoints; backoffice/admin
     paths are not restricted.
     """
@@ -581,7 +583,7 @@ def _check_event_within_popup_window(
             return dt.replace(tzinfo=UTC)
         return dt
 
-    if start_bound is not None and _aware(start_time) < _aware(start_bound):
+    if start_bound is not None and _aware(start_time) < start_of_day_utc(start_bound):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -589,9 +591,9 @@ def _check_event_within_popup_window(
                 f"({start_bound.isoformat()})."
             ),
         )
-    if end_bound is not None and _aware(end_time) > _aware(end_bound) + timedelta(
-        days=1
-    ):
+    if end_bound is not None and _aware(end_time) > start_of_day_utc(
+        end_bound
+    ) + timedelta(days=1):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -1002,18 +1004,16 @@ def list_public_calendar(
     timezone = settings.timezone if settings else "UTC"
 
     # A public calendar must also work before and after the gathering, not
-    # just in the next 180 days. Popup dates are nominal days stored at UTC
-    # midnight; interpret their date component in the gathering's timezone.
+    # just in the next 180 days. Popup dates are calendar days; interpret
+    # them in the gathering's timezone.
     # Explicit query bounds retain their existing instant-based semantics.
     if start_after is None and start_before is None:
         tz = ZoneInfo(timezone)
         if popup.start_date:
-            start_after = datetime.combine(
-                popup.start_date.date(), datetime.min.time(), tz
-            )
+            start_after = datetime.combine(popup.start_date, datetime.min.time(), tz)
         if popup.end_date:
             start_before = datetime.combine(
-                popup.end_date.date() + timedelta(days=1), datetime.min.time(), tz
+                popup.end_date + timedelta(days=1), datetime.min.time(), tz
             ) - timedelta(microseconds=1)
         # Bound open-ended recurrence expansion without excluding dated
         # gatherings merely because they are far in the past or future.
@@ -1436,8 +1436,8 @@ async def get_event_admin_notes(
 async def update_event_admin_notes(
     event_id: uuid.UUID,
     payload: EventAdminNotes,
-    db: AdminOrApiKeySession_EventsWrite,
-    _: AdminOrApiKey_EventsWrite,
+    db: TenantSession,
+    _: CurrentOperator,
 ) -> EventAdminNotes:
     """Set an event's staff-only notes (requires events write access)."""
     event = crud.events_crud.get(db, event_id)

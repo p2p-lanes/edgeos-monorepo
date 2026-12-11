@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import Enum
 from typing import Literal
 
@@ -461,9 +461,9 @@ class EventCalendarMeta(BaseModel):
     popup_id: uuid.UUID
     popup_slug: str
     popup_name: str
-    # Nominal calendar dates (stored at UTC midnight), not event instants.
-    popup_start_date: datetime | None = None
-    popup_end_date: datetime | None = None
+    # Calendar dates, not event instants.
+    popup_start_date: date | None = None
+    popup_end_date: date | None = None
     popup_ended: bool = False
     # Popup-scoped fallback image used by the portal when an event has no
     # cover/venue image. Surfaced here so the anonymous calendar can apply

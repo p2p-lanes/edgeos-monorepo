@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import case
@@ -129,14 +129,14 @@ class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
     ) -> list[Popups]:
         """Active popups whose end_date is in the past — due to transition to ended.
 
-        ``end_date`` is stored timezone-naive (treated as UTC); the aware ``now``
-        is stripped to naive for the comparison.
+        ``end_date`` is a calendar day; the popup counts as past it from
+        midnight UTC at the start of that day (``end_date <= now``'s UTC day).
         """
-        naive_now = now.replace(tzinfo=None) if now.tzinfo else now
+        today_utc = now.astimezone(UTC).date() if now.tzinfo else now.date()
         statement = select(Popups).where(
             Popups.status == PopupStatus.active,
             Popups.end_date.is_not(None),  # type: ignore[union-attr]
-            Popups.end_date < naive_now,  # type: ignore[operator]
+            Popups.end_date <= today_utc,  # type: ignore[operator]
         )
         return list(session.exec(statement).all())
 
