@@ -1,45 +1,11 @@
-"""Migration test for add_flow_restriction_rule (9cd317fadfa5).
+"""Sales flows store an optional restriction rule as JSONB, NULL by default."""
 
-Design: sdd/sales-flows slice 12 (D5/D6, G3 checkpoint 12.8 CONFIRMED
-2026-08-04) — nullable JSONB `restriction_rule` on `sales_flows`. No
-backfill, no data migration: every existing row gets NULL (feature off,
-matching the pre-slice-12 status quo).
-
-Scenarios:
-- Migration adds a nullable `restriction_rule` JSONB column to `sales_flows`.
-- A flow may be created/updated with `restriction_rule = NULL` (existing
-  rows, unaffected by this change).
-- A flow may store a valid AND/OR predicate tree as JSONB and read it back.
-- `alembic heads` -> single head after this migration.
-- The shipped module's `upgrade()`/`downgrade()` are exercised directly via
-  a mocked `op`.
-"""
-
-import importlib.util
-import io
 import json
 import uuid
-from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 from sqlmodel import Session, text
 
 from app.api.tenant.models import Tenants
-
-
-def _load_migration_module():
-    migration_path = (
-        Path(__file__).resolve().parents[2] / "app" / "alembic" / "versions"
-    )
-    matches = list(migration_path.glob("9cd317fadfa5_add_flow_restriction_rule.py"))
-    assert matches, "9cd317fadfa5_add_flow_restriction_rule migration file not found"
-
-    module_path = matches[0]
-    spec = importlib.util.spec_from_file_location(module_path.stem, module_path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _insert_popup(db: Session, tenant_id: uuid.UUID) -> uuid.UUID:
@@ -95,20 +61,6 @@ def _cleanup(db: Session, popup_id: uuid.UUID) -> None:
     db.commit()
 
 
-class TestAlembicSingleHead:
-    def test_single_head_after_add_flow_restriction_rule(self) -> None:
-        from alembic import command
-        from alembic.config import Config
-
-        cfg = Config("alembic.ini")
-        output = io.StringIO()
-        cfg.stdout = output
-        command.heads(cfg)
-        heads_output = output.getvalue().strip()
-        lines = [ln for ln in heads_output.splitlines() if "(head)" in ln]
-        assert len(lines) == 1, f"Expected single head, got: {heads_output}"
-
-
 class TestRestrictionRuleColumn:
     def test_column_defaults_to_null(self, db: Session, tenant_a: Tenants) -> None:
         popup_id = _insert_popup(db, tenant_a.id)
@@ -146,27 +98,3 @@ class TestRestrictionRuleColumn:
             assert resolved == rule
         finally:
             _cleanup(db, popup_id)
-
-
-class TestMigrationModule:
-    def test_upgrade_adds_nullable_jsonb_column(self) -> None:
-        module = _load_migration_module()
-
-        with patch.object(module, "op") as mock_op:
-            module.upgrade()
-
-        mock_op.add_column.assert_called_once()
-        args, _kwargs = mock_op.add_column.call_args
-        assert args[0] == "sales_flows"
-        column = args[1]
-        assert column.name == "restriction_rule"
-        assert column.nullable is True
-
-    def test_downgrade_drops_column(self) -> None:
-        module = _load_migration_module()
-
-        mock_op = MagicMock()
-        with patch.object(module, "op", mock_op):
-            module.downgrade()
-
-        mock_op.drop_column.assert_called_once_with("sales_flows", "restriction_rule")

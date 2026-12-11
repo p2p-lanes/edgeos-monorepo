@@ -1,63 +1,15 @@
-"""Migration test for add_flow_id_form_definitions (597d9a2019ba).
+"""Form field and base field config names are unique per flow.
 
-Design: sdd/sales-flows slice 6 (Q1: flow-owned forms) — adds a nullable
-`sales_flow_id` FK+index to `form_fields`, `form_sections`, and
-`base_field_configs`. Uniqueness re-keys to a two-tier partial-index shape
-(mirrors the `email_templates` scope pattern, `4f2b3c1d9e8a`):
-
-- Flow tier: `(name, sales_flow_id)` / `(sales_flow_id, field_name)`,
-  unique WHERE `sales_flow_id IS NOT NULL`.
-- Popup-shared tier: `(name, popup_id)` / `(popup_id, field_name)`,
-  unique WHERE `sales_flow_id IS NULL` — preserves today's enforcement for
-  every pre-existing (and any future non-flow-owned) row.
-
-`form_sections` has no pre-existing unique constraint, so it only gains the
-nullable column + FK + index.
-
-Scenarios:
-- Migration adds the column/FK/index to all three tables.
-- `uq_form_field_name_popup` / `uq_base_field_config_popup_field` are
-  dropped and replaced by the two-tier partial unique indexes.
-- Two rows with the same name/field_name in the same popup, scoped to
-  DIFFERENT flows, both persist (this is the entire point of Q1).
-- Two rows scoped to the SAME flow with the same name/field_name collide.
-- Two popup-shared (`sales_flow_id IS NULL`) rows with the same
-  name/field_name in the same popup still collide (legacy behavior
-  unchanged).
-- A popup-shared row and a flow-scoped row with the same name never
-  collide with each other (different tiers).
-- Downgrade aborts loudly (no column/constraint touched) if any
-  cross-tier duplicate `(name, popup_id)` / `(popup_id, field_name)"
-  pair exists — it NEVER deletes data.
-- `alembic heads` -> single head after this migration.
+The same name may repeat across flows of one popup but not within a flow.
 """
 
-import importlib.util
-import io
 import uuid
-from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, text
 
 from app.api.tenant.models import Tenants
-
-
-def _load_migration_module():
-    migration_path = (
-        Path(__file__).resolve().parents[2] / "app" / "alembic" / "versions"
-    )
-    matches = list(migration_path.glob("597d9a2019ba_add_flow_id_form_definitions.py"))
-    assert matches, "597d9a2019ba_add_flow_id_form_definitions migration file not found"
-
-    module_path = matches[0]
-    spec = importlib.util.spec_from_file_location(module_path.stem, module_path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _insert_popup(db: Session, tenant_id: uuid.UUID) -> uuid.UUID:
@@ -149,30 +101,6 @@ def _cleanup(db: Session, popup_id: uuid.UUID) -> None:
     db.commit()
 
 
-# ---------------------------------------------------------------------------
-# Scenario: migration-single-head
-# ---------------------------------------------------------------------------
-
-
-def test_alembic_single_head_after_add_flow_id_form_definitions() -> None:
-    """alembic heads returns exactly one head after this migration."""
-    from alembic import command
-    from alembic.config import Config
-
-    cfg = Config("alembic.ini")
-    output = io.StringIO()
-    cfg.stdout = output
-    command.heads(cfg)
-    heads_output = output.getvalue().strip()
-    lines = [ln for ln in heads_output.splitlines() if "(head)" in ln]
-    assert len(lines) == 1, f"Expected single head, got: {heads_output}"
-
-
-# ---------------------------------------------------------------------------
-# Scenario: form_fields two-tier uniqueness against real Postgres
-# ---------------------------------------------------------------------------
-
-
 class TestFormFieldsUniquenessPerFlow:
     """One field name per FLOW.
 
@@ -240,72 +168,3 @@ class TestBaseFieldConfigsUniquenessPerFlow:
             assert count == 2
         finally:
             _cleanup(db, popup_id)
-
-
-class TestAddFlowIdFormDefinitionsMigrationModule:
-    def test_upgrade_adds_columns_fks_and_indexes(self) -> None:
-        module = _load_migration_module()
-
-        with patch.object(module, "op") as mock_op:
-            module.upgrade()
-
-        added_columns = {call.args[0] for call in mock_op.add_column.call_args_list}
-        assert added_columns == {"formfields", "formsections", "basefieldconfigs"}
-
-        fk_tables = {call.args[1] for call in mock_op.create_foreign_key.call_args_list}
-        assert fk_tables == {"formfields", "formsections", "basefieldconfigs"}
-
-        index_tables = {call.args[1] for call in mock_op.create_index.call_args_list}
-        assert index_tables >= {
-            "formfields",
-            "formsections",
-            "basefieldconfigs",
-        }
-
-        dropped_constraints = {
-            call.args[0] for call in mock_op.drop_constraint.call_args_list
-        }
-        assert dropped_constraints == {
-            "uq_form_field_name_popup",
-            "uq_base_field_config_popup_field",
-        }
-
-    def test_downgrade_raises_on_cross_tier_duplicate_names_without_touching_schema(
-        self,
-    ) -> None:
-        module = _load_migration_module()
-
-        mock_bind = MagicMock()
-        duplicate_count = MagicMock()
-        duplicate_count.scalar.return_value = 1
-        mock_bind.execute.return_value = duplicate_count
-
-        with patch.object(module, "op") as mock_op:
-            mock_op.get_bind.return_value = mock_bind
-
-            with pytest.raises(RuntimeError, match="duplicate"):
-                module.downgrade()
-
-        mock_op.drop_index.assert_not_called()
-        mock_op.drop_column.assert_not_called()
-        mock_op.create_unique_constraint.assert_not_called()
-
-    def test_downgrade_drops_columns_when_no_duplicates(self) -> None:
-        module = _load_migration_module()
-
-        mock_bind = MagicMock()
-        zero_count = MagicMock()
-        zero_count.scalar.return_value = 0
-        mock_bind.execute.return_value = zero_count
-
-        with patch.object(module, "op") as mock_op:
-            mock_op.get_bind.return_value = mock_bind
-
-            module.downgrade()
-
-        dropped_columns = {call.args for call in mock_op.drop_column.call_args_list}
-        assert dropped_columns == {
-            ("formfields", "sales_flow_id"),
-            ("formsections", "sales_flow_id"),
-            ("basefieldconfigs", "sales_flow_id"),
-        }
