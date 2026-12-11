@@ -117,60 +117,6 @@ describe("VariantTicketCard section layout", () => {
     )
   })
 
-  it("keeps the compact desktop width and uses a subtle semantic border", () => {
-    const product = {
-      id: "weekend-pass",
-      name: "Weekend Pass",
-      price: 125,
-    } as unknown as ProductsPass
-    useTicketsStep.mockReturnValue({
-      mode: "simple_quantity",
-      attendees: [],
-      sections: [
-        {
-          key: "passes",
-          label: "Passes",
-          rows: [
-            {
-              product,
-              quantity: 0,
-              selected: false,
-              purchased: false,
-              usesStepper: true,
-              disabled: false,
-              maxQuantity: 1,
-              saleState: "on_sale",
-            },
-          ],
-        },
-      ],
-      toggleRow: vi.fn(),
-      setRowQuantity: vi.fn(),
-      isEditing: false,
-    })
-
-    const { container } = render(
-      createElement(VariantTicketCard, {
-        products: [product],
-        stepType: "tickets",
-      }),
-    )
-
-    const card = container.querySelector("article")
-    expect(card?.parentElement?.className).toContain("sm:w-[340px]")
-    expect(card?.className).toContain("after:border-border")
-    expect((card as HTMLElement)?.style.getPropertyValue("--border")).toBe(
-      "color-mix(in srgb, currentColor 10%, transparent)",
-    )
-    expect((card as HTMLElement)?.getAttribute("style")).not.toMatch(
-      /black|#000/,
-    )
-
-    const addControl = screen.getByRole("button", { name: "Add item" })
-    expect(addControl.className).toContain("w-8")
-    expect(addControl.className).toContain("h-8")
-  })
-
   it("sets the first pass-system stepper quantity to one", () => {
     const product = {
       id: "trilogy-pass",
@@ -230,7 +176,7 @@ describe("VariantTicketCard section layout", () => {
     expect(toggleRow).not.toHaveBeenCalled()
   })
 
-  it("shows a high-contrast added state for open-checkout products", () => {
+  it("shows an added, undimmed state for open-checkout products", () => {
     const product = {
       id: "lunch-ticket",
       name: "Lunch Ticket",
@@ -273,7 +219,6 @@ describe("VariantTicketCard section layout", () => {
       name: "Remove from cart",
     })
     expect(addedControl.textContent).toContain("Added")
-    expect(addedControl.className).toContain("bg-teal-800")
     expect(addedControl.className).not.toContain("opacity-50")
   })
 

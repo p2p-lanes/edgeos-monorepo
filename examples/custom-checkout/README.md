@@ -9,7 +9,7 @@ headless core (`@edgeos/checkout-core`) own all the business logic.
 
 | File | Purpose |
 |------|---------|
-| `src/main.tsx` | How to boot: wrap your UI in `<CheckoutProvider slug baseUrl publishableKey>` |
+| `src/main.tsx` | How to boot: wrap your UI in `<CheckoutProvider slug flowSlug baseUrl publishableKey>` |
 | `src/CustomCheckout.tsx` | The UI: products → totals → buyer → pay, using the SDK hooks |
 | `src/CustomCheckout.test.tsx` | End-to-end smoke against a fake transport |
 

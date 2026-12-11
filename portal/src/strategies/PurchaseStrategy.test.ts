@@ -63,4 +63,22 @@ describe("getPurchaseStrategy — ticket-scoped monthly inheritance", () => {
     )
     expect(result[0]?.purchased).toBe(true)
   })
+
+  it("does not inherit monthly ownership in simple_quantity", () => {
+    const strategy = getPurchaseStrategy(CHECKOUT_MODE.SIMPLE_QUANTITY)
+    const weekTicket = createProduct({
+      id: "week-ticket",
+      duration_type: "week",
+    })
+    const monthTicketPurchased = createProduct({
+      id: "month-ticket",
+      duration_type: "month",
+      purchased: true,
+    })
+    const result = strategy.applyPurchaseRules(
+      [weekTicket],
+      [monthTicketPurchased],
+    )
+    expect(result[0]?.purchased).toBe(false)
+  })
 })
