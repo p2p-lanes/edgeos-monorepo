@@ -424,22 +424,16 @@ def test_cross_tenant_isolation(
     admin_token_tenant_b: str,
     popup_tenant_a: Popups,
 ) -> None:
-    """Tenant B admin cannot list categories for Tenant A's popup."""
+    """Tenant B admin gets 404 for Tenant A's popup, like GET /popups/{id}.
+
+    An empty 200 would confirm to the caller that the popup id exists.
+    """
     resp = client.get(
         f"/api/v1/popups/{popup_tenant_a.id}/attendee-categories",
         headers=_admin_headers(admin_token_tenant_b),
     )
-    # RLS isolates — should be 403 or empty results
-    # We accept either 403/404 from the app layer OR 200 with empty list
-    # because the popup itself may be inaccessible first.
-    # In practice the popup FK will resolve but the category RLS will filter.
-    # The critical assertion: tenant B must not see tenant A's categories.
-    if resp.status_code == 200:
-        # Empty list is acceptable (RLS filtered everything)
-        data = resp.json()
-        assert data["results"] == [], "Tenant B should not see Tenant A categories"
-    else:
-        assert resp.status_code in (403, 404), resp.text
+    assert resp.status_code == 404, resp.text
+    assert resp.json()["detail"] == "Popup not found"
 
 
 # ---------------------------------------------------------------------------
