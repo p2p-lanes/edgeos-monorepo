@@ -1,6 +1,6 @@
 import threading
 import uuid
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from typing import TYPE_CHECKING, Annotated
 
 from cachetools import TTLCache
@@ -103,6 +103,19 @@ def get_current_user(
     token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
     db: SessionDep,
 ) -> "UserPublic":
+    """Resolve a backoffice user from a JWT session.
+
+    API keys are rejected here, and therefore by every guard built on top of
+    this one (CurrentAdmin, CurrentSuperadmin, TenantSession, ...). An API key
+    acts with its scopes and its tenant, not with its owner's role, so admin
+    API keys may only reach routes guarded by the scope-aware dependencies
+    (CurrentAdminOrApiKey and friends), which resolve the user themselves.
+    """
+    if token_payload.via_api_key:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This endpoint requires a JWT session; API keys are not accepted.",
+        )
     return fetch_authenticated_user(token_payload, db)
 
 
@@ -792,6 +805,60 @@ def get_check_in_or_api_key_tenant_session(scope: ApiKeyScope):
 
 
 # ---------------------------------------------------------------------------
+# CurrentRoleOrApiKey — scope for API keys, the route's own role for JWTs
+# ---------------------------------------------------------------------------
+
+
+def CurrentRoleOrApiKey(
+    scope: ApiKeyScope,
+    jwt_guard: Callable[["UserPublic"], "UserPublic"] | None = None,
+):
+    """Accept admin API keys holding ``scope``, and JWTs passing ``jwt_guard``.
+
+    CurrentAdminOrApiKey fixes the JWT roles to SUPERADMIN/ADMIN/OPERATOR. Use
+    this one when a route opens to scoped API keys but must keep its existing
+    JWT role rule: pass ``get_admin`` or ``get_operator``, or ``None`` for any
+    backoffice user (the former CurrentUser).
+    """
+    key_guard = CurrentAdminOrApiKey(scope)
+
+    def _dep(
+        token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
+        db: "SessionDep",
+    ) -> "UserPublic":
+        if token_payload.via_api_key:
+            return key_guard(token_payload, db)
+        user = fetch_authenticated_user(token_payload, db, require_token_type="user")
+        return jwt_guard(user) if jwt_guard is not None else user
+
+    return _dep
+
+
+def get_role_or_api_key_tenant_session(
+    scope: ApiKeyScope,
+    jwt_guard: Callable[["UserPublic"], "UserPublic"] | None = None,
+):
+    """Tenant session paired with CurrentRoleOrApiKey.
+
+    API keys get a session on the key's own tenant; JWTs get the usual
+    get_tenant_session (X-Tenant-Id for superadmins, read-only for viewers).
+    """
+    key_session = get_admin_or_api_key_tenant_session(scope)
+
+    def _dep(
+        current_user: Annotated[
+            "UserPublic", Depends(CurrentRoleOrApiKey(scope, jwt_guard))
+        ],
+        token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
+        db: "SessionDep",
+        x_tenant_id: Annotated[str | None, Header(alias="X-Tenant-Id")] = None,
+    ) -> Generator[Session]:
+        yield from key_session(current_user, token_payload, db, x_tenant_id)
+
+    return _dep
+
+
+# ---------------------------------------------------------------------------
 # Per-scope Annotated aliases (Block 4, task 4.5)
 # Design R-A2: one alias pair per scope in ADMIN_API_KEY_SCOPES (~56 LOC).
 # If this module grows past ~400 LOC, split into admin_scopes.py.
@@ -1010,6 +1077,52 @@ AdminOrApiKeySession_BadgesRead = Annotated[
 ]
 AdminOrApiKeySession_BadgesWrite = Annotated[
     Session, Depends(get_admin_or_api_key_tenant_session("badges:write"))
+]
+
+
+# Scoped API-key access that keeps the route's own JWT role rule
+# (see CurrentRoleOrApiKey). The prefix names the JWT rule: AdminOrApiKey_* here
+# means ADMIN/SUPERADMIN only, unlike the CurrentAdminOrApiKey aliases above.
+
+# audit logs (JWT: admin)
+AdminOrApiKey_AuditLogsRead = Annotated[
+    "UserPublic", Depends(CurrentRoleOrApiKey("audit_logs:read", get_admin))
+]
+AdminOrApiKeySession_AuditLogsRead = Annotated[
+    Session,
+    Depends(get_role_or_api_key_tenant_session("audit_logs:read", get_admin)),
+]
+
+# sales flows (JWT: operator)
+OperatorOrApiKey_ProductsRead = Annotated[
+    "UserPublic", Depends(CurrentRoleOrApiKey("products:read", get_operator))
+]
+OperatorOrApiKeySession_ProductsRead = Annotated[
+    Session,
+    Depends(get_role_or_api_key_tenant_session("products:read", get_operator)),
+]
+
+# application reviews (JWT: operator)
+OperatorOrApiKey_ApplicationsRead = Annotated[
+    "UserPublic", Depends(CurrentRoleOrApiKey("applications:read", get_operator))
+]
+OperatorOrApiKeySession_ApplicationsRead = Annotated[
+    Session,
+    Depends(get_role_or_api_key_tenant_session("applications:read", get_operator)),
+]
+
+# application and human comments (JWT: any backoffice user)
+UserOrApiKey_ApplicationsRead = Annotated[
+    "UserPublic", Depends(CurrentRoleOrApiKey("applications:read"))
+]
+UserOrApiKeySession_ApplicationsRead = Annotated[
+    Session, Depends(get_role_or_api_key_tenant_session("applications:read"))
+]
+UserOrApiKey_HumansRead = Annotated[
+    "UserPublic", Depends(CurrentRoleOrApiKey("humans:read"))
+]
+UserOrApiKeySession_HumansRead = Annotated[
+    Session, Depends(get_role_or_api_key_tenant_session("humans:read"))
 ]
 
 

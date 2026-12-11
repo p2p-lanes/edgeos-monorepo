@@ -1,4 +1,4 @@
-"""Audit log read API (backoffice, admin-only)."""
+"""Audit log read API (admin JWTs, or admin API keys with audit_logs:read)."""
 
 import uuid
 
@@ -7,15 +7,18 @@ from fastapi import APIRouter
 from app.api.audit_log.crud import audit_logs_crud
 from app.api.audit_log.schemas import AuditLogPublic
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
-from app.core.dependencies.users import CurrentAdmin, TenantSession
+from app.core.dependencies.users import (
+    AdminOrApiKey_AuditLogsRead,
+    AdminOrApiKeySession_AuditLogsRead,
+)
 
 router = APIRouter(prefix="/audit-logs", tags=["audit-logs"])
 
 
 @router.get("", response_model=ListModel[AuditLogPublic])
 def list_audit_logs(
-    db: TenantSession,
-    _current_user: CurrentAdmin,
+    db: AdminOrApiKeySession_AuditLogsRead,
+    _current_user: AdminOrApiKey_AuditLogsRead,
     popup_id: uuid.UUID | None = None,
     action: str | None = None,
     actor_id: uuid.UUID | None = None,

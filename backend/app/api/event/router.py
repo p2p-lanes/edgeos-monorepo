@@ -71,6 +71,7 @@ from app.core.dependencies.users import (
     AdminOrApiKeySession_EventsRead,
     AdminOrApiKeySession_EventsWrite,
     CurrentHuman,
+    CurrentOperator,
     CurrentPortalStaff,
     CurrentUser,
     HumanTenantSession,
@@ -1435,8 +1436,8 @@ async def get_event_admin_notes(
 async def update_event_admin_notes(
     event_id: uuid.UUID,
     payload: EventAdminNotes,
-    db: AdminOrApiKeySession_EventsWrite,
-    _: AdminOrApiKey_EventsWrite,
+    db: TenantSession,
+    _: CurrentOperator,
 ) -> EventAdminNotes:
     """Set an event's staff-only notes (requires events write access)."""
     event = crud.events_crud.get(db, event_id)

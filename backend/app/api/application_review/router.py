@@ -19,7 +19,12 @@ from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.user.models import Users
 from app.core.db import engine
-from app.core.dependencies.users import CurrentOperator, TenantSession
+from app.core.dependencies.users import (
+    CurrentOperator,
+    OperatorOrApiKey_ApplicationsRead,
+    OperatorOrApiKeySession_ApplicationsRead,
+    TenantSession,
+)
 from app.services.email_helpers import send_application_status_email
 
 router = APIRouter(prefix="/applications", tags=["application-reviews"])
@@ -89,8 +94,8 @@ def _reviews_to_public_list(reviews: list) -> list[ApplicationReviewPublic]:
 )
 async def list_reviews(
     application_id: uuid.UUID,
-    db: TenantSession,
-    _: CurrentOperator,
+    db: OperatorOrApiKeySession_ApplicationsRead,
+    _: OperatorOrApiKey_ApplicationsRead,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
 ) -> ListModel[ApplicationReviewPublic]:

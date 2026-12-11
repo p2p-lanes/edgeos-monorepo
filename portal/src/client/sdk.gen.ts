@@ -1739,7 +1739,7 @@ export class ApplicationsService {
 
     /**
      * Grant credit to an application
-     * Grant credit to a specific application (BO admin only).
+     * Grant credit to a specific application (BO admin JWT only, no API keys).
      *
      * Calls the central adjust_application_credit helper — the only writer of
      * application.credit — with source=manual and the authenticated admin as actor.
