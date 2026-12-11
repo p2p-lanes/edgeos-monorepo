@@ -103,6 +103,19 @@ def get_current_user(
     token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
     db: SessionDep,
 ) -> "UserPublic":
+    """Resolve a backoffice user from a JWT session.
+
+    API keys are rejected here, and therefore by every guard built on top of
+    this one (CurrentAdmin, CurrentSuperadmin, TenantSession, ...). An API key
+    acts with its scopes and its tenant, not with its owner's role, so admin
+    API keys may only reach routes guarded by the scope-aware dependencies
+    (CurrentAdminOrApiKey and friends), which resolve the user themselves.
+    """
+    if token_payload.via_api_key:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This endpoint requires a JWT session; API keys are not accepted.",
+        )
     return fetch_authenticated_user(token_payload, db)
 
 

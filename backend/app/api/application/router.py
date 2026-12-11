@@ -649,10 +649,10 @@ async def list_previous_applications(
 async def grant_application_credit(
     application_id: uuid.UUID,
     payload: GrantCreditRequest,
-    db: AdminOrApiKeySession_ApplicationsWrite,
+    db: TenantSession,
     current_user: CurrentAdmin,
 ) -> GrantCreditResponse:
-    """Grant credit to a specific application (BO admin only).
+    """Grant credit to a specific application (BO admin JWT only, no API keys).
 
     Calls the central adjust_application_credit helper — the only writer of
     application.credit — with source=manual and the authenticated admin as actor.
