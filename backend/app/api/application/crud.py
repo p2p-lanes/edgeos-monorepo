@@ -961,6 +961,38 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
 
         return results, total
 
+    def can_view_directory(
+        self,
+        session: Session,
+        *,
+        tenant_id: uuid.UUID,
+        popup_id: uuid.UUID,
+        human_id: uuid.UUID,
+    ) -> bool:
+        """Whether a human may read the attendee directory of a popup.
+
+        Only participants of the popup may see who else attends it: the
+        caller must hold an active (non-revoked) ticket on one of their own
+        attendees in this popup, or own an accepted application in it. As in
+        ``find_directory``, a ticket grants eligibility regardless of the
+        application status, so product grants without an application count.
+        """
+        holds_ticket = exists().where(
+            Attendees.tenant_id == tenant_id,
+            Attendees.popup_id == popup_id,
+            Attendees.human_id == human_id,
+            AttendeeProducts.attendee_id == Attendees.id,
+            AttendeeProducts.revoked_at.is_(None),
+            AttendeeProducts.product_category_snapshot == "ticket",
+        )
+        accepted_application = exists().where(
+            Applications.tenant_id == tenant_id,
+            Applications.popup_id == popup_id,
+            Applications.human_id == human_id,
+            Applications.status == ApplicationStatus.ACCEPTED.value,
+        )
+        return bool(session.exec(select(or_(holds_ticket, accepted_application))).one())
+
     def find_directory(
         self,
         session: Session,
