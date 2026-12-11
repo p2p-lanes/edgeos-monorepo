@@ -85,14 +85,17 @@ jobs:
       - name: Typecheck (backoffice)
         run: pnpm --filter backoffice exec tsc -p tsconfig.build.json --noEmit
 
-      - name: AI unit tests (backoffice)
-        run: pnpm --filter backoffice test:ai
+      - name: Unit tests (backoffice)
+        run: pnpm --filter backoffice test
 
       - name: Typecheck (portal)
         run: pnpm --filter portal exec tsc --noEmit
 
       - name: Unit tests (portal)
         run: pnpm --filter portal test
+
+      - name: Unit tests (shared packages)
+        run: pnpm --filter "./packages/*" test
 
   ai-service:
     name: AI service (lint + typecheck + tests + build)

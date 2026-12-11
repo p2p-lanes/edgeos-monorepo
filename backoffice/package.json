@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.build.json && vite build",
     "lint": "biome check --write --unsafe --no-errors-on-unmatched --files-ignore-unknown=true ./",
     "preview": "vite preview",
+    "test": "vitest run",
     "test:ai": "vitest run src/components/ai",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "generate-client": "openapi-ts"
