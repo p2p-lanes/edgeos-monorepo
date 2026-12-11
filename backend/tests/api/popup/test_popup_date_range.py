@@ -150,12 +150,29 @@ def test_patch_allows_moving_both_dates_and_clearing_one(
     assert later_start.status_code == 200, later_start.text
 
 
-def test_helper_compares_naive_and_aware_datetimes() -> None:
-    from datetime import UTC, datetime
+def test_helper_compares_calendar_dates() -> None:
+    from datetime import date
 
     with pytest.raises(ValueError):
-        validate_popup_date_range(
-            datetime(2026, 12, 20), datetime(2026, 12, 1, tzinfo=UTC)
-        )
-    validate_popup_date_range(datetime(2026, 12, 1), datetime(2026, 12, 20, tzinfo=UTC))
-    validate_popup_date_range(None, datetime(2026, 12, 1))
+        validate_popup_date_range(date(2026, 12, 20), date(2026, 12, 1))
+    validate_popup_date_range(date(2026, 12, 1), date(2026, 12, 1))
+    validate_popup_date_range(None, date(2026, 12, 1))
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        "2027-05-14",
+        "2027-05-14T00:00:00",
+        "2027-05-14T03:00:00Z",
+        "2027-05-14T23:30:00-03:00",
+    ],
+)
+def test_dates_keep_the_written_day(
+    client: TestClient, admin_token_tenant_a: str, sent: str
+) -> None:
+    response = _create(client, admin_token_tenant_a, start_date=sent, end_date=sent)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["start_date"] == "2027-05-14"
+    assert response.json()["end_date"] == "2027-05-14"

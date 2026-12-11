@@ -71,6 +71,12 @@ describe("formatDateRange", () => {
     ).toBe("May 14, 2027 - June 13, 2027")
   })
 
+  it("keeps plain calendar dates as written", () => {
+    expect(formatDateRange("2027-05-14", "2027-06-13", LONG)).toBe(
+      "May 14, 2027 - June 13, 2027",
+    )
+  })
+
   it("ignores an invalid calendar date", () => {
     expect(formatDateRange("2027-02-29T00:00:00", null, LONG)).toBe("")
   })

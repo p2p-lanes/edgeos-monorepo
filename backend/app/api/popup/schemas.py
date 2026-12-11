@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Self
@@ -19,24 +19,18 @@ from app.api.shared.enums import (
     derive_checkout_mode,
 )
 from app.core.config import settings
+from app.utils.calendar_date import CalendarDate
 from app.utils.utils import slugify
 
 
-def validate_popup_date_range(
-    start_date: datetime | None, end_date: datetime | None
-) -> None:
+def validate_popup_date_range(start_date: date | None, end_date: date | None) -> None:
     """Reject a popup whose end date comes before its start date.
 
-    Either side may be missing. Naive datetimes are treated as UTC so a stored
-    value can be compared with an incoming timezone-aware one.
+    Either side may be missing.
     """
     if start_date is None or end_date is None:
         return
-
-    def _aware(value: datetime) -> datetime:
-        return value if value.tzinfo else value.replace(tzinfo=UTC)
-
-    if _aware(end_date) < _aware(start_date):
+    if end_date < start_date:
         raise ValueError("end_date cannot be before start_date")
 
 
@@ -271,8 +265,8 @@ class PopupBase(SQLModel):
     location: str | None = None
     slug: str = Field(index=True)
     tenant_id: uuid.UUID = Field(foreign_key="tenants.id", index=True)
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: date | None = None
+    end_date: date | None = None
     status: PopupStatus = PopupStatus.draft
     visible_in_portal: bool = Field(
         default=True,
@@ -512,8 +506,8 @@ class PopupCreate(SQLModel):
     tagline: str | None = None
     location: str | None = None
     slug: str = ""
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: CalendarDate | None = None
+    end_date: CalendarDate | None = None
     status: PopupStatus = PopupStatus.draft
     visible_in_portal: bool = True
     sale_type: SaleType = SaleType.application
@@ -659,8 +653,8 @@ class PopupUpdate(SQLModel):
     visible_in_portal: bool | None = None
     sale_type: SaleType | None = None
     checkout_mode: CheckoutMode | None = None
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: CalendarDate | None = None
+    end_date: CalendarDate | None = None
     allows_coupons: bool | None = None
     allows_scholarship: bool | None = None
     allows_incentive: bool | None = None
@@ -850,8 +844,8 @@ class PopupPublic(SQLModel):
     # stored. The defaults match what a popup with no doors used to imply.
     takes_applications: bool = True
     sells_directly: bool = False
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: date | None = None
+    end_date: date | None = None
     image_url: str | None = None
     icon_url: str | None = None
     express_checkout_background: str | None = None
@@ -906,8 +900,8 @@ class PopupCheckInPublic(BaseModel):
     location: str | None = None
     slug: str
     status: PopupStatus
-    start_date: datetime | None = None
-    end_date: datetime | None = None
+    start_date: date | None = None
+    end_date: date | None = None
     image_url: str | None = None
     self_check_in_enabled: bool = False
 

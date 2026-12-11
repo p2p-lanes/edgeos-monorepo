@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum, StrEnum
 from typing import ClassVar, Literal
@@ -300,7 +300,7 @@ class PreviousApplicationSummary(BaseModel):
     id: uuid.UUID
     popup_id: uuid.UUID
     popup_name: str | None = None
-    popup_start_date: datetime | None = None
+    popup_start_date: date | None = None
     status: str
     # Purchased tickets: one attendee_products row per ticket, across every
     # attendee of the application.

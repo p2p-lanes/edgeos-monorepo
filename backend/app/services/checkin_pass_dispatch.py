@@ -18,7 +18,7 @@ safe (only one dispatch executes at a time).
 """
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from loguru import logger
 from sqlalchemy import and_, func, or_, text
@@ -38,18 +38,19 @@ from app.api.tenant.utils import get_portal_url
 from app.services.checkin_qr import generate_checkin_qr_url
 from app.services.email import CheckInPassContext, CheckInQrItem, get_email_service
 from app.services.email.templates import render_default_subject
+from app.utils.calendar_date import start_of_day_utc
 
 # Arbitrary fixed key identifying the "check-in pass dispatch" advisory lock.
 # Every run contends on this same key so only one dispatch proceeds at a time.
 DISPATCH_ADVISORY_LOCK_KEY = 4827133295
 
 
-def _as_utc(dt: datetime | None) -> datetime | None:
-    """Popup start/end dates are stored timezone-naive; treat them as UTC so
-    they compare cleanly against an aware ``now``."""
-    if dt is None:
+def _as_utc(day: date | None) -> datetime | None:
+    """Popup start/end dates are calendar days; count each from midnight UTC
+    so it compares cleanly against an aware ``now``."""
+    if day is None:
         return None
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+    return start_of_day_utc(day)
 
 
 def _resolve_buyer(db: Session, ticket: AttendeeProducts) -> Humans | None:

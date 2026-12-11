@@ -1,3 +1,4 @@
+import { parseLocalDate } from "@edgeos/shared-form-ui/gathering-date"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ChevronRight, History } from "lucide-react"
@@ -13,9 +14,8 @@ import { Button } from "@/components/ui/button"
 
 /** Popup start date as "Oct 2024" — enough to place the popup in time. */
 function formatPopupDate(value: string | null | undefined): string | null {
-  if (!value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return null
+  const date = parseLocalDate(value)
+  if (!date) return null
   return date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
 }
 

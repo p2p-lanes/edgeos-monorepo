@@ -13502,7 +13502,7 @@ export const EventCalendarMetaSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -13514,7 +13514,7 @@ export const EventCalendarMetaSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -19588,7 +19588,7 @@ export const HumanProfileStatsPopupSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -19600,7 +19600,7 @@ export const HumanProfileStatsPopupSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -24943,7 +24943,7 @@ export const PopupAdminSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -24955,7 +24955,7 @@ export const PopupAdminSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -25664,7 +25664,7 @@ export const PopupCheckInPublicSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -25676,7 +25676,7 @@ export const PopupCheckInPublicSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -25757,7 +25757,7 @@ export const PopupCreateSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -25769,7 +25769,7 @@ export const PopupCreateSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -26544,7 +26544,7 @@ export const PopupPublicSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -26556,7 +26556,7 @@ export const PopupPublicSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -27176,7 +27176,7 @@ export const PopupUpdateSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -27188,7 +27188,7 @@ export const PopupUpdateSchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
@@ -28139,7 +28139,7 @@ export const PreviousApplicationSummarySchema = {
             anyOf: [
                 {
                     type: 'string',
-                    format: 'date-time'
+                    format: 'date'
                 },
                 {
                     type: 'null'
