@@ -638,6 +638,7 @@
     "privacy_saved": "Stillingar þínar voru vistaðar.",
     "privacy_error": "Ekki tókst að vista stillingarnar þínar.",
     "privacy_no_application": "Sendu inn umsókn í gegnum aðalsöluferli þessa viðburðar til að stjórna upplýsingum þínum í skránni.",
+    "access_denied": "Skráin er aðeins aðgengileg þeim sem eiga miða eða samþykkta umsókn fyrir þennan viðburð.",
     "fields": {
       "first_name": "Fornafn",
       "last_name": "Eftirnafn",

@@ -8,6 +8,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
+from sqlmodel import Session
 
 from app.api.popup.models import Popups
 from app.api.popup.schemas import PopupStatus
@@ -100,3 +101,21 @@ def resolve_api_key_popup_filter(
             detail="This API key does not have access to this popup.",
         )
     return token_payload.popup_id
+
+
+def get_popup_or_404(db: Session, popup_id: uuid.UUID) -> Popups:
+    """Load a popup through a tenant-scoped session, or raise 404.
+
+    ``db`` must be a ``TenantSession`` or ``HumanTenantSession``: tenant RLS
+    hides other organizations' popups, so a foreign id is indistinguishable
+    from a missing one. Popup-scoped endpoints call this before reading child
+    rows, so they answer 404 like ``GET /popups/{id}`` instead of an empty 200
+    that confirms the id exists.
+    """
+    popup = db.get(Popups, popup_id)
+    if popup is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Popup not found",
+        )
+    return popup

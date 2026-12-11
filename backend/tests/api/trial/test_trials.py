@@ -17,15 +17,18 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.api.attendee_category.models import AttendeeCategories
 from app.api.popup.models import Popups
 from app.api.popup.schemas import PopupStatus
 from app.api.shared.enums import UserRole
+from app.api.tenant.credential_models import TenantCredentials
 from app.api.tenant.models import Tenants
 from app.api.trial.models import PendingTrials
 from app.api.user.models import Users
+from app.core.config import settings
 from app.core.security import decode_access_token
 from app.services.email.service import EmailService
 from app.utils.utils import slugify
@@ -35,9 +38,12 @@ VERIFY_URL = "/api/v1/trials/verify"
 
 
 @contextmanager
-def _trial_test_env():
+def _trial_test_env(*, signup_enabled: bool = True):
     """Force DB-fallback pending storage + fail-open rate limiting, and
-    capture every OTP email context sent through send_login_code_user."""
+    capture every OTP email context sent through send_login_code_user.
+
+    Self-serve signup is off by default (TRIAL_SIGNUP_ENABLED=False); the
+    provisioning tests turn it on, the kill-switch tests leave it off."""
     sent: list[dict] = []
 
     async def _fake_send_email(*_args, **kwargs) -> bool:
@@ -51,6 +57,7 @@ def _trial_test_env():
         return True
 
     with (
+        patch.object(settings, "TRIAL_SIGNUP_ENABLED", signup_enabled),
         patch("app.api.trial.crud.is_redis_available", return_value=False),
         patch("app.core.rate_limit.get_redis", return_value=None),
         patch.object(EmailService, "send_login_code_user", _fake_send_email),
@@ -75,6 +82,71 @@ def _get_code(db: Session, email: str) -> str:
     row = db.exec(select(PendingTrials).where(PendingTrials.email == email)).first()
     assert row is not None, f"no pending trial row for {email}"
     return row.auth_code
+
+
+# ---------------------------------------------------------------------------
+# Kill switch — TRIAL_SIGNUP_ENABLED=False (the default)
+# ---------------------------------------------------------------------------
+
+
+def _counts(db: Session) -> tuple[int, ...]:
+    """Tenants, users, stored tenant credentials, Postgres login roles and
+    pending trials: everything a signup could create."""
+    db.expire_all()
+    return (
+        len(db.exec(select(Tenants.id)).all()),
+        len(db.exec(select(Users.id)).all()),
+        len(db.exec(select(TenantCredentials.id)).all()),
+        db.exec(text("SELECT count(*) FROM pg_roles")).one()[0],
+        len(db.exec(select(PendingTrials.id)).all()),
+    )
+
+
+def test_signup_disabled_by_default() -> None:
+    assert settings.__class__.model_fields["TRIAL_SIGNUP_ENABLED"].default is False
+
+
+def test_create_trial_disabled_creates_nothing(client: TestClient, db: Session) -> None:
+    email = _unique_email()
+    before = _counts(db)
+
+    with _trial_test_env(signup_enabled=False) as sent:
+        resp = _start_trial(client, f"Recon {uuid.uuid4().hex[:6]}", email)
+
+    assert resp.status_code == 404, resp.text
+    assert sent == []
+    assert _counts(db) == before
+    db.expire_all()
+    assert (
+        db.exec(select(PendingTrials).where(PendingTrials.email == email)).first()
+        is None
+    )
+
+
+def test_verify_trial_disabled_does_not_provision(
+    client: TestClient, db: Session
+) -> None:
+    """Even with a valid pending trial + code already stored (e.g. started
+    before the switch was turned off), verify must not provision anything."""
+    email = _unique_email()
+    name = f"Recon {uuid.uuid4().hex[:6]}"
+
+    with _trial_test_env() as sent:
+        assert _start_trial(client, name, email).status_code == 200
+        code = sent[0]["context"].auth_code
+
+    before = _counts(db)
+
+    with _trial_test_env(signup_enabled=False) as sent:
+        resp = client.post(VERIFY_URL, json={"email": email, "code": code})
+
+    assert resp.status_code == 404, resp.text
+    assert "access_token" not in resp.json()
+    assert sent == []
+    assert _counts(db) == before
+    db.expire_all()
+    assert db.exec(select(Users).where(Users.email == email)).first() is None
+    assert db.exec(select(Tenants).where(Tenants.name == name)).first() is None
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +370,10 @@ def test_create_trial_rate_limit_returns_429(client: TestClient) -> None:
     mock_redis.get.return_value = "3"  # at the limit already
     mock_redis.ttl.return_value = 120
 
-    with patch("app.core.rate_limit.get_redis", return_value=mock_redis):
+    with (
+        patch.object(settings, "TRIAL_SIGNUP_ENABLED", True),
+        patch("app.core.rate_limit.get_redis", return_value=mock_redis),
+    ):
         resp = _start_trial(client, "Rate Limited Fest", _unique_email())
 
     assert resp.status_code == 429
