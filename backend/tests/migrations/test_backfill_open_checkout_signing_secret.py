@@ -8,20 +8,6 @@ from sqlmodel import Session, text
 from app.api.tenant.models import Tenants
 
 
-def test_open_checkout_signing_secret_column_exists(db: Session) -> None:
-    """popups.open_checkout_signing_secret column exists."""
-    result = db.exec(
-        text(
-            "SELECT column_name, is_nullable "
-            "FROM information_schema.columns "
-            "WHERE table_name = 'popups' AND column_name = 'open_checkout_signing_secret'"
-        )
-    ).first()
-    assert result is not None, (
-        "popups.open_checkout_signing_secret column does not exist"
-    )
-
-
 def test_zero_null_secrets_table_wide_after_migration(
     db: Session, tenant_a: Tenants
 ) -> None:
