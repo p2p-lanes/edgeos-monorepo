@@ -17,6 +17,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 
+from app.api.audit_log.access import (
+    record_third_party_app,
+    third_party_app_snapshot,
+)
+from app.api.audit_log.actor import actor_from_user
+from app.api.audit_log.constants import AuditAction
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, Paging
 from app.api.third_party_app import crud
@@ -137,7 +143,16 @@ async def create_third_party_app(
             allowed_api_key_scopes=list(body.allowed_api_key_scopes),
             sso_start_url=body.sso_start_url,
             sso_redirect_uri=body.sso_redirect_uri,
+            commit=False,
         )
+        record_third_party_app(
+            db,
+            actor=actor_from_user(current_user),
+            app=app,
+            action=AuditAction.THIRD_PARTY_APP_CREATED,
+        )
+        db.commit()
+        db.refresh(app)
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -194,8 +209,18 @@ async def update_third_party_app(
             detail=_REVOKED_EDIT_MSG,
         )
 
+    before = third_party_app_snapshot(app)
     try:
-        app = crud.update(db, app, body)
+        app = crud.update(db, app, body, commit=False)
+        record_third_party_app(
+            db,
+            actor=actor_from_user(current_user),
+            app=app,
+            action=AuditAction.THIRD_PARTY_APP_UPDATED,
+            before=before,
+        )
+        db.commit()
+        db.refresh(app)
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -225,7 +250,15 @@ async def rotate_third_party_app(
             detail=_REVOKED_ROTATE_MSG,
         )
 
-    app, raw_key = crud.rotate_key(db, app)
+    app, raw_key = crud.rotate_key(db, app, commit=False)
+    record_third_party_app(
+        db,
+        actor=actor_from_user(current_user),
+        app=app,
+        action=AuditAction.THIRD_PARTY_APP_KEY_ROTATED,
+    )
+    db.commit()
+    db.refresh(app)
     return ThirdPartyAppCreated.model_validate({**app.model_dump(), "raw_key": raw_key})
 
 
@@ -242,5 +275,13 @@ async def revoke_third_party_app(
     """
     tenant_id = _resolve_tenant_id(current_user, x_tenant_id)
     app = _get_app_or_404(db, app_id, tenant_id)
-    crud.soft_revoke(db, app)
+    if app.revoked_at is None:
+        crud.soft_revoke(db, app, commit=False)
+        record_third_party_app(
+            db,
+            actor=actor_from_user(current_user),
+            app=app,
+            action=AuditAction.THIRD_PARTY_APP_REVOKED,
+        )
+        db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

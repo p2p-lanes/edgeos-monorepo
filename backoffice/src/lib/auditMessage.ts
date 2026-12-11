@@ -48,6 +48,38 @@ const FORM_ACTION_VERBS: Record<string, string> = {
   "popup.deleted": "Deleted popup and its form",
 }
 
+const ACCESS_ACTION_VERBS: Record<string, string> = {
+  "user.created": "Created user",
+  "user.updated": "Updated user",
+  "user.deleted": "Deleted user",
+  "admin_api_key.created": "Created backoffice API key",
+  "admin_api_key.revoked": "Revoked backoffice API key",
+  "api_key.created": "Created API key",
+  "api_key.revoked": "Revoked API key",
+  "publishable_key.created": "Created publishable key",
+  "publishable_key.revoked": "Revoked publishable key",
+  "third_party_app.created": "Created third-party app",
+  "third_party_app.updated": "Updated third-party app",
+  "third_party_app.key_rotated": "Rotated key of third-party app",
+  "third_party_app.revoked": "Revoked third-party app",
+  "tenant_credentials.viewed": "Viewed database credentials",
+  "tenant_credentials.revoked": "Revoked database credentials",
+}
+
+/** Old/new value of one field in a `{changes: {field: {old, new}}}` detail. */
+function changedField(
+  details: Record<string, unknown>,
+  field: string,
+): { old?: string; new?: string } {
+  const changes = (
+    details.changes && typeof details.changes === "object"
+      ? details.changes
+      : {}
+  ) as Record<string, unknown>
+  const change = (changes[field] ?? {}) as Record<string, unknown>
+  return { old: asString(change.old), new: asString(change.new) }
+}
+
 /**
  * Render a readable English sentence for an audit entry from its action +
  * structured details. Falls back to the raw action for unknown event types so
@@ -73,13 +105,26 @@ export function describeAuditAction(log: AuditLogPublic): string {
       return `Payment expired by ${asString(d.provider) ?? "the provider"}`
     case "payment.plan_expired_needs_review":
       return `Installment plan expired by ${asString(d.provider) ?? "the provider"} after it was approved: needs review`
+    case "user.role_changed": {
+      const role = changedField(d, "role")
+      const who = log.entity_label ? ` of "${log.entity_label}"` : ""
+      return `Changed role${who} from ${role.old ?? "unknown"} to ${role.new ?? "unknown"}`
+    }
+    case "api_key.bulk_revoked": {
+      const count = typeof d.count === "number" ? d.count : 0
+      const who = log.entity_label ? ` of "${log.entity_label}"` : ""
+      const reason = d.reason === "red_flag" ? " (red flag)" : ""
+      return `Revoked ${count} API key${count === 1 ? "" : "s"}${who}${reason}`
+    }
     case "ticket.grant": {
       const names = formatProductList(d.products)
       return names ? `Granted ${names}` : "Granted tickets"
     }
     default: {
       const eventVerb =
-        EVENT_ACTION_VERBS[log.action] ?? FORM_ACTION_VERBS[log.action]
+        EVENT_ACTION_VERBS[log.action] ??
+        FORM_ACTION_VERBS[log.action] ??
+        ACCESS_ACTION_VERBS[log.action]
       if (eventVerb) {
         const title = log.entity_label ? ` "${log.entity_label}"` : ""
         // For updates, summarize how much changed (the full diff is in the
@@ -144,5 +189,31 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   {
     value: "payment.plan_expired_needs_review",
     label: "Approved plan expired by provider (needs review)",
+  },
+  { value: "user.created", label: "User created" },
+  { value: "user.role_changed", label: "User role changed" },
+  { value: "user.updated", label: "User updated" },
+  { value: "user.deleted", label: "User deleted" },
+  { value: "admin_api_key.created", label: "Backoffice API key created" },
+  { value: "admin_api_key.revoked", label: "Backoffice API key revoked" },
+  { value: "api_key.created", label: "API key created" },
+  { value: "api_key.revoked", label: "API key revoked" },
+  { value: "api_key.bulk_revoked", label: "All API keys of a person revoked" },
+  { value: "publishable_key.created", label: "Publishable key created" },
+  { value: "publishable_key.revoked", label: "Publishable key revoked" },
+  { value: "third_party_app.created", label: "Third-party app created" },
+  { value: "third_party_app.updated", label: "Third-party app updated" },
+  {
+    value: "third_party_app.key_rotated",
+    label: "Third-party app key rotated",
+  },
+  { value: "third_party_app.revoked", label: "Third-party app revoked" },
+  {
+    value: "tenant_credentials.viewed",
+    label: "Database credentials viewed",
+  },
+  {
+    value: "tenant_credentials.revoked",
+    label: "Database credentials revoked",
   },
 ]
