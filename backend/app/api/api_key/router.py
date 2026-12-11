@@ -5,6 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.api_key import crud
 from app.api.api_key.schemas import ApiKeyCreate, ApiKeyCreated, ApiKeyPublic
+from app.api.audit_log.access import record_api_key
+from app.api.audit_log.actor import actor_from_human
+from app.api.audit_log.constants import AuditAction
 from app.core.dependencies.users import (
     CurrentHuman,
     HumanTenantSession,
@@ -146,7 +149,16 @@ async def create_api_key(
         name=payload.name.strip(),
         expires_at=payload.expires_at,
         scopes=payload.scopes,
+        commit=False,
     )
+    record_api_key(
+        db,
+        actor=actor_from_human(current_human),
+        row=row,
+        action=AuditAction.API_KEY_CREATED,
+    )
+    db.commit()
+    db.refresh(row)
     return ApiKeyCreated.model_validate({**row.model_dump(), "key": raw})
 
 
@@ -168,4 +180,13 @@ async def revoke_api_key(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="API key not found"
         )
-    crud.revoke(db, row)
+    if row.revoked_at is not None:
+        return  # Already revoked: idempotent, nothing to audit.
+    crud.revoke(db, row, commit=False)
+    record_api_key(
+        db,
+        actor=actor_from_human(current_human),
+        row=row,
+        action=AuditAction.API_KEY_REVOKED,
+    )
+    db.commit()

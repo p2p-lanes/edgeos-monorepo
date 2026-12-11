@@ -84,6 +84,8 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
         self,
         session: Session,
         obj_in: UserCreate,
+        *,
+        commit: bool = True,
     ) -> Users:
         admin = Users(
             email=obj_in.email,
@@ -93,6 +95,10 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
         )
 
         session.add(admin)
+        if not commit:
+            # The caller commits (e.g. together with its audit entry).
+            session.flush()
+            return admin
         session.commit()
         session.refresh(admin)
 
@@ -103,6 +109,8 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
         session: Session,
         db_obj: Users,
         obj_in: UserUpdate,
+        *,
+        commit: bool = True,
     ) -> Users:
         update_data = obj_in.model_dump(exclude_unset=True)
 
@@ -110,6 +118,10 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
             setattr(db_obj, field, value)
 
         session.add(db_obj)
+        if not commit:
+            # The caller commits, then invalidates the user cache.
+            session.flush()
+            return db_obj
         session.commit()
         session.refresh(db_obj)
 
@@ -150,9 +162,14 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
         auth_code_store.delete_user_codes(user.id for user in users)
         return users
 
-    def soft_delete(self, session: Session, db_obj: Users) -> Users:
+    def soft_delete(
+        self, session: Session, db_obj: Users, *, commit: bool = True
+    ) -> Users:
         self.mark_deleted(session, db_obj)
         auth_code_store.delete_user_code(db_obj.id)
+        if not commit:
+            session.flush()
+            return db_obj
         session.commit()
         session.refresh(db_obj)
         return db_obj

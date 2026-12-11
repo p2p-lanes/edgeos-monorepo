@@ -38,6 +38,15 @@ No invitation email or password is sent. Tell the person to open the backoffice 
 
 **Delete a user:** Open the user, go to the "Danger Zone" and click "Delete User".
 
+**History:** Every user creation, role change, other edit and deletion is
+recorded in [Activity](/activity) ("User created", "User role changed", "User
+updated", "User deleted"), with who did it and the old and new role. So is
+every API key created or revoked (backoffice keys and attendees' keys),
+publishable key, third-party app change or key rotation, and every time
+someone views or revokes the direct database credentials. Use the action
+filter in Activity to find them. Keys and passwords themselves are never
+shown there.
+
 **Login help (/login):**
 1. Enter the email and click "Send Verification Code".
 2. Enter the 6-digit code and click "Verify and Log In".

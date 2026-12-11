@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.api.api_key import crud as api_key_crud
 from app.api.api_key.schemas import ApiKeyPublic
-from app.api.audit_log.actor import actor_from_user
+from app.api.audit_log.access import record_api_keys_bulk_revoked
+from app.api.audit_log.actor import actor_from_user, actor_from_user_or_api_key
 from app.api.audit_log.constants import AuditAction, AuditEntityType
 from app.api.audit_log.crud import audit_logs_crud
 from app.api.badge.schemas import (
@@ -57,6 +58,7 @@ from app.core.dependencies.users import (
     needs,
 )
 from app.core.rate_limit import RateLimit
+from app.core.security import TokenPayload, get_token_payload
 from app.services.email_helpers import send_application_status_email
 
 router = APIRouter(prefix="/humans", tags=["humans"])
@@ -474,6 +476,7 @@ async def update_human(
     human_in: HumanUpdate,
     db: AdminOrApiKeySession_HumansWrite,
     current_user: AdminOrApiKey_HumansWrite,
+    token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
 ) -> HumanPublic:
     human = crud.get(db, human_id)
 
@@ -518,7 +521,19 @@ async def update_human(
         from app.api.application.crud import applications_crud
         from app.api.application.schemas import ApplicationStatus
 
-        api_key_crud.revoke_all_for_human(db, human_id)
+        revoked_keys = api_key_crud.revoke_all_for_human(db, human_id, commit=False)
+        if revoked_keys:
+            record_api_keys_bulk_revoked(
+                db,
+                actor=actor_from_user_or_api_key(
+                    current_user, api_key_id=token_payload.api_key_id
+                ),
+                tenant_id=human.tenant_id,
+                human_id=human_id,
+                human_label=human.display_name,
+                rows=revoked_keys,
+                reason="red_flag",
+            )
 
         applications, _ = applications_crud.find_by_human(db, human_id)
         rejected_apps = []
@@ -543,7 +558,8 @@ async def update_human(
 async def revoke_human_api_keys(
     human_id: uuid.UUID,
     db: AdminOrApiKeySession_HumansWrite,
-    _current_user: AdminOrApiKey_HumansWrite,
+    current_user: AdminOrApiKey_HumansWrite,
+    token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
 ) -> None:
     human = crud.get(db, human_id)
     if not human:
@@ -552,7 +568,20 @@ async def revoke_human_api_keys(
             detail="Human not found",
         )
 
-    api_key_crud.revoke_all_for_human(db, human_id)
+    revoked_keys = api_key_crud.revoke_all_for_human(db, human_id, commit=False)
+    if revoked_keys:
+        record_api_keys_bulk_revoked(
+            db,
+            actor=actor_from_user_or_api_key(
+                current_user, api_key_id=token_payload.api_key_id
+            ),
+            tenant_id=human.tenant_id,
+            human_id=human_id,
+            human_label=human.display_name,
+            rows=revoked_keys,
+            reason="admin_revoke",
+        )
+    db.commit()
 
 
 @router.delete(

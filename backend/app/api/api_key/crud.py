@@ -87,6 +87,7 @@ def create_for_human(
     name: str,
     expires_at: datetime | None,
     scopes: list[str],
+    commit: bool = True,
 ) -> tuple[ApiKeys, str]:
     """Mint and persist a new key bound to one popup. Returns (row, raw_token)."""
     raw = generate_raw_key()
@@ -101,17 +102,25 @@ def create_for_human(
         expires_at=expires_at,
     )
     session.add(row)
-    session.commit()
-    session.refresh(row)
+    _finish(session, row, commit)
     return row, raw
 
 
-def revoke(session: Session, row: ApiKeys) -> ApiKeys:
+def _finish(session: Session, row: ApiKeys, commit: bool) -> None:
+    """Commit and refresh, or only flush when the caller owns the transaction
+    (e.g. to commit an audit entry atomically with the change)."""
+    if commit:
+        session.commit()
+        session.refresh(row)
+    else:
+        session.flush()
+
+
+def revoke(session: Session, row: ApiKeys, *, commit: bool = True) -> ApiKeys:
     if row.revoked_at is None:
         row.revoked_at = datetime.now(UTC)
         session.add(row)
-        session.commit()
-        session.refresh(row)
+        _finish(session, row, commit)
     return row
 
 
@@ -123,6 +132,7 @@ def create_for_user(
     name: str,
     expires_at: datetime | None,
     scopes: list[str],
+    commit: bool = True,
 ) -> tuple[ApiKeys, str]:
     """Mint and persist an admin-owned key. Returns (row, raw_token).
 
@@ -141,8 +151,7 @@ def create_for_user(
         expires_at=expires_at,
     )
     session.add(row)
-    session.commit()
-    session.refresh(row)
+    _finish(session, row, commit)
     return row, raw
 
 
@@ -200,7 +209,10 @@ def get_any_admin_key(session: Session, key_id: uuid.UUID) -> ApiKeys | None:
     ).first()
 
 
-def revoke_all_for_human(session: Session, human_id: uuid.UUID) -> int:
+def revoke_all_for_human(
+    session: Session, human_id: uuid.UUID, *, commit: bool = True
+) -> list[ApiKeys]:
+    """Revoke every active key of a human; returns the rows it revoked."""
     rows = list(
         session.exec(
             select(ApiKeys)
@@ -209,14 +221,17 @@ def revoke_all_for_human(session: Session, human_id: uuid.UUID) -> int:
         ).all()
     )
     if not rows:
-        return 0
+        return []
 
     now = datetime.now(UTC)
     for row in rows:
         row.revoked_at = now
         session.add(row)
-    session.commit()
-    return len(rows)
+    if commit:
+        session.commit()
+    else:
+        session.flush()
+    return rows
 
 
 # Debounce window for last_used_at — at most one write per minute per key,

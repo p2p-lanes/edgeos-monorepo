@@ -33,6 +33,7 @@ def create_publishable_key(
     name: str,
     allowed_origins: list[str],
     popup_id: uuid.UUID | None = None,
+    commit: bool = True,
 ) -> tuple[PopupPublishableKeys, str]:
     raw = generate_raw_publishable_key()
     row = PopupPublishableKeys(
@@ -44,8 +45,7 @@ def create_publishable_key(
         allowed_origins=allowed_origins,
     )
     session.add(row)
-    session.commit()
-    session.refresh(row)
+    _finish(session, row, commit)
     return row, raw
 
 
@@ -59,9 +59,19 @@ def lookup_active_by_raw(session: Session, raw_key: str) -> PopupPublishableKeys
     return row
 
 
-def revoke(session: Session, row: PopupPublishableKeys) -> PopupPublishableKeys:
+def _finish(session: Session, row: PopupPublishableKeys, commit: bool) -> None:
+    """Commit and refresh, or only flush when the caller owns the transaction."""
+    if commit:
+        session.commit()
+        session.refresh(row)
+    else:
+        session.flush()
+
+
+def revoke(
+    session: Session, row: PopupPublishableKeys, *, commit: bool = True
+) -> PopupPublishableKeys:
     row.revoked_at = datetime.now(UTC)
     session.add(row)
-    session.commit()
-    session.refresh(row)
+    _finish(session, row, commit)
     return row
