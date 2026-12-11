@@ -7,17 +7,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 // ---------------------------------------------------------------------------
 
 const mockReplace = vi.fn()
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: vi.fn(),
-    replace: mockReplace,
-    back: vi.fn(),
-    forward: vi.fn(),
-    refresh: vi.fn(),
-    prefetch: vi.fn(),
-  }),
-  useParams: () => ({ popupSlug: "festival" }),
-}))
+vi.mock("next/navigation", async () => {
+  const { createRouterMock } = await import("@/test/navigation")
+  return {
+    useRouter: () => createRouterMock({ replace: mockReplace }),
+    useParams: () => ({ popupSlug: "festival" }),
+  }
+})
 
 let mockCity: { id: string; slug: string; status: string } | null = null
 vi.mock("@/providers/cityProvider", () => ({

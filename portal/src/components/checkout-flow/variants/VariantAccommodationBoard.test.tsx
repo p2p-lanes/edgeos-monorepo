@@ -9,7 +9,6 @@
  * never becomes a behavioural one.
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {
   fireEvent,
   render,
@@ -17,9 +16,9 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { NO_BUYER_IDENTITY } from "@/lib/buyerIdentity"
+import { TestQueryProvider } from "@/test/query"
 
 const listPortalAccommodations = vi.fn()
 const checkPortalAccommodationAvailability = vi.fn()
@@ -183,13 +182,6 @@ function chosen() {
   }
 }
 
-function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-}
-
 function renderStep(templateConfig: Record<string, unknown> | null = null) {
   return render(
     <VariantAccommodationBooking
@@ -197,7 +189,7 @@ function renderStep(templateConfig: Record<string, unknown> | null = null) {
       stepType="housing"
       templateConfig={templateConfig}
     />,
-    { wrapper },
+    { wrapper: TestQueryProvider },
   )
 }
 

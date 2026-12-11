@@ -1,8 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, renderHook, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 import { EventParticipantsService } from "@/client"
+import { TestQueryProvider } from "@/test/query"
 import { useCanRsvp } from "./useCanRsvp"
 
 vi.mock("@/client", () => ({
@@ -21,13 +20,9 @@ it.each([
   vi.mocked(
     EventParticipantsService.getPortalRsvpEligibility,
   ).mockResolvedValue({ allowed: reason === null, reason })
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+  const { result } = renderHook(() => useCanRsvp(), {
+    wrapper: TestQueryProvider,
   })
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  )
-  const { result } = renderHook(() => useCanRsvp(), { wrapper })
   await waitFor(() => expect(result.current.isLoading).toBe(false))
   expect(result.current.canRsvp).toBe(reason === null)
   expect(result.current.reason).toBe(reason)

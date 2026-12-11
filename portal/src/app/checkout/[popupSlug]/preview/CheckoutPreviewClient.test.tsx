@@ -5,12 +5,12 @@
  * after an origin allowlist that needed some silently disabled the feature on
  * every deployment that lacked it.
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { type CheckoutRuntimeResponse, CheckoutService } from "@/client"
 import { PREVIEW_MESSAGE_SOURCE } from "@/lib/checkout-preview"
+import { renderWithQueryClient } from "@/test/query"
 import CheckoutPreviewClient from "./CheckoutPreviewClient"
 
 const runtimeProps = vi.hoisted(() => vi.fn())
@@ -45,14 +45,7 @@ vi.mock("../CheckoutShell", () => ({
 const getFlowRuntime = vi.mocked(CheckoutService.getFlowRuntime)
 
 function renderPreview() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
-    <QueryClientProvider client={client}>
-      <CheckoutPreviewClient popupSlug="amanita" />
-    </QueryClientProvider>,
-  )
+  return renderWithQueryClient(<CheckoutPreviewClient popupSlug="amanita" />)
 }
 
 /** A real second window, so `MessageEvent.source` is a genuine WindowProxy. */

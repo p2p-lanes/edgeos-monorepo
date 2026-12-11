@@ -1,6 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
+import { createTestQueryClient, renderWithQueryClient } from "@/test/query"
 import PortalThankYouPage from "./page"
 
 const confirmPayment = vi.hoisted(() => vi.fn())
@@ -39,14 +39,9 @@ vi.mock("react-i18next", () => ({
 }))
 
 function renderPage() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  return renderWithQueryClient(<PortalThankYouPage />, {
+    queryClient: createTestQueryClient({ queries: { gcTime: 0 } }),
   })
-  return render(
-    <QueryClientProvider client={client}>
-      <PortalThankYouPage />
-    </QueryClientProvider>,
-  )
 }
 
 describe("PortalThankYouPage", () => {

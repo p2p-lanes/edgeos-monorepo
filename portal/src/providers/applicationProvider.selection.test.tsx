@@ -10,10 +10,10 @@
  *
  * These cases pin the replacement: name the door, or get nothing.
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
+import { TestQueryProvider } from "@/test/query"
 
 vi.mock("@/hooks/useGetApplications", () => ({
   useApplicationsQuery: () => ({ data: MOCK_APPLICATIONS }),
@@ -52,13 +52,10 @@ const MOCK_APPLICATIONS = [
 ]
 
 function wrapper({ children }: { children: ReactNode }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
   return (
-    <QueryClientProvider client={queryClient}>
+    <TestQueryProvider>
       <ApplicationProvider>{children}</ApplicationProvider>
-    </QueryClientProvider>
+    </TestQueryProvider>
   )
 }
 

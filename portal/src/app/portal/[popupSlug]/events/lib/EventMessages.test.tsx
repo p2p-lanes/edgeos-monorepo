@@ -1,13 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { EventMessagesService } from "@/client"
+import { renderWithQueryClient } from "@/test/query"
 import { EventMessages } from "./EventMessages"
 
 vi.mock("@/client", () => ({
@@ -33,18 +27,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 function mount(canSend = true) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  return render(
-    <QueryClientProvider client={client}>
-      <EventMessages
-        eventId="event-1"
-        occurrenceStart="2026-10-09T01:00:00Z"
-        timezone="UTC"
-        canSend={canSend}
-      />
-    </QueryClientProvider>,
+  return renderWithQueryClient(
+    <EventMessages
+      eventId="event-1"
+      occurrenceStart="2026-10-09T01:00:00Z"
+      timezone="UTC"
+      canSend={canSend}
+    />,
   )
 }
 

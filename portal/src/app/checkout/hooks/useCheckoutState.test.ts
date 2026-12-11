@@ -1,12 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import { createElement, type ReactNode } from "react"
 import { vi } from "vitest"
 import {
   ApiError,
   type ApplicationPortalPublic,
   ApplicationsService,
 } from "@/client"
+import { createQueryWrapper, createTestQueryClient } from "@/test/query"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 import useCheckoutState, {
   buildCheckoutApplicationMutationPayload,
@@ -251,22 +250,9 @@ describe("upsertCheckoutApplication", () => {
 
 describe("useCheckoutState update flow identity", () => {
   function createQueryClient() {
-    return new QueryClient({
-      defaultOptions: {
-        queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
-        mutations: { retry: false },
-      },
+    return createTestQueryClient({
+      queries: { staleTime: Number.POSITIVE_INFINITY },
     })
-  }
-
-  function createWrapper(queryClient: QueryClient) {
-    return function Wrapper({ children }: { children: ReactNode }) {
-      return createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        children,
-      )
-    }
   }
 
   beforeEach(() => vi.clearAllMocks())
@@ -298,7 +284,7 @@ describe("useCheckoutState update flow identity", () => {
           salesFlowId: "flow-partner",
           schema,
         }),
-      { wrapper: createWrapper(queryClient) },
+      { wrapper: createQueryWrapper(queryClient) },
     )
 
     await act(async () => result.current.handleSubmit({}))
@@ -332,7 +318,7 @@ describe("useCheckoutState update flow identity", () => {
           salesFlowId: "flow-partner",
           schema,
         }),
-      { wrapper: createWrapper(queryClient) },
+      { wrapper: createQueryWrapper(queryClient) },
     )
 
     act(() => result.current.joinGroupAsApplicant())

@@ -1,6 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { renderWithQueryClient } from "@/test/query"
 import ProfileCompletionReminder from "./ProfileCompletionReminder"
 
 const mocks = vi.hoisted(() => ({
@@ -27,16 +27,11 @@ vi.mock("react-i18next", () => ({
 }))
 
 function renderReminder() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const tree = () => (
-    <QueryClientProvider client={queryClient}>
-      <ProfileCompletionReminder />
-    </QueryClientProvider>
-  )
-  const view = render(tree())
-  return { ...view, rerenderWithProvider: () => view.rerender(tree()) }
+  const view = renderWithQueryClient(<ProfileCompletionReminder />)
+  return {
+    ...view,
+    rerenderWithProvider: () => view.rerender(<ProfileCompletionReminder />),
+  }
 }
 
 afterEach(() => {

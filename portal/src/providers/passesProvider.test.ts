@@ -12,6 +12,7 @@ import {
   rebuildRecipientPasses,
   restoreRecipientDrafts,
 } from "@/providers/passesProvider"
+import { makeProduct } from "@/test/factories"
 import type { AttendeePassState } from "@/types/Attendee"
 import type { CheckoutRecipientPassState } from "@/types/checkout"
 import type { ProductsPass } from "@/types/Products"
@@ -22,28 +23,10 @@ vi.mock("@/hooks/useGetPurchases", () => ({ usePurchasesQuery: vi.fn() }))
 vi.mock("@/providers/cityProvider", () => ({ useCityProvider: vi.fn() }))
 vi.mock("@/providers/discountProvider", () => ({ useDiscount: vi.fn() }))
 
-// ---------------------------------------------------------------------------
-// Helper that correctly propagates null (createProduct uses ?? which replaces null)
-// ---------------------------------------------------------------------------
 function makePassProduct(
   overrides: Partial<ProductsPass> & { duration_type: string },
 ): ProductsPass {
-  return {
-    id: overrides.id ?? "pass-1",
-    tenant_id: "tenant-1",
-    name: overrides.name ?? "Pass",
-    slug: overrides.slug ?? "pass",
-    popup_id: "popup-1",
-    attendee_category_id: null,
-    category: "ticket",
-    is_active: overrides.is_active ?? true,
-    price: overrides.price ?? 100,
-    compare_price: null,
-    // Explicitly keep null when provided (createProduct helper replaces null via ??)
-    max_per_order:
-      "max_per_order" in overrides ? (overrides.max_per_order ?? null) : 1,
-    ...overrides,
-  } as ProductsPass
+  return makeProduct({ id: "pass-1", name: "Pass", slug: "pass", ...overrides })
 }
 
 // ---------------------------------------------------------------------------
@@ -187,25 +170,6 @@ describe("buildBaseAttendeePasses — full/month pass quantity initialization", 
   })
 })
 
-function createProduct(overrides: Partial<ProductsPass>): ProductsPass {
-  return {
-    id: overrides.id ?? "product-1",
-    tenant_id: overrides.tenant_id ?? "tenant-1",
-    name: overrides.name ?? "Product",
-    slug: overrides.slug ?? "product",
-    popup_id: overrides.popup_id ?? "popup-1",
-    attendee_category_id: overrides.attendee_category_id ?? null,
-    category: overrides.category ?? "ticket",
-    duration_type: overrides.duration_type ?? "week",
-    is_active: overrides.is_active ?? true,
-    price: overrides.price ?? 100,
-    quantity: overrides.quantity,
-    purchased: overrides.purchased,
-    max_per_order: overrides.max_per_order ?? 1,
-    compare_price: overrides.compare_price ?? null,
-  } as ProductsPass
-}
-
 describe("buildBaseAttendeePasses", () => {
   it("projects a purchase keyed by the persisted attendee ID as purchased", () => {
     const attendee = {
@@ -213,7 +177,7 @@ describe("buildBaseAttendeePasses", () => {
       human_id: "human-1",
       category: "main",
     } as AttendeePassState
-    const product = createProduct({ id: "direct-ticket" })
+    const product = makeProduct({ id: "direct-ticket" })
     const purchasesMap = buildPurchasesMap([
       {
         attendee_id: "attendee-1",
@@ -249,7 +213,7 @@ describe("buildBaseAttendeePasses", () => {
       { id: "attendee-1", category: "main" },
     ] as AttendeePassState[]
     const activeCatalogProducts = [
-      createProduct({ id: "active-ticket", name: "Active Ticket" }),
+      makeProduct({ id: "active-ticket", name: "Active Ticket" }),
     ]
     const purchasesMap = buildPurchasesMap([
       {
@@ -257,7 +221,7 @@ describe("buildBaseAttendeePasses", () => {
         attendee_name: "Main Attendee",
         attendee_category: "main",
         products: [
-          createProduct({
+          makeProduct({
             id: "inactive-ticket",
             name: "Inactive Ticket",
             is_active: false,
@@ -307,7 +271,7 @@ describe("recipient draft restoration", () => {
       [],
       companionDraft,
       "popup-1",
-      [createProduct({ id: "spouse-pass" })],
+      [makeProduct({ id: "spouse-pass" })],
       0,
       new Map(),
       CHECKOUT_MODE.PASS_SYSTEM,
@@ -330,7 +294,7 @@ describe("recipient draft restoration", () => {
   })
 
   it("preserves a local draft through structural rebuilds and dedupes a restored snapshot", () => {
-    const firstProduct = createProduct({ id: "spouse-pass" })
+    const firstProduct = makeProduct({ id: "spouse-pass" })
     const current = projectRecipientDraft(
       [],
       companionDraft,
@@ -353,7 +317,7 @@ describe("recipient draft restoration", () => {
         },
       ],
       "popup-1",
-      [firstProduct, createProduct({ id: "meal-pass" })],
+      [firstProduct, makeProduct({ id: "meal-pass" })],
       10,
       new Map(),
       CHECKOUT_MODE.PASS_SYSTEM,
@@ -413,8 +377,8 @@ describe("recipient draft restoration", () => {
       name: "Alex Buyer",
       category: "main",
       products: [
-        createProduct({ id: "recipient-ticket", quantity: 1 }),
-        createProduct({ id: "legacy-ticket", quantity: 1 }),
+        makeProduct({ id: "recipient-ticket", quantity: 1 }),
+        makeProduct({ id: "legacy-ticket", quantity: 1 }),
       ],
     } as CheckoutRecipientPassState
     const recipient = {
@@ -495,13 +459,13 @@ describe("recipient draft restoration", () => {
 // A product with attendee_category="kid" should be visible for an attendee with category="main".
 describe("mergeAvailableAndPurchasedProducts — attendee_category filter removal", () => {
   it("includes active products regardless of attendee_category mismatch", () => {
-    const kidProduct = createProduct({
+    const kidProduct = makeProduct({
       id: "kid-ticket",
       name: "Kid Ticket",
       attendee_category_id: "cat-kid",
       is_active: true,
     })
-    const mainProduct = createProduct({
+    const mainProduct = makeProduct({
       id: "main-ticket",
       name: "Main Ticket",
       attendee_category_id: null,
@@ -521,17 +485,17 @@ describe("mergeAvailableAndPurchasedProducts — attendee_category filter remova
 
   it("includes active products for all attendee categories when filter is removed", () => {
     const products = [
-      createProduct({
+      makeProduct({
         id: "p-main",
         attendee_category_id: null,
         is_active: true,
       }),
-      createProduct({
+      makeProduct({
         id: "p-spouse",
         attendee_category_id: "cat-spouse",
         is_active: true,
       }),
-      createProduct({
+      makeProduct({
         id: "p-kid",
         attendee_category_id: "cat-kid",
         is_active: true,
@@ -546,12 +510,12 @@ describe("mergeAvailableAndPurchasedProducts — attendee_category filter remova
   })
 
   it("still excludes inactive products from the active catalog", () => {
-    const inactiveProduct = createProduct({
+    const inactiveProduct = makeProduct({
       id: "inactive-kid",
       attendee_category_id: "cat-kid",
       is_active: false,
     })
-    const activeProduct = createProduct({
+    const activeProduct = makeProduct({
       id: "active-main",
       attendee_category_id: null,
       is_active: true,

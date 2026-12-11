@@ -1,8 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { createElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { renderWithQueryClient } from "@/test/query"
 import { EventCheckInQr } from "./EventCheckInQr"
 
 const getPortalEventCheckInLink = vi.fn()
@@ -39,19 +38,13 @@ const URL_FOR_EVENT =
 function renderPanel(
   props: Partial<Parameters<typeof EventCheckInQr>[0]> = {},
 ) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client: queryClient }, children)
-  return render(
+  return renderWithQueryClient(
     createElement(EventCheckInQr, {
       eventId: "event-1",
       occurrenceStart: null,
       canManage: true,
       ...props,
     }),
-    { wrapper },
   )
 }
 

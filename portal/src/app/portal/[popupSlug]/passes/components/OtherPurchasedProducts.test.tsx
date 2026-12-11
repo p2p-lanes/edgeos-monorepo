@@ -1,16 +1,14 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PaymentsService } from "@/client"
 import en from "@/i18n/locales/en.json"
+import { renderWithQueryClient } from "@/test/query"
 import type { OtherPurchasedProduct } from "../otherProductsProjection"
 import { OtherPurchasedProducts } from "./OtherPurchasedProducts"
 
@@ -72,18 +70,11 @@ const twoShirts = [
 ]
 
 function renderProducts(products: OtherPurchasedProduct[]) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  )
-  return render(
+  return renderWithQueryClient(
     <OtherPurchasedProducts
       products={products}
       paymentsHref="/portal/demo/orders"
     />,
-    { wrapper },
   )
 }
 

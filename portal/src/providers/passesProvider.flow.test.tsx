@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -11,6 +11,7 @@ import {
 } from "@/client"
 import { useProductsQuery } from "@/hooks/useProductsQuery"
 import { queryKeys } from "@/lib/query-keys"
+import { createTestQueryClient } from "@/test/query"
 import type { AttendeePassState } from "@/types/Attendee"
 import type { ProductsPass } from "@/types/Products"
 import PassesProvider, { usePassesProvider } from "./passesProvider"
@@ -35,7 +36,7 @@ const QueryWrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={client}>{children}</QueryClientProvider>
 )
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = createTestQueryClient()
   vi.spyOn(ProductsService, "listPortalProducts").mockResolvedValue({
     results: [],
   } as never)

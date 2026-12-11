@@ -1,7 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { createQueryWrapper, createTestQueryClient } from "@/test/query"
 import type { AttendeeDirectory } from "@/types/Attendee"
 import useGetData from "./useGetData"
 
@@ -41,12 +40,8 @@ const attendee: AttendeeDirectory = {
 }
 
 function renderDirectory() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  )
+  const queryClient = createTestQueryClient()
+  const wrapper = createQueryWrapper(queryClient)
   return { ...renderHook(() => useGetData(), { wrapper }), queryClient }
 }
 
