@@ -71,6 +71,7 @@ ApiKeyScope = Literal[
     "badges:read",
     "badges:write",
     "directory:read",
+    "audit_logs:read",
 ]
 
 # Union used for TokenPayload.scopes — accepts both universes.
@@ -111,7 +112,8 @@ THIRD_PARTY_API_KEY_SCOPES_MAX: frozenset[str] = frozenset(
 )
 
 # Full admin scope universe. Explicitly EXCLUDES: email_templates, users,
-# tenants, tenants:credentials, popup_reviewers, payments:write.
+# tenants, tenants:credentials, popup_reviewers, payments:write, credit grants
+# and event admin notes.
 ADMIN_API_KEY_SCOPES: frozenset[str] = frozenset(
     {
         "events:read",
@@ -144,6 +146,7 @@ ADMIN_API_KEY_SCOPES: frozenset[str] = frozenset(
         "translations:write",
         "badges:read",
         "badges:write",
+        "audit_logs:read",
     }
 )
 

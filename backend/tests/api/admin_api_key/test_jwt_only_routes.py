@@ -19,6 +19,7 @@ from sqlmodel import Session
 
 from app.api.api_key import crud as api_key_crud
 from app.api.api_key.models import ApiKeys
+from app.api.audit_log.models import AuditLog
 from app.api.popup.models import Popups
 from app.api.tenant.models import Tenants
 from app.api.track.models import Tracks
@@ -141,8 +142,7 @@ class TestRoleGuardedRoutes:
         """A key bound to tenant A must not open a tenant B session via X-Tenant-Id."""
         raw = superadmin_api_key_factory(ALL_SCOPES)
         resp = client.get(
-            "/api/v1/sales-flows",
-            params={"popup_id": str(popup_tenant_b.id)},
+            "/api/v1/outbound-webhooks",
             headers={**_bearer(raw), "X-Tenant-Id": str(tenant_b.id)},
         )
         assert resp.status_code == 403, resp.text
@@ -151,7 +151,7 @@ class TestRoleGuardedRoutes:
     @pytest.mark.parametrize(
         ("method", "path"),
         [
-            ("GET", "/api/v1/sales-flows"),  # CurrentOperator
+            ("GET", "/api/v1/sales-flows/readiness"),  # CurrentOperator
             ("POST", "/api/v1/sales-flows"),  # CurrentWriter
             ("POST", "/api/v1/attendees/check-in/ABC123"),  # CurrentCheckInOperator
             ("GET", "/api/v1/users/me"),  # CurrentUser
@@ -269,6 +269,119 @@ class TestScopedRoutesStillAcceptKeys:
             db.commit()
 
 
+class TestJwtOnlySensitiveRoutes:
+    @pytest.mark.parametrize("method", ["GET", "PUT"])
+    def test_admin_key_cannot_touch_event_admin_notes(
+        self,
+        client: TestClient,
+        admin_api_key_factory,
+        method: str,
+    ) -> None:
+        _, raw = admin_api_key_factory(scopes=ALL_SCOPES)
+        resp = client.request(
+            method,
+            f"/api/v1/events/{uuid.uuid4()}/admin-notes",
+            json={"admin_notes": "x"},
+            headers=_bearer(raw),
+        )
+        assert resp.status_code == 403, resp.text
+        assert resp.json()["detail"] == JWT_ONLY_DETAIL
+
+
+class TestRoleOrApiKeyRoutes:
+    """Routes open to scoped keys that keep their own JWT role rule."""
+
+    @pytest.mark.parametrize(
+        ("path", "scope", "other_scope"),
+        [
+            ("/api/v1/audit-logs", "audit_logs:read", "applications:read"),
+            ("/api/v1/sales-flows", "products:read", "products:write"),
+            (
+                "/api/v1/applications/{random}/comments",
+                "applications:read",
+                "humans:read",
+            ),
+            (
+                "/api/v1/applications/{random}/reviews",
+                "applications:read",
+                "humans:read",
+            ),
+            ("/api/v1/humans/{random}/comments", "humans:read", "applications:read"),
+        ],
+    )
+    def test_key_needs_the_scope(
+        self,
+        client: TestClient,
+        admin_api_key_factory,
+        popup_tenant_a: Popups,
+        path: str,
+        scope: str,
+        other_scope: str,
+    ) -> None:
+        url = path.format(random=uuid.uuid4())
+        params = {"popup_id": str(popup_tenant_a.id)}
+        _, with_scope = admin_api_key_factory(scopes=[scope])
+        resp = client.get(url, params=params, headers=_bearer(with_scope))
+        # 404 for the random ids: authorization passed, the row does not exist.
+        assert resp.status_code in (200, 404), resp.text
+
+        _, without_scope = admin_api_key_factory(scopes=[other_scope])
+        resp = client.get(url, params=params, headers=_bearer(without_scope))
+        assert resp.status_code == 403, resp.text
+        assert "lacks required scope" in resp.json()["detail"]
+
+    def test_audit_logs_key_sees_only_its_tenant(
+        self,
+        client: TestClient,
+        db: Session,
+        superadmin_api_key_factory,
+        tenant_a: Tenants,
+        tenant_b: Tenants,
+    ) -> None:
+        marker = f"audit-{uuid.uuid4().hex[:8]}"
+        rows = [
+            AuditLog(
+                tenant_id=tenant.id,
+                source="test",
+                actor_type="system",
+                action="test.event",
+                entity_type="test",
+                entity_label=f"{marker}-{label}",
+            )
+            for tenant, label in ((tenant_a, "a"), (tenant_b, "b"))
+        ]
+        for row in rows:
+            db.add(row)
+        db.commit()
+        try:
+            raw = superadmin_api_key_factory(["audit_logs:read"])
+            resp = client.get(
+                "/api/v1/audit-logs",
+                params={"search": marker},
+                headers={**_bearer(raw), "X-Tenant-Id": str(tenant_b.id)},
+            )
+            assert resp.status_code == 200, resp.text
+            labels = {r["entity_label"] for r in resp.json()["results"]}
+            assert labels == {f"{marker}-a"}
+        finally:
+            for row in rows:
+                db.delete(db.get(AuditLog, row.id))
+            db.commit()
+
+    def test_audit_logs_jwt_still_requires_admin(
+        self,
+        client: TestClient,
+        operator_token_tenant_a: str,
+        admin_token_tenant_a: str,
+    ) -> None:
+        resp = client.get(
+            "/api/v1/audit-logs", headers=_bearer(operator_token_tenant_a)
+        )
+        assert resp.status_code == 403, resp.text
+        resp = client.get("/api/v1/audit-logs", headers=_bearer(admin_token_tenant_a))
+        assert resp.status_code == 200, resp.text
+
+
 def _dependency_calls(route: APIRoute) -> set:
     calls: set = set()
     pending = list(route.dependant.dependencies)
@@ -282,8 +395,10 @@ def _dependency_calls(route: APIRoute) -> set:
 _SCOPE_AWARE_FACTORIES = (
     "CurrentAdminOrApiKey.",
     "CurrentCheckInOrApiKey.",
+    "CurrentRoleOrApiKey.",
     "get_admin_or_api_key_tenant_session.",
     "get_check_in_or_api_key_tenant_session.",
+    "get_role_or_api_key_tenant_session.",
 )
 
 

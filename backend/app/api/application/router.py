@@ -69,10 +69,11 @@ from app.core.dependencies.users import (
     CurrentAdmin,
     CurrentHuman,
     CurrentOperator,
-    CurrentUser,
     HumanTenantSession,
     SessionDep,
     TenantSession,
+    UserOrApiKey_ApplicationsRead,
+    UserOrApiKeySession_ApplicationsRead,
     needs,
 )
 from app.services.email_helpers import send_application_status_email
@@ -2017,8 +2018,8 @@ def _get_application_in_tenant_or_404(db, application_id: uuid.UUID, current_use
 )
 async def list_application_comments(
     application_id: uuid.UUID,
-    db: TenantSession,
-    current_user: CurrentUser,
+    db: UserOrApiKeySession_ApplicationsRead,
+    current_user: UserOrApiKey_ApplicationsRead,
 ) -> ListModel[ApplicationCommentPublic]:
     """List an application's comments, oldest first."""
     _get_application_in_tenant_or_404(db, application_id, current_user)
