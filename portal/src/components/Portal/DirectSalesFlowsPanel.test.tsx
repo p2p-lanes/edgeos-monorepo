@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { SalesFlowsService } from "@/client"
+import { renderWithQueryClient } from "@/test/query"
 import { DirectSalesFlowsPanel } from "./DirectSalesFlowsPanel"
 
 vi.mock("@/client", () => ({
@@ -21,15 +21,6 @@ vi.mock("next/link", () => ({
   ),
 }))
 
-function renderWithClient(ui: ReactNode) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
-  )
-}
-
 describe("DirectSalesFlowsPanel", () => {
   it("renders nothing when there are no listed direct sales options", async () => {
     vi.mocked(SalesFlowsService.listPortalDirectSalesFlows).mockResolvedValue({
@@ -37,7 +28,7 @@ describe("DirectSalesFlowsPanel", () => {
       paging: { offset: 0, limit: 0, total: 0 },
     } as never)
 
-    const { container } = renderWithClient(
+    const { container } = renderWithQueryClient(
       <DirectSalesFlowsPanel popupSlug="my-event" popupId="popup-1" />,
     )
 
@@ -56,7 +47,7 @@ describe("DirectSalesFlowsPanel", () => {
       paging: { offset: 0, limit: 2, total: 2 },
     } as never)
 
-    renderWithClient(
+    renderWithQueryClient(
       <DirectSalesFlowsPanel popupSlug="my-event" popupId="popup-1" />,
     )
 

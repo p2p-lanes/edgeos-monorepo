@@ -1,29 +1,13 @@
 import { act, renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import type { ProductsPass } from "@/types/Products"
+import { makeBareProduct } from "@/test/factories"
 import { usePatronSelection } from "./usePatronSelection"
-
-function makeProduct(
-  overrides: Partial<ProductsPass> & { id: string; category: string },
-): ProductsPass {
-  const { id, category, ...rest } = overrides
-  return {
-    name: id,
-    is_active: true,
-    price: 10,
-    compare_price: null,
-    max_quantity: null,
-    ...rest,
-    id,
-    category,
-  } as unknown as ProductsPass
-}
 
 describe("usePatronSelection — id-lookup against full active product list", () => {
   it("setPatronAmount resolves product with category='donations' via id from full list", () => {
     const allActiveProducts = [
-      makeProduct({ id: "pat1", category: "donations" }),
-      makeProduct({ id: "pat2", category: "patreon" }),
+      makeBareProduct({ id: "pat1", category: "donations" }),
+      makeBareProduct({ id: "pat2", category: "patreon" }),
     ]
     const { result } = renderHook(() => usePatronSelection(allActiveProducts))
 
@@ -37,7 +21,9 @@ describe("usePatronSelection — id-lookup against full active product list", ()
   })
 
   it("returns without updating when productId matches no product (graceful fail)", () => {
-    const allActiveProducts = [makeProduct({ id: "pat1", category: "patreon" })]
+    const allActiveProducts = [
+      makeBareProduct({ id: "pat1", category: "patreon" }),
+    ]
     const { result } = renderHook(() => usePatronSelection(allActiveProducts))
 
     act(() => {
@@ -48,7 +34,9 @@ describe("usePatronSelection — id-lookup against full active product list", ()
   })
 
   it("clearPatron sets patron to null", () => {
-    const allActiveProducts = [makeProduct({ id: "pat1", category: "patreon" })]
+    const allActiveProducts = [
+      makeBareProduct({ id: "pat1", category: "patreon" }),
+    ]
     const { result } = renderHook(() => usePatronSelection(allActiveProducts))
 
     act(() => {
@@ -63,7 +51,9 @@ describe("usePatronSelection — id-lookup against full active product list", ()
   })
 
   it("marks isCustomAmount correctly", () => {
-    const allActiveProducts = [makeProduct({ id: "pat1", category: "patreon" })]
+    const allActiveProducts = [
+      makeBareProduct({ id: "pat1", category: "patreon" }),
+    ]
     const { result } = renderHook(() => usePatronSelection(allActiveProducts))
 
     act(() => {

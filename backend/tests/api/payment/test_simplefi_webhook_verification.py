@@ -29,7 +29,7 @@ from tests._simplefi import (
     TEST_SIMPLEFI_MERCHANT_ID,
     simplefi_test_api_key,
 )
-from tests.api.payment.test_integration_stock_lifecycle import (
+from tests.api.payment.test_stock_restoration import (
     _make_direct_popup,
     _make_payment_with_product,
     _make_product,

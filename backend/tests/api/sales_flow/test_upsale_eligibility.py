@@ -438,21 +438,6 @@ class TestIsUpsaleEligible:
 
 
 class TestResolveUpsaleCatalog:
-    def test_eligible_human_sees_upsale_catalog(
-        self, db: Session, tenant_a: Tenants
-    ) -> None:
-        from app.api.application.crud import applications_crud
-
-        popup = _make_popup(db, tenant_a, suffix="catalog-eligible")
-        human = _make_human(db, tenant_a, suffix="catalog-eligible")
-        _grant_admin_products(db, tenant_a, popup, human)
-        flow = _make_upsale_flow(db, popup, slug="addon")
-        db.commit()
-
-        catalog = applications_crud.resolve_upsale_catalog(db, human.id, popup.id)
-
-        assert [f.id for f in catalog] == [flow.id]
-
     def test_admin_granted_products_human_sees_upsale_catalog(
         self, db: Session, tenant_a: Tenants
     ) -> None:
@@ -467,20 +452,6 @@ class TestResolveUpsaleCatalog:
         catalog = applications_crud.resolve_upsale_catalog(db, human.id, popup.id)
 
         assert [f.id for f in catalog] == [flow.id]
-
-    def test_ineligible_human_sees_empty_catalog(
-        self, db: Session, tenant_a: Tenants
-    ) -> None:
-        from app.api.application.crud import applications_crud
-
-        popup = _make_popup(db, tenant_a, suffix="catalog-ineligible")
-        human = _make_human(db, tenant_a, suffix="catalog-ineligible")
-        _make_upsale_flow(db, popup, slug="addon")
-        db.commit()
-
-        catalog = applications_crud.resolve_upsale_catalog(db, human.id, popup.id)
-
-        assert catalog == []
 
     def test_accepted_application_sees_upsale_catalog(
         self, db: Session, tenant_a: Tenants

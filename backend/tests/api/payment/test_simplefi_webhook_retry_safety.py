@@ -26,13 +26,14 @@ from app.api.audit_log.constants import AuditAction, AuditEntityType
 from app.api.audit_log.models import AuditLog
 from app.api.human.models import Humans
 from app.api.payment.crud import payments_crud
-from app.api.payment.models import PaymentInstallments, Payments
+from app.api.payment.models import PaymentInstallments, PaymentProducts, Payments
 from app.api.payment.router import (
     _handle_regular_payment,
     _process_webhook_once,
     confirm_my_payment,
 )
 from app.api.payment.schemas import PaymentStatus, SimpleFIWebhookPayload
+from app.api.product.models import Products
 from app.api.shared.enums import UserRole
 from app.api.user.models import Users
 from app.core import redis as redis_module
@@ -868,6 +869,31 @@ def test_regular_payment_not_approved_records_expiry(db, purchase) -> None:
     assert entry.details["previous_status"] == PaymentStatus.PENDING.value
     assert entry.details["event_type"] == "new_payment"
     assert entry.details["provider_status"] == "canceled"
+
+
+@pytest.mark.parametrize("event_type", ["new_payment", "new_card_payment"])
+def test_regular_payment_not_approved_returns_the_held_stock_once(
+    db, purchase, event_type: str
+) -> None:
+    """A pending payment holds its units; the provider's refusal gives them back.
+
+    Guards the handler going through ``update_status`` (which restores stock)
+    rather than a plain field update, and doing so once across redelivery.
+    """
+    line = db.get(PaymentProducts, purchase.line_id)
+    product = db.get(Products, line.product_id)
+    product.total_stock_cap = 10
+    product.total_stock_remaining = 9  # the pending line's held unit
+    db.commit()
+    body = _payment_body(event_type, purchase.external_id, status="canceled")
+    payload = SimpleFIWebhookPayload(**body)
+
+    for _ in range(2):
+        asyncio.run(_handle_regular_payment(payload, db))
+
+    db.expire_all()
+    assert _status(db, purchase.payment_id) == PaymentStatus.EXPIRED.value
+    assert db.get(Products, product.id).total_stock_remaining == 10
 
 
 def test_plan_cancellation_records_audit_entry_once(

@@ -1,14 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
+import { renderWithQueryClient } from "@/test/query"
 import { PopupCheckoutContent } from "./PopupCheckoutContent"
-
-function renderWithClient(ui: ReactNode) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
 
 const mockReplace = vi.fn()
 const mockUseQueryClient = vi.fn()
@@ -215,7 +208,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       isLoading: false,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -251,7 +244,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       isLoading: false,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -281,7 +274,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       isLoading: false,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -304,7 +297,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       setCheckoutState,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={directPopup as never}
         background={{ className: "bg" }}
@@ -332,7 +325,7 @@ describe("PopupCheckoutContent application schema gating", () => {
     })
     mockGetRelevantApplication.mockReturnValue({ status: "in review" })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -364,7 +357,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       status: "approved",
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={directPopup as never}
         background={{ className: "bg" }}
@@ -401,7 +394,7 @@ describe("PopupCheckoutContent application schema gating", () => {
           },
     )
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}

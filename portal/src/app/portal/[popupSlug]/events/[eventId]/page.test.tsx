@@ -1,17 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { createInstance } from "i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import en from "@/i18n/locales/en.json"
 import es from "@/i18n/locales/es.json"
 import is from "@/i18n/locales/is.json"
 import zh from "@/i18n/locales/zh.json"
+import { renderWithQueryClient } from "@/test/query"
 
 const mocks = vi.hoisted(() => ({
   search: "",
@@ -115,15 +109,7 @@ function event(overrides: Record<string, unknown> = {}) {
 }
 
 function renderPage() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  render(
-    <QueryClientProvider client={client}>
-      <EventDetailPage />
-    </QueryClientProvider>,
-  )
-  return client
+  return renderWithQueryClient(<EventDetailPage />).queryClient
 }
 
 afterEach(cleanup)

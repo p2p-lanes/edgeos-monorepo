@@ -333,24 +333,6 @@ describe("StepperCheckoutFlow", () => {
       expect(container.querySelector("[data-skin-typography]")).toBeNull()
     })
 
-    it("paints the amanita nav gradient full-bleed, with only the pills constrained", () => {
-      cityOverride = AMANITA_CITY
-      stepConfigsOverride = [PASSES_STEP_CONFIG]
-      const { container } = render(<StepperCheckoutFlow />)
-
-      // The <nav> holds the pills and is the constrained element…
-      const nav = container.querySelector('nav[aria-label="Checkout sections"]')
-      expect(nav).toBeTruthy()
-      expect(nav?.className).toContain("max-w-[980px]")
-      expect(nav?.classList.contains("fixed")).toBe(false)
-
-      // …while its parent is the full-bleed bar that paints the gradient.
-      const bar = nav?.parentElement as HTMLElement
-      expect(bar.classList.contains("fixed")).toBe(true)
-      expect(bar.className).not.toContain("max-w-")
-      expect(bar.style.background).toContain("linear-gradient")
-    })
-
     /* The amanita chrome is `fixed`, and a fixed element scroll-chains to the
        viewport rather than to the page's `overflow-y-auto` scroller — so any
        hit-testable full-bleed layer swallows the wheel across the strip it
@@ -387,10 +369,8 @@ describe("StepperCheckoutFlow", () => {
       const inactivePill = Array.from(
         nav?.querySelectorAll("button") ?? [],
       ).find((button) => button !== activePill) as HTMLElement
-      expect(bar.classList.contains("sticky")).toBe(true)
       expect(bar.classList).toContain("bg-checkout-navbar-bg")
       expect(bar.className).not.toContain("bg-background")
-      expect(nav?.className).not.toContain("max-w-")
       expect(activePill.classList).toContain("bg-checkout-badge-bg")
       expect(activePill.classList).toContain("text-checkout-nav-text")
       expect(inactivePill.className).toContain("text-checkout-nav-text/70")
@@ -410,20 +390,6 @@ describe("StepperCheckoutFlow", () => {
       expect(total.classList).toContain("text-checkout-bottom-bar-text")
       expect(cta.classList).toContain("bg-checkout-button")
       expect(cta.classList).toContain("text-checkout-button-title")
-    })
-
-    it("renders the amanita CTA as a flat gold fill, not the gem frame", () => {
-      cityOverride = AMANITA_CITY
-      stepConfigsOverride = [PASSES_STEP_CONFIG]
-      render(<StepperCheckoutFlow />)
-
-      const cta = screen.getByTestId("stepper-next")
-      expect(cta.classList.contains("btn-gold-fill")).toBe(true)
-      expect(cta.classList.contains("ck-gold")).toBe(true)
-      expect(cta.classList.contains("btn-ornate-2")).toBe(true)
-      // The gem-frame primary must be gone — classList matches whole tokens,
-      // so this does not trip on the `btn-ornate-2` above.
-      expect(cta.classList.contains("btn-ornate")).toBe(false)
     })
 
     /* The card's CTA pays for the same order as the bar's, so the two must

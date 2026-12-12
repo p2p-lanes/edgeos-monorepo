@@ -311,33 +311,6 @@ class TestAddProductEnforcement:
 
 
 # ---------------------------------------------------------------------------
-# 4.7 _validate_product_availability must be REMOVED
-# ---------------------------------------------------------------------------
-
-
-class TestValidateProductAvailabilityRemoved:
-    """Design §1 — _validate_product_availability must be deleted."""
-
-    def test_validate_product_availability_does_not_exist(self) -> None:
-        """PaymentsCRUD must not have _validate_product_availability anymore."""
-        assert not hasattr(payments_crud, "_validate_product_availability"), (
-            "_validate_product_availability still exists on PaymentsCRUD. "
-            "It must be removed as part of Slice 2 (replaced by atomic decrement)."
-        )
-
-    def test_no_call_sites_in_payment_crud(self) -> None:
-        """No remaining call to _validate_product_availability in payment/crud.py."""
-        import inspect
-
-        import app.api.payment.crud as payment_crud_module
-
-        source = inspect.getsource(payment_crud_module)
-        assert "_validate_product_availability" not in source, (
-            "_validate_product_availability still referenced in payment/crud.py"
-        )
-
-
-# ---------------------------------------------------------------------------
 # 4.1 / 4.2  create_open_ticketing_payment enforcement
 # ---------------------------------------------------------------------------
 

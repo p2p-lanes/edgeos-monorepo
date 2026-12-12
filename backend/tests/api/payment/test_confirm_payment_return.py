@@ -11,7 +11,7 @@ from app.api.attendee.models import AttendeeProducts
 from app.api.payment.models import PaymentProducts, Payments
 from app.core.security import create_access_token
 from app.services import payment_notifications
-from tests.api.payment.test_pending_release_return import _make_human
+from tests.api.payment._pending_hold_helpers import make_human
 from tests.api.payment.test_purchase_confirmation_events import (
     approved_payment_request,
     confirmed_purchase,  # noqa: F401
@@ -89,14 +89,14 @@ def test_confirmation_requires_owner_before_provider(
     returned_payment, client, db, tenant_a, tenant_b
 ):
     payment, provider, _, headers, path, events, _ = returned_payment
-    stranger = _make_human(db, tenant_a)
+    stranger = make_human(db, tenant_a)
     db.commit()
     wrong_owner = {
         **headers,
         "Authorization": f"Bearer {create_access_token(subject=stranger.id, token_type='human')}",
     }
     assert client.post(path, headers=wrong_owner).status_code == 404
-    other_tenant_human = _make_human(db, tenant_b)
+    other_tenant_human = make_human(db, tenant_b)
     db.commit()
     other_tenant_headers = {
         "Authorization": f"Bearer {create_access_token(subject=other_tenant_human.id, token_type='human')}",

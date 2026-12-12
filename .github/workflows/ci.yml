@@ -51,7 +51,8 @@ jobs:
           SUPERADMIN: ci@example.com
           BACKOFFICE_URL: http://localhost
           PORTAL_URL: http://localhost
-        run: uv run pytest -v
+        # One worker per CPU, each with its own Postgres container.
+        run: uv run pytest -v -n auto
 
   frontend:
     name: Frontend (biome + tsc)
@@ -85,14 +86,20 @@ jobs:
       - name: Typecheck (backoffice)
         run: pnpm --filter backoffice exec tsc -p tsconfig.build.json --noEmit
 
-      - name: AI unit tests (backoffice)
-        run: pnpm --filter backoffice test:ai
+      - name: Typecheck tests (backoffice)
+        run: pnpm --filter backoffice typecheck:tests
+
+      - name: Unit tests (backoffice)
+        run: pnpm --filter backoffice test
 
       - name: Typecheck (portal)
         run: pnpm --filter portal exec tsc --noEmit
 
       - name: Unit tests (portal)
         run: pnpm --filter portal test
+
+      - name: Unit tests (shared packages)
+        run: pnpm --filter "./packages/*" test
 
   ai-service:
     name: AI service (lint + typecheck + tests + build)

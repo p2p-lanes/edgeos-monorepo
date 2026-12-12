@@ -29,7 +29,7 @@ Notes:
 - The portal resolves the tenant from the host: use http://demo.localhost:3000, not `localhost:3000`.
 
 ## Verify before handing off
-- `pnpm check` runs every check; or one package: `pnpm check:backend`, `check:ai`, `check:backoffice`, `check:portal`, `check:e2e`.
+- `pnpm check` runs every check; or one package: `pnpm check:backend`, `check:ai`, `check:backoffice`, `check:portal`, `check:packages`, `check:e2e`.
 - API changes: regenerate the clients with `scripts/generate-client.sh`. Never hand-edit `*.gen.ts`.
 - Model changes need an Alembic migration.
 

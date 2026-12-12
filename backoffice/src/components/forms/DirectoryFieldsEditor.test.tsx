@@ -7,7 +7,10 @@ import {
   FormFieldsService,
   SalesFlowsService,
 } from "@/client"
-import { DirectoryFieldsEditor } from "./DirectoryFieldsEditor"
+import {
+  type DirectoryFieldConfig,
+  DirectoryFieldsEditor,
+} from "./DirectoryFieldsEditor"
 
 vi.mock("@/client", () => ({
   AttendeeCategoriesService: { listAttendeeCategories: vi.fn() },
@@ -15,54 +18,54 @@ vi.mock("@/client", () => ({
   SalesFlowsService: { listSalesFlows: vi.fn() },
 }))
 
-const fields = [
+const fields: DirectoryFieldConfig[] = [
   {
     id: "first_name",
     label: "First name",
-    source: "human" as const,
+    source: "human",
     key: "first_name",
     shareable: true,
   },
   {
     id: "last_name",
     label: "Last name",
-    source: "human" as const,
+    source: "human",
     key: "last_name",
     shareable: true,
   },
   {
     id: "email",
     label: "Email",
-    source: "human" as const,
+    source: "human",
     key: "email",
     shareable: true,
   },
   {
     id: "telegram",
     label: "Telegram username",
-    source: "human" as const,
+    source: "human",
     key: "telegram",
     shareable: true,
   },
   {
     id: "role",
     label: "Role",
-    source: "application" as const,
+    source: "application",
     key: "role",
     shareable: true,
   },
   {
     id: "organization",
     label: "Organization",
-    source: "application" as const,
+    source: "application",
     key: "organization",
     shareable: true,
   },
 ]
 
 function renderEditor(
-  onChange = vi.fn(),
-  configuredFields: typeof fields = fields,
+  onChange = vi.fn<(fields: DirectoryFieldConfig[]) => void>(),
+  configuredFields: DirectoryFieldConfig[] = fields,
 ) {
   vi.mocked(SalesFlowsService.listSalesFlows).mockResolvedValue({
     results: [{ id: "primary-flow", type: "application", is_default: true }],
@@ -163,7 +166,7 @@ describe("DirectoryFieldsEditor", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Move Telegram username down" }),
     )
-    const moved = onChange.mock.calls.at(-1)?.[0]
+    const moved = onChange.mock.lastCall?.[0]
     expect(moved?.map((field) => field.id)).toEqual([
       "first_name",
       "last_name",

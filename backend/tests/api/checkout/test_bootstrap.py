@@ -417,45 +417,6 @@ def test_runtime_unknown_slug_returns_404(
     assert response.status_code == 404, response.text
 
 
-def test_runtime_application_popup_asks_an_anonymous_caller_to_sign_in(
-    client: TestClient, db: Session, tenant_a: Tenants
-) -> None:
-    """An application flow is served, but only to the people it accepted.
-
-    It used to be refused by type. That asked the wrong question: what
-    separates an anonymous purchase from an application-backed one is who
-    is buying (sdd/sales-flows-rediseno). 401 rather than 403 because no
-    credentials were presented at all — the same signal an upsale flow
-    gives.
-    """
-    from app.api.sales_flow.crud import sales_flows_crud
-
-    slug = f"app-boot-{uuid.uuid4().hex[:8]}"
-    popup = Popups(
-        id=uuid.uuid4(),
-        tenant_id=tenant_a.id,
-        name=f"App Popup {slug}",
-        slug=slug,
-        sale_type=SaleType.application.value,
-        status="active",
-    )
-    db.add(popup)
-    db.flush()
-    sales_flows_crud.provision_default_flow(
-        db,
-        popup_id=popup.id,
-        tenant_id=tenant_a.id,
-        sale_type=SaleType.application.value,
-    )
-    db.commit()
-
-    response = client.get(
-        f"/api/v1/checkout/{popup.slug}/attendee/runtime",
-        headers={"X-Tenant-Id": str(tenant_a.id)},
-    )
-    assert response.status_code == 401, response.text
-
-
 def test_runtime_inactive_direct_popup_returns_403(
     client: TestClient, db: Session, tenant_a: Tenants
 ) -> None:

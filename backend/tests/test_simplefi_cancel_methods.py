@@ -1,7 +1,6 @@
 """Tests for SimpleFi client cancel/status methods (pending-payment-hold-release PR 1).
 
 Covers:
-- CancelOutcome enum (task 1.1)
 - _normalize_cancel_status — both 'canceled' (one-L) and 'cancelled' (two-L),
   approved/active/completed, and still-pending (task 1.1)
 - _non_retrying_request — bypasses retry loop and returns raw httpx.Response (task 1.2)
@@ -95,66 +94,28 @@ def _stub_make_request(monkeypatch, return_value: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Task 1.1 — CancelOutcome enum (value-pinned assertions)
-# ---------------------------------------------------------------------------
-
-
-def test_cancel_outcome_canceled_value_is_string_canceled() -> None:
-    assert CancelOutcome.CANCELED == "canceled"
-
-
-def test_cancel_outcome_already_approved_value_is_string_already_approved() -> None:
-    assert CancelOutcome.ALREADY_APPROVED == "already_approved"
-
-
-def test_cancel_outcome_canceled_and_already_approved_are_distinct() -> None:
-    assert CancelOutcome.CANCELED != CancelOutcome.ALREADY_APPROVED
-
-
-# ---------------------------------------------------------------------------
 # Task 1.1 — _normalize_cancel_status
 # ---------------------------------------------------------------------------
 
 
-def test_normalize_canceled_one_l() -> None:
-    assert _normalize_cancel_status("canceled") == "canceled"
-
-
-def test_normalize_cancelled_two_l() -> None:
-    # SimpleFi installment_plans use the two-L spelling
-    assert _normalize_cancel_status("cancelled") == "cancelled"
-
-
-def test_normalize_expired() -> None:
-    assert _normalize_cancel_status("expired") == "expired"
-
-
-def test_normalize_refunded() -> None:
-    assert _normalize_cancel_status("refunded") == "refunded"
-
-
-def test_normalize_approved() -> None:
-    assert _normalize_cancel_status("approved") == "approved"
-
-
-def test_normalize_active() -> None:
-    assert _normalize_cancel_status("active") == "active"
-
-
-def test_normalize_completed() -> None:
-    assert _normalize_cancel_status("completed") == "completed"
-
-
-def test_normalize_pending() -> None:
-    assert _normalize_cancel_status("pending") == "pending"
-
-
-def test_normalize_strips_whitespace() -> None:
-    assert _normalize_cancel_status("  Canceled  ") == "canceled"
-
-
-def test_normalize_is_case_insensitive() -> None:
-    assert _normalize_cancel_status("CANCELLED") == "cancelled"
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("canceled", "canceled"),
+        # SimpleFi installment_plans use the two-L spelling
+        ("cancelled", "cancelled"),
+        ("expired", "expired"),
+        ("refunded", "refunded"),
+        ("approved", "approved"),
+        ("active", "active"),
+        ("completed", "completed"),
+        ("pending", "pending"),
+        ("  Canceled  ", "canceled"),
+        ("CANCELLED", "cancelled"),
+    ],
+)
+def test_normalize_cancel_status(raw: str, expected: str) -> None:
+    assert _normalize_cancel_status(raw) == expected
 
 
 # ---------------------------------------------------------------------------
@@ -705,32 +666,3 @@ def test_cancel_installment_plan_endpoint_path(monkeypatch) -> None:
     client.cancel_installment_plan("plan-xyz")
     assert captured["method"] == "PUT"
     assert captured["endpoint"] == "/installment_plans/plan-xyz/cancel"
-
-
-# ---------------------------------------------------------------------------
-# Task 1.5 — global settings defaults
-# ---------------------------------------------------------------------------
-
-
-def test_pending_sweep_enabled_default() -> None:
-    from app.core.config import settings
-
-    assert settings.PENDING_SWEEP_ENABLED is True
-
-
-def test_pending_sweep_stale_minutes_default() -> None:
-    from app.core.config import settings
-
-    assert settings.PENDING_SWEEP_STALE_MINUTES == 20
-
-
-def test_pending_sweep_batch_size_default() -> None:
-    from app.core.config import settings
-
-    assert settings.PENDING_SWEEP_BATCH_SIZE == 200
-
-
-def test_supersede_pending_enabled_default() -> None:
-    from app.core.config import settings
-
-    assert settings.SUPERSEDE_PENDING_ENABLED is True

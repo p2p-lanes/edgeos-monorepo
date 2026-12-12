@@ -1,5 +1,6 @@
 from io import BytesIO
 
+import pytest
 from openpyxl import load_workbook
 
 from app.api.custom_export.schemas import CustomExportSpec
@@ -9,6 +10,7 @@ from app.api.custom_export.service import (
     _xlsx_bytes,
     export_catalog,
 )
+from app.utils.tabular_export import safe_tabular_cell
 
 
 def test_custom_export_catalog_covers_initial_datasets_and_formats() -> None:
@@ -53,3 +55,12 @@ def test_csv_and_xlsx_neutralize_spreadsheet_formulas() -> None:
     )
     values = list(workbook["Export"].values)
     assert values == [("Name",), ("'=2+2",), ("Ada",)]
+
+
+@pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "  ="])
+def test_safe_tabular_cell_neutralizes_spreadsheet_formulas(prefix: str) -> None:
+    assert safe_tabular_cell(f"{prefix}payload").startswith("'")
+
+
+def test_safe_tabular_cell_preserves_regular_text() -> None:
+    assert safe_tabular_cell("Ada Lovelace") == "Ada Lovelace"

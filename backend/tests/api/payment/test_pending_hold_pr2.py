@@ -24,75 +24,28 @@ import pytest
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.api.application.models import Applications
-from app.api.application.schemas import ApplicationStatus
-from app.api.coupon.models import Coupons
-from app.api.human.models import Humans
 from app.api.payment.crud import payments_crud
 from app.api.payment.models import Payments
-from app.api.payment.schemas import PaymentSource, PaymentStatus
+from app.api.payment.schemas import PaymentStatus
 from app.api.popup.models import Popups
 from app.api.product.models import Products
 from app.api.shared.enums import SaleType
 from app.api.tenant.models import Tenants
 from app.services.simplefi.client import CancelOutcome, CancelOutcomeAmbiguousError
-from tests._flow_helpers import (
-    application_flow_id,
-    coupon_flow_id,
-    seed_default_steps,
+from tests._flow_helpers import seed_default_steps
+from tests.api.payment._pending_hold_helpers import (
+    fresh_coupon_uses,
+    fresh_payment_status,
+    make_application,
+    make_coupon,
+    make_human,
+    make_pending_payment,
+    make_popup,
 )
 
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
-
-
-def _make_popup(db: Session, tenant: Tenants, *, slug_prefix: str = "hold") -> Popups:
-    popup = Popups(
-        tenant_id=tenant.id,
-        name=f"Hold Test Popup {slug_prefix}",
-        slug=f"{slug_prefix}-{uuid.uuid4().hex[:6]}",
-        sale_type=SaleType.direct.value,
-        status="active",
-        simplefi_api_key="test_simplefi_key",
-        currency="ARS",
-    )
-    db.add(popup)
-    db.flush()
-    return popup
-
-
-def _make_human(db: Session, tenant: Tenants, *, email: str | None = None) -> Humans:
-    """Create a minimal Human for testing."""
-    email = email or f"test-{uuid.uuid4().hex[:8]}@example.com"
-    human = Humans(
-        id=uuid.uuid4(),
-        tenant_id=tenant.id,
-        email=email,
-        first_name="Test",
-        last_name="User",
-    )
-    db.add(human)
-    db.flush()
-    return human
-
-
-def _make_application(
-    db: Session, tenant: Tenants, popup: Popups, human: Humans
-) -> Applications:
-    """Create a minimal Application for testing."""
-    application = Applications(
-        sales_flow_id=application_flow_id(db, popup.id),
-        id=uuid.uuid4(),
-        tenant_id=tenant.id,
-        popup_id=popup.id,
-        human_id=human.id,
-        status=ApplicationStatus.ACCEPTED.value,
-        referral="test",
-    )
-    db.add(application)
-    db.flush()
-    return application
 
 
 def _make_product(
@@ -120,83 +73,6 @@ def _make_product(
     return product
 
 
-def _make_coupon(
-    db: Session,
-    popup: Popups,
-    *,
-    current_uses: int = 2,
-    max_uses: int = 5,
-) -> Coupons:
-    coupon = Coupons(
-        sales_flow_id=coupon_flow_id(db, popup.id),
-        id=uuid.uuid4(),
-        tenant_id=popup.tenant_id,
-        popup_id=popup.id,
-        code=f"HOLD{uuid.uuid4().hex[:6].upper()}",
-        discount_value=10,
-        is_active=True,
-        current_uses=current_uses,
-        max_uses=max_uses,
-    )
-    db.add(coupon)
-    db.flush()
-    return coupon
-
-
-def _make_pending_payment(
-    db: Session,
-    tenant: Tenants,
-    popup: Popups,
-    *,
-    coupon: Coupons | None = None,
-    application_id: uuid.UUID | None = None,
-    buyer_email: str | None = None,
-    is_installment_plan: bool = False,
-    external_id: str | None = None,
-) -> Payments:
-    """Create a minimal PENDING SimpleFi payment.
-
-    For open-checkout payments (no application_id), buyer_email is stored in
-    buyer_snapshot under the 'buyer_email' key — the same key that
-    supersede_pending_payments uses for JSONB lookup.
-    """
-    payment = Payments(
-        id=uuid.uuid4(),
-        tenant_id=tenant.id,
-        popup_id=popup.id,
-        application_id=application_id,
-        status=PaymentStatus.PENDING.value,
-        amount=Decimal("100"),
-        currency="ARS",
-        source=PaymentSource.SIMPLEFI.value,
-        coupon_id=coupon.id if coupon else None,
-        coupon_code=coupon.code if coupon else None,
-        is_installment_plan=is_installment_plan,
-        external_id=external_id or f"ext-{uuid.uuid4().hex[:12]}",
-    )
-    if buyer_email:
-        # Store as 'buyer_email' (lowercase) — matches supersede lookup key
-        payment.buyer_snapshot = {"buyer_email": buyer_email.lower()}
-    db.add(payment)
-    db.commit()
-    db.refresh(payment)
-    return payment
-
-
-def _fresh_coupon_uses(db: Session, coupon_id: uuid.UUID) -> int:
-    db.expire_all()
-    coupon = db.get(Coupons, coupon_id)
-    assert coupon is not None
-    return coupon.current_uses
-
-
-def _fresh_payment_status(db: Session, payment_id: uuid.UUID) -> str:
-    db.expire_all()
-    payment = db.get(Payments, payment_id)
-    assert payment is not None
-    return str(payment.status)
-
-
 # ---------------------------------------------------------------------------
 # Task 5.7: test_double_release_protection (ADR-1 row lock)
 # ---------------------------------------------------------------------------
@@ -220,11 +96,11 @@ class TestDoubleReleaseProtection:
         the coupon, giving current_uses -= 2. With the row lock, one blocks until
         the other commits, reads CANCELLED, and skips the release.
         """
-        popup = _make_popup(db, tenant_a, slug_prefix="lock5")
-        coupon = _make_coupon(db, popup, current_uses=3)
-        payment = _make_pending_payment(db, tenant_a, popup, coupon=coupon)
+        popup = make_popup(db, tenant_a, slug_prefix="lock5")
+        coupon = make_coupon(db, popup, current_uses=3)
+        payment = make_pending_payment(db, tenant_a, popup, coupon=coupon)
 
-        initial_uses = _fresh_coupon_uses(db, coupon.id)
+        initial_uses = fresh_coupon_uses(db, coupon.id)
         assert initial_uses == 3
 
         results: list[Exception | None] = []
@@ -254,13 +130,13 @@ class TestDoubleReleaseProtection:
             assert r is None, f"Unexpected exception: {r}"
 
         # Coupon released exactly once
-        final_uses = _fresh_coupon_uses(db, coupon.id)
+        final_uses = fresh_coupon_uses(db, coupon.id)
         assert final_uses == initial_uses - 1, (
             f"Expected {initial_uses - 1} uses, got {final_uses} (double-release detected)"
         )
 
         # Payment landed in CANCELLED
-        assert _fresh_payment_status(db, payment.id) == PaymentStatus.CANCELLED.value
+        assert fresh_payment_status(db, payment.id) == PaymentStatus.CANCELLED.value
 
 
 # ---------------------------------------------------------------------------
@@ -281,15 +157,15 @@ class TestSupersedeAuthenticated:
         tenant_a: Tenants,
     ) -> None:
         """Happy path: prior PENDING auth payment is superseded; coupon released."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sup-auth")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
-        coupon = _make_coupon(db, popup, current_uses=2)
-        prior_payment = _make_pending_payment(
+        popup = make_popup(db, tenant_a, slug_prefix="sup-auth")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
+        coupon = make_coupon(db, popup, current_uses=2)
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, coupon=coupon, application_id=application.id
         )
 
-        uses_before = _fresh_coupon_uses(db, coupon.id)
+        uses_before = fresh_coupon_uses(db, coupon.id)
         assert uses_before == 2
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
@@ -307,11 +183,11 @@ class TestSupersedeAuthenticated:
         )
 
         # Coupon released exactly once
-        assert _fresh_coupon_uses(db, coupon.id) == uses_before - 1
+        assert fresh_coupon_uses(db, coupon.id) == uses_before - 1
 
         # Old payment is CANCELLED
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
 
     def test_no_prior_pending_is_noop(
@@ -320,9 +196,9 @@ class TestSupersedeAuthenticated:
         tenant_a: Tenants,
     ) -> None:
         """No PENDING payment for application_id → supersede is a no-op."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sup-auth-noop")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
+        popup = make_popup(db, tenant_a, slug_prefix="sup-auth-noop")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
         db.commit()
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
@@ -347,9 +223,9 @@ class TestSupersedeOpenCheckout:
         tenant_a: Tenants,
     ) -> None:
         """Prior PENDING open-checkout payment for email+popup_id is superseded."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sup-oc")
+        popup = make_popup(db, tenant_a, slug_prefix="sup-oc")
         buyer_email = f"buyer-{uuid.uuid4().hex[:8]}@example.com"
-        prior_payment = _make_pending_payment(
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, buyer_email=buyer_email
         )
 
@@ -368,7 +244,7 @@ class TestSupersedeOpenCheckout:
             prior_payment.external_id
         )
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
 
     def test_email_matching_is_case_insensitive(
@@ -377,9 +253,9 @@ class TestSupersedeOpenCheckout:
         tenant_a: Tenants,
     ) -> None:
         """Email lookup is case-insensitive (BUYER@example.com matches buyer@example.com)."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sup-oc-ci")
+        popup = make_popup(db, tenant_a, slug_prefix="sup-oc-ci")
         buyer_email = f"Buyer-{uuid.uuid4().hex[:8]}@example.com"
-        prior_payment = _make_pending_payment(
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, buyer_email=buyer_email
         )
 
@@ -397,7 +273,7 @@ class TestSupersedeOpenCheckout:
 
         mock_client.cancel_payment_request.assert_called_once()
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
 
 
@@ -414,10 +290,10 @@ class TestSupersedeInstallmentPlan:
         tenant_a: Tenants,
     ) -> None:
         """PENDING installment plan → cancel_installment_plan called; holds released."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sup-plan")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
-        prior_payment = _make_pending_payment(
+        popup = make_popup(db, tenant_a, slug_prefix="sup-plan")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
+        prior_payment = make_pending_payment(
             db,
             tenant_a,
             popup,
@@ -442,7 +318,7 @@ class TestSupersedeInstallmentPlan:
         mock_client.cancel_payment_request.assert_not_called()
 
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
 
     def test_pay_in_full_plan_uses_cancel_installment_plan(
@@ -452,10 +328,10 @@ class TestSupersedeInstallmentPlan:
     ) -> None:
         """An activated 1-installment plan has is_installment_plan=False but its
         external_id is still a plan id: supersede must cancel the plan."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sup-plan1")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
-        prior_payment = _make_pending_payment(
+        popup = make_popup(db, tenant_a, slug_prefix="sup-plan1")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
+        prior_payment = make_pending_payment(
             db,
             tenant_a,
             popup,
@@ -485,7 +361,7 @@ class TestSupersedeInstallmentPlan:
         )
         mock_client.cancel_payment_request.assert_not_called()
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
 
 
@@ -508,15 +384,15 @@ class TestRaceLostApproved:
         ensuring a concurrent webhook can't add products twice.
         S1 fix: 409 detail has no raw payment_id; redirect_url points to the passes page.
         """
-        popup = _make_popup(db, tenant_a, slug_prefix="race-lost")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
-        coupon = _make_coupon(db, popup, current_uses=2)
-        prior_payment = _make_pending_payment(
+        popup = make_popup(db, tenant_a, slug_prefix="race-lost")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
+        coupon = make_coupon(db, popup, current_uses=2)
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, coupon=coupon, application_id=application.id
         )
 
-        uses_before = _fresh_coupon_uses(db, coupon.id)
+        uses_before = fresh_coupon_uses(db, coupon.id)
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
             mock_client = MagicMock()
@@ -539,6 +415,7 @@ class TestRaceLostApproved:
 
         # S1: no raw payment UUID exposed in anonymous/semi-anonymous response
         assert "payment_id" not in exc.detail
+        assert str(prior_payment.id) not in str(exc.detail)
 
         # S1: authenticated path has redirect_url pointing to the buyer's passes page
         assert "redirect_url" in exc.detail
@@ -553,7 +430,7 @@ class TestRaceLostApproved:
         assert fresh.status == PaymentStatus.APPROVED.value
 
         # Coupon NOT released — approved payment keeps its coupon use
-        assert _fresh_coupon_uses(db, coupon.id) == uses_before
+        assert fresh_coupon_uses(db, coupon.id) == uses_before
 
     def test_already_approved_open_checkout_redirect_url_absent_without_signing(
         self,
@@ -566,9 +443,9 @@ class TestRaceLostApproved:
         a usable redirect_url so no unsigned navigable URL is handed to anonymous callers.
         The portal falls back to a message-only state.
         """
-        popup = _make_popup(db, tenant_a, slug_prefix="race-oc")
+        popup = make_popup(db, tenant_a, slug_prefix="race-oc")
         buyer_email = f"racer-{uuid.uuid4().hex[:8]}@example.com"
-        _make_pending_payment(db, tenant_a, popup, buyer_email=buyer_email)
+        make_pending_payment(db, tenant_a, popup, buyer_email=buyer_email)
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
             mock_client = MagicMock()
@@ -620,7 +497,7 @@ class TestRaceLostApproved:
         db.flush()
 
         buyer_email = f"s1tight-{uuid.uuid4().hex[:8]}@example.com"
-        _make_pending_payment(db, tenant_a, popup, buyer_email=buyer_email)
+        make_pending_payment(db, tenant_a, popup, buyer_email=buyer_email)
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
             mock_client = MagicMock()
@@ -660,15 +537,15 @@ class TestCancelTransportFailure:
         """Transport error during cancel → exception propagates; old payment stays PENDING."""
         import httpx
 
-        popup = _make_popup(db, tenant_a, slug_prefix="trans-fail")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
-        coupon = _make_coupon(db, popup, current_uses=3)
-        prior_payment = _make_pending_payment(
+        popup = make_popup(db, tenant_a, slug_prefix="trans-fail")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
+        coupon = make_coupon(db, popup, current_uses=3)
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, coupon=coupon, application_id=application.id
         )
 
-        uses_before = _fresh_coupon_uses(db, coupon.id)
+        uses_before = fresh_coupon_uses(db, coupon.id)
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
             mock_client = MagicMock()
@@ -689,11 +566,9 @@ class TestCancelTransportFailure:
         assert exc.detail["code"] == "payment_cancel_failed"
 
         # Holds NOT released; coupon uses unchanged
-        assert _fresh_coupon_uses(db, coupon.id) == uses_before
+        assert fresh_coupon_uses(db, coupon.id) == uses_before
         # Old payment stays PENDING
-        assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
-        )
+        assert fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
 
     def test_ambiguous_error_also_aborts(
         self,
@@ -701,15 +576,15 @@ class TestCancelTransportFailure:
         tenant_a: Tenants,
     ) -> None:
         """CancelOutcomeAmbiguousError during cancel → 502 payment_cancel_failed; holds not released."""
-        popup = _make_popup(db, tenant_a, slug_prefix="ambig-fail")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
-        coupon = _make_coupon(db, popup, current_uses=3)
-        prior_payment = _make_pending_payment(
+        popup = make_popup(db, tenant_a, slug_prefix="ambig-fail")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
+        coupon = make_coupon(db, popup, current_uses=3)
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, coupon=coupon, application_id=application.id
         )
 
-        uses_before = _fresh_coupon_uses(db, coupon.id)
+        uses_before = fresh_coupon_uses(db, coupon.id)
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
             mock_client = MagicMock()
@@ -728,11 +603,9 @@ class TestCancelTransportFailure:
         assert exc.status_code == 502
         assert exc.detail["code"] == "payment_cancel_failed"
         # Old payment stays PENDING
-        assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
-        )
+        assert fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
         # No holds released
-        assert _fresh_coupon_uses(db, coupon.id) == uses_before
+        assert fresh_coupon_uses(db, coupon.id) == uses_before
 
 
 class TestReleaseThenFail:
@@ -748,15 +621,15 @@ class TestReleaseThenFail:
         tenant_a: Tenants,
     ) -> None:
         """Old payment is CANCELLED even when subsequent creation raises an error."""
-        popup = _make_popup(db, tenant_a, slug_prefix="release-fail")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
-        coupon = _make_coupon(db, popup, current_uses=2)
-        prior_payment = _make_pending_payment(
+        popup = make_popup(db, tenant_a, slug_prefix="release-fail")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
+        coupon = make_coupon(db, popup, current_uses=2)
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, coupon=coupon, application_id=application.id
         )
 
-        uses_before = _fresh_coupon_uses(db, coupon.id)
+        uses_before = fresh_coupon_uses(db, coupon.id)
 
         with patch("app.services.simplefi.get_simplefi_client") as mock_client_factory:
             mock_client = MagicMock()
@@ -771,9 +644,9 @@ class TestReleaseThenFail:
 
         # Old payment is CANCELLED + holds released
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
-        assert _fresh_coupon_uses(db, coupon.id) == uses_before - 1
+        assert fresh_coupon_uses(db, coupon.id) == uses_before - 1
 
         # Now simulate a failed new-payment creation (e.g., SimpleFi unavailable)
         # The buyer should be in a clean state: no PENDING payments for this application
@@ -811,11 +684,11 @@ class TestConcurrentCreateSameBuyer:
         tenant_a: Tenants,
     ) -> None:
         """Post-lock sibling re-check: if a PENDING sibling exists for application_id, raise 409."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sib-recheck")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
+        popup = make_popup(db, tenant_a, slug_prefix="sib-recheck")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
         # A "sibling" PENDING payment already exists for this application
-        _sibling = _make_pending_payment(
+        _sibling = make_pending_payment(
             db, tenant_a, popup, application_id=application.id
         )
 
@@ -834,10 +707,10 @@ class TestConcurrentCreateSameBuyer:
     def test_guard_ignores_payments_outside_the_supersede_lifecycle(
         self, db, tenant_a, open_checkout, source
     ):
-        popup = _make_popup(db, tenant_a)
-        buyer = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, buyer)
-        prior = _make_pending_payment(
+        popup = make_popup(db, tenant_a)
+        buyer = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, buyer)
+        prior = make_pending_payment(
             db,
             tenant_a,
             popup,
@@ -875,9 +748,9 @@ class TestConcurrentCreateSameBuyer:
         tenant_a: Tenants,
     ) -> None:
         """Sibling re-check: no PENDING payment for application_id → no exception."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sib-noop")
-        human = _make_human(db, tenant_a)
-        application = _make_application(db, tenant_a, popup, human)
+        popup = make_popup(db, tenant_a, slug_prefix="sib-noop")
+        human = make_human(db, tenant_a)
+        application = make_application(db, tenant_a, popup, human)
         db.commit()
         # Should not raise
         payments_crud._check_no_pending_sibling_by_application(
@@ -890,9 +763,9 @@ class TestConcurrentCreateSameBuyer:
         tenant_a: Tenants,
     ) -> None:
         """Open-checkout sibling re-check: PENDING for same email+popup_id → 409."""
-        popup = _make_popup(db, tenant_a, slug_prefix="sib-oc-recheck")
+        popup = make_popup(db, tenant_a, slug_prefix="sib-oc-recheck")
         buyer_email = f"sibling-{uuid.uuid4().hex[:8]}@example.com"
-        _sibling = _make_pending_payment(db, tenant_a, popup, buyer_email=buyer_email)
+        _sibling = make_pending_payment(db, tenant_a, popup, buyer_email=buyer_email)
 
         with pytest.raises(HTTPException) as exc_info:
             payments_crud._check_no_pending_sibling_by_email_popup(
@@ -934,9 +807,9 @@ class TestUpdateStatusIdentityMapBypass:
         """
         from sqlmodel import Session as Sess
 
-        popup = _make_popup(db, tenant_a, slug_prefix="b1-imap")
-        coupon = _make_coupon(db, popup, current_uses=3)
-        payment = _make_pending_payment(db, tenant_a, popup, coupon=coupon)
+        popup = make_popup(db, tenant_a, slug_prefix="b1-imap")
+        coupon = make_coupon(db, popup, current_uses=3)
+        payment = make_pending_payment(db, tenant_a, popup, coupon=coupon)
 
         # Pre-load payment into Session A's identity map — it sees PENDING
         stale = db.get(Payments, payment.id)
@@ -947,7 +820,7 @@ class TestUpdateStatusIdentityMapBypass:
         with Sess(test_engine) as session_b:
             payments_crud.update_status(session_b, payment.id, PaymentStatus.CANCELLED)
 
-        uses_after_b = _fresh_coupon_uses(db, coupon.id)
+        uses_after_b = fresh_coupon_uses(db, coupon.id)
         assert uses_after_b == 2  # One release from Session B
 
         # Session A calls update_status again.  With the B1 fix (with_for_update()),
@@ -955,7 +828,7 @@ class TestUpdateStatusIdentityMapBypass:
         # PENDING-only guard skips the second coupon release.
         payments_crud.update_status(db, payment.id, PaymentStatus.EXPIRED)
 
-        uses_after_a = _fresh_coupon_uses(db, coupon.id)
+        uses_after_a = fresh_coupon_uses(db, coupon.id)
         # Must still be 2, not 1 (no second release)
         assert uses_after_a == 2, (
             "update_status released holds twice — identity map bypass (B1) is broken"
@@ -990,8 +863,8 @@ class TestOrphanedPayment:
         db.add(popup)
         db.flush()
 
-        coupon = _make_coupon(db, popup, current_uses=2)
-        prior_payment = _make_pending_payment(
+        coupon = make_coupon(db, popup, current_uses=2)
+        prior_payment = make_pending_payment(
             db,
             tenant_a,
             popup,
@@ -1000,7 +873,7 @@ class TestOrphanedPayment:
             buyer_email="orphan@test.com",
         )
 
-        uses_before = _fresh_coupon_uses(db, coupon.id)
+        uses_before = fresh_coupon_uses(db, coupon.id)
 
         # Use a mock to verify SimpleFi is NOT called
         with patch("app.services.simplefi.get_simplefi_client") as mock_sf:
@@ -1015,10 +888,10 @@ class TestOrphanedPayment:
 
         # Payment released locally
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
         # Coupon hold released
-        assert _fresh_coupon_uses(db, coupon.id) == uses_before - 1
+        assert fresh_coupon_uses(db, coupon.id) == uses_before - 1
 
 
 # ---------------------------------------------------------------------------
@@ -1055,13 +928,13 @@ class TestSupersedePendingDisabled:
         )
         from app.core.config import settings as _app_settings
 
-        popup = _make_popup(db, tenant_a, slug_prefix="b3-oc")
+        popup = make_popup(db, tenant_a, slug_prefix="b3-oc")
         seed_default_steps(db, popup, sale_type=SaleType.direct.value)
         product = _make_product(db, tenant_a, popup)
         buyer_email = f"b3-buyer-{uuid.uuid4().hex[:8]}@example.com"
 
         # Prior PENDING payment — would normally block via sibling re-check
-        prior_payment = _make_pending_payment(
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, buyer_email=buyer_email
         )
 
@@ -1111,9 +984,7 @@ class TestSupersedePendingDisabled:
         assert checkout_url == "https://sf.test/b3"
 
         # Prior payment still PENDING (not superseded — flag was off)
-        assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
-        )
+        assert fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
 
 
 # ---------------------------------------------------------------------------
@@ -1146,12 +1017,12 @@ class TestContinuityProofGate:
             ProductLine,
         )
 
-        popup = _make_popup(db, tenant_a, slug_prefix="proof-atk")
+        popup = make_popup(db, tenant_a, slug_prefix="proof-atk")
         seed_default_steps(db, popup, sale_type=SaleType.direct.value)
         product = _make_product(db, tenant_a, popup)
         victim_email = f"victim-{uuid.uuid4().hex[:8]}@example.com"
 
-        prior_payment = _make_pending_payment(
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, buyer_email=victim_email
         )
 
@@ -1189,9 +1060,7 @@ class TestContinuityProofGate:
         assert exc.detail["code"] == "pending_payment_exists"
 
         # Prior payment untouched — still PENDING
-        assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
-        )
+        assert fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
 
         # No SimpleFi cancel call of any kind
         mock_client.cancel_payment_request.assert_not_called()
@@ -1230,7 +1099,7 @@ class TestContinuityProofGate:
 
         product = _make_product(db, tenant_a, popup)
         buyer_email = f"realbuyer-{uuid.uuid4().hex[:8]}@example.com"
-        prior_payment = _make_pending_payment(
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, buyer_email=buyer_email
         )
 
@@ -1287,7 +1156,7 @@ class TestContinuityProofGate:
 
         # Prior payment cancelled by supersede
         assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
+            fresh_payment_status(db, prior_payment.id) == PaymentStatus.CANCELLED.value
         )
         # New payment created
         assert new_payment is not None
@@ -1329,7 +1198,7 @@ class TestContinuityProofGate:
         attacker_email = f"attacker-{uuid.uuid4().hex[:8]}@example.com"
 
         # Victim has a prior PENDING payment
-        prior_payment = _make_pending_payment(
+        prior_payment = make_pending_payment(
             db, tenant_a, popup, buyer_email=victim_email
         )
 
@@ -1384,9 +1253,7 @@ class TestContinuityProofGate:
         assert exc.status_code == 409
         assert exc.detail["code"] == "pending_payment_exists"
         # Prior payment untouched
-        assert (
-            _fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
-        )
+        assert fresh_payment_status(db, prior_payment.id) == PaymentStatus.PENDING.value
         # No SimpleFi cancel
         mock_client.cancel_payment_request.assert_not_called()
 
@@ -1404,7 +1271,7 @@ class TestContinuityProofGate:
             ProductLine,
         )
 
-        popup = _make_popup(db, tenant_a, slug_prefix="proof-none")
+        popup = make_popup(db, tenant_a, slug_prefix="proof-none")
         seed_default_steps(db, popup, sale_type=SaleType.direct.value)
         product = _make_product(db, tenant_a, popup)
         buyer_email = f"fresh-{uuid.uuid4().hex[:8]}@example.com"

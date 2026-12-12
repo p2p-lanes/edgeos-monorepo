@@ -17,17 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 // next/navigation — stubs router/push/pathname so the form's Link/Cancel
 // button don't crash and we can spy on navigation.
 const mockPush = vi.fn()
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: mockPush,
-    replace: vi.fn(),
-    back: vi.fn(),
-    forward: vi.fn(),
-    refresh: vi.fn(),
-    prefetch: vi.fn(),
-  }),
-  usePathname: () => "/portal/festival/events/new",
-}))
+vi.mock("next/navigation", async () => {
+  const { createRouterMock } = await import("@/test/navigation")
+  return {
+    useRouter: () => createRouterMock({ push: mockPush }),
+    usePathname: () => "/portal/festival/events/new",
+  }
+})
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

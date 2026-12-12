@@ -1,12 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { createElement } from "react"
 import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
 import type { ApplicationPortalPublic, PopupPublic } from "@/client"
 import { ApplicationsService } from "@/client"
 import { trackGAApplicationEvent } from "@/lib/google-analytics"
+import { TestQueryProvider } from "@/test/query"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 import { useSubmitApplication } from "./use-submit-application"
 
@@ -61,13 +59,6 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
 
   beforeEach(() => vi.clearAllMocks())
 
-  function wrapper({ children }: { children: ReactNode }) {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    return createElement(QueryClientProvider, { client: queryClient }, children)
-  }
-
   it("updates an unambiguous application using its sales flow", async () => {
     const existing = {
       id: "app-1",
@@ -82,7 +73,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
           application: existing,
           validate: () => ({ isValid: true, errors: {} }),
         }),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () => result.current.handleDraft())
@@ -114,7 +105,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
           validate: () => ({ isValid: true, errors: {} }),
           salesFlowId: "flow-b",
         }),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () => result.current.handleDraft())
@@ -145,7 +136,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
           validate: () => ({ isValid: true, errors: {} }),
           salesFlowId: "flow-b",
         }),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () => result.current.handleDraft())
@@ -173,7 +164,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
           validate: () => ({ isValid: true, errors: {} }),
           salesFlowId: "flow-b",
         }),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () =>
@@ -202,7 +193,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
           } as ApplicationPortalPublic,
           validate: () => ({ isValid: true, errors: {} }),
         }),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () =>
@@ -230,7 +221,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
           application: null,
           validate: () => ({ isValid: false, errors: { email: "required" } }),
         }),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () => result.current.handleDraft())
@@ -255,7 +246,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
           } as ApplicationPortalPublic,
           validate: () => ({ isValid: true, errors: {} }),
         }),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () =>
@@ -298,7 +289,7 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
             validate: () => ({ isValid: true, errors: {} }),
             salesFlowId: "flow-b",
           }),
-        { wrapper },
+        { wrapper: TestQueryProvider },
       )
       await act(async () =>
         result.current.handleSubmit({ preventDefault: vi.fn() } as never),

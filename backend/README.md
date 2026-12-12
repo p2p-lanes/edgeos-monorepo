@@ -208,9 +208,15 @@ pytest tests/test_rls.py -k "test_tenant_isolation"
 
 # Stop on first failure
 pytest tests/ -x
+
+# Whole suite in parallel, one worker per CPU (what CI runs)
+uv run pytest -n auto
 ```
 
-Tests use testcontainers for isolated PostgreSQL instances.
+Tests use testcontainers for isolated PostgreSQL instances; under `-n` each
+worker starts its own. SimpleFI and SMTP are replaced by in-memory fakes
+(`simplefi` and `sent_emails` fixtures in `tests/conftest.py`), so tests never
+reach the network.
 
 ## Code Quality
 

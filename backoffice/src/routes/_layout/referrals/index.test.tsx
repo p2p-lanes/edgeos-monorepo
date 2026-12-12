@@ -11,9 +11,12 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { Route } from "./index"
 
+// The mocked createFileRoute returns the raw route options.
+const route = Route as unknown as { beforeLoad: () => never }
+
 describe("referrals compatibility route", () => {
   it("redirects the legacy list to the unified links screen", () => {
-    expect(() => Route.beforeLoad()).toThrow("redirected")
+    expect(() => route.beforeLoad()).toThrow("redirected")
     expect(mocks.redirect).toHaveBeenCalledWith({ to: "/invites" })
   })
 })

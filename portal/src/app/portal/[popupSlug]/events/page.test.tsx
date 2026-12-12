@@ -38,18 +38,14 @@ const mockReplace = vi.fn((url: string) => {
   }
 })
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    replace: mockReplace,
-    push: vi.fn(),
-    back: vi.fn(),
-    forward: vi.fn(),
-    refresh: vi.fn(),
-    prefetch: vi.fn(),
-  }),
-  usePathname: () => "/portal/festival/events",
-  useSearchParams: () => new URLSearchParams(currentSearch),
-}))
+vi.mock("next/navigation", async () => {
+  const { createRouterMock } = await import("@/test/navigation")
+  return {
+    useRouter: () => createRouterMock({ replace: mockReplace }),
+    usePathname: () => "/portal/festival/events",
+    useSearchParams: () => new URLSearchParams(currentSearch),
+  }
+})
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

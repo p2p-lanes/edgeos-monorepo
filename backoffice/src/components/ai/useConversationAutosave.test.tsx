@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react"
-import type { UIMessage } from "ai"
+import type { ChatStatus, UIMessage } from "ai"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const api = vi.hoisted(() => ({
@@ -121,7 +121,7 @@ describe("useConversationAutosave", () => {
           onPersist: vi.fn(),
           onError: vi.fn(),
         }),
-      { initialProps: { status: "streaming" as const } },
+      { initialProps: { status: "streaming" as ChatStatus } },
     )
 
     await advanceAutosave()

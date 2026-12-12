@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from sqlmodel import Session
 
 from app.api.application.models import Applications
@@ -193,6 +194,21 @@ def _mock_email_service() -> MagicMock:
 
 def _run(db: Session) -> dict:
     return asyncio.run(dispatch_checkin_passes(db))
+
+
+@pytest.fixture(autouse=True)
+def _nothing_else_due(db: Session) -> None:
+    """Dispatch what other tests left due, so counts here cover only this test.
+
+    The job scans every popup in the shared database. Which other tests ran
+    before this file depends on ordering and, under pytest-xdist, on the
+    worker, so the summary counts would otherwise vary with the run.
+    """
+    with (
+        patch(QR_TARGET, return_value="https://cdn.test/qr.png"),
+        patch(EMAIL_TARGET, return_value=_mock_email_service()),
+    ):
+        _run(db)
 
 
 # ---------------------------------------------------------------------------
