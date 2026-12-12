@@ -846,6 +846,10 @@ class PopupPublic(SQLModel):
     sells_directly: bool = False
     start_date: date | None = None
     end_date: date | None = None
+    # Read-only: the IANA timezone the gathering's calendar days are read in
+    # (its event settings, UTC when unset). Stamped by the portal popup
+    # endpoints; null where a payload does not stamp it.
+    timezone: str | None = None
     image_url: str | None = None
     icon_url: str | None = None
     express_checkout_background: str | None = None

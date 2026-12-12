@@ -1,4 +1,7 @@
-import { parseLocalDate } from "@edgeos/shared-form-ui/gathering-date"
+import {
+  gatheringDayKey,
+  hasGatheringEnded,
+} from "@edgeos/shared-form-ui/gathering-date"
 import { Calendar, Clock, MapPin } from "lucide-react"
 import Image from "next/image"
 import { useTranslation } from "react-i18next"
@@ -61,6 +64,7 @@ interface PopupWithApplicationStatus {
   popup_name: string
   start_date: string | null
   end_date: string | null
+  timezone?: string | null
   total_days: number
   location?: string | null
   image_url?: string | null
@@ -78,29 +82,6 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
     startDate: string | null | undefined,
     endDate: string | null | undefined,
   ) => formatDateRange(startDate, endDate, POPUP_HISTORY_DATE_FORMAT)
-
-  const _getPopupStatus = (startDate: string, endDate: string) => {
-    const now = new Date()
-    const start = new Date(startDate)
-    const end = new Date(endDate)
-
-    if (now > end) {
-      return {
-        label: t("status.completed"),
-        className: "bg-green-100 text-green-800",
-      }
-    }
-    if (now >= start && now <= end) {
-      return {
-        label: t("status.in_progress"),
-        className: "bg-primary/20 text-blue-800",
-      }
-    }
-    return {
-      label: t("status.upcoming"),
-      className: "bg-muted text-foreground",
-    }
-  }
 
   const getApplicationStatusBadge = (status?: string) => {
     switch (status) {
@@ -151,6 +132,7 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
         popup_name: popup.name,
         start_date: popup.start_date ?? null,
         end_date: popup.end_date ?? null,
+        timezone: popup.timezone,
         popup_status: popup.status,
         total_days: 0,
         // LEGACY: location removed from API – review for deletion
@@ -163,18 +145,15 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
     // Only show upcoming events. A gathering without an end date has not
     // ended yet (dates TBA), unless the organizer explicitly ended it.
     .filter((popup) => {
-      const endTime = parseLocalDate(popup.end_date)?.getTime() ?? null
-      if (endTime === null) return popup.popup_status !== "ended"
-      return endTime > Date.now()
+      if (!gatheringDayKey(popup.end_date))
+        return popup.popup_status !== "ended"
+      return !hasGatheringEnded(popup.end_date, popup.timezone)
     })
     // Most recent first; gatherings without dates go last.
     .sort((a, b) => compareOptionalDates(a.start_date, b.start_date, "desc"))
 
   const pastPopups = popups
-    .filter((popup) => {
-      const endTime = parseLocalDate(popup.end_date)?.getTime() ?? null
-      return endTime !== null && endTime < Date.now()
-    })
+    .filter((popup) => hasGatheringEnded(popup.end_date, popup.timezone))
     .filter(
       (popup, index, self) =>
         index === self.findIndex((t) => t.popup_name === popup.popup_name),

@@ -187,6 +187,49 @@ class TestCheckinPassTiming:
         assert early.id in due_ids
         assert late.id not in due_ids
 
+    def test_the_window_stays_open_through_the_last_local_day(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        """end_date is inclusive in the gathering's own timezone."""
+        from datetime import date
+
+        from app.api.event_settings.models import EventSettings
+        from app.services.checkin_pass_dispatch import _due_flows
+
+        def door(tz: str | None) -> SalesFlows:
+            popup = _popup(db, tenant_a)
+            popup.start_date = date(2027, 1, 10)
+            popup.end_date = date(2027, 1, 20)
+            db.add(popup)
+            if tz is not None:
+                db.add(
+                    EventSettings(
+                        tenant_id=popup.tenant_id, popup_id=popup.id, timezone=tz
+                    )
+                )
+            db.commit()
+            return _set(db, _default_flow(db, popup), checkin_pass_lead_days=3)
+
+        buenos_aires = door("America/Argentina/Buenos_Aires")
+        tokyo = door("Asia/Tokyo")
+        no_tz = door(None)
+
+        def due_at(*args: int) -> set[uuid.UUID]:
+            now = datetime(*args, tzinfo=UTC)
+            return {flow.id for flow, _ in _due_flows(db, now)}
+
+        # 23:00 on the 20th in Buenos Aires, 02:00 on the 21st in UTC.
+        due = due_at(2027, 1, 21, 2, 0)
+        assert buenos_aires.id in due
+        assert no_tz.id not in due
+        assert buenos_aires.id not in due_at(2027, 1, 21, 3, 0)
+
+        # 23:00 on the 20th in Tokyo, then 01:00 on the 21st.
+        assert tokyo.id in due_at(2027, 1, 20, 14, 0)
+        due = due_at(2027, 1, 20, 16, 0)
+        assert tokyo.id not in due
+        assert no_tz.id in due
+
     def test_a_door_that_never_asked_sends_nothing(
         self, db: Session, tenant_a: Tenants
     ) -> None:

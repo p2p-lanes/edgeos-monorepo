@@ -4159,6 +4159,7 @@ export type HumanProfileStatsPopup = {
     popup_name: string;
     start_date?: (string | null);
     end_date?: (string | null);
+    timezone?: string;
     location?: (string | null);
     image_url?: (string | null);
     total_days: number;
@@ -5534,6 +5535,7 @@ export type PopupPublic = {
     sells_directly?: boolean;
     start_date?: (string | null);
     end_date?: (string | null);
+    timezone?: (string | null);
     image_url?: (string | null);
     icon_url?: (string | null);
     express_checkout_background?: (string | null);
