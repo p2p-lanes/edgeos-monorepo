@@ -18,6 +18,7 @@ type TestPopup = {
   status?: string
   start_date: string | null
   end_date: string | null
+  timezone?: string | null
 }
 
 const state = vi.hoisted(() => ({
@@ -51,7 +52,7 @@ afterEach(() => {
 })
 
 describe("PopupsHistory", () => {
-  it("keeps a gathering on its last day upcoming and lists it as past the day after", () => {
+  it("keeps a gathering upcoming through its last local day and lists it as past the day after", () => {
     state.applications = [
       { id: "app-1", popup_id: "popup-1", status: "accepted", attendees: [] },
     ]
@@ -62,6 +63,7 @@ describe("PopupsHistory", () => {
         status: "active",
         start_date: "2027-01-10",
         end_date: "2027-01-20",
+        timezone: "America/Argentina/Buenos_Aires",
       },
     ]
     const history = [
@@ -70,18 +72,20 @@ describe("PopupsHistory", () => {
         popup_name: "Attended gathering",
         start_date: "2027-01-10",
         end_date: "2027-01-20",
+        timezone: "America/Argentina/Buenos_Aires",
         total_days: 3,
       },
     ]
 
     vi.useFakeTimers({ toFake: ["Date"] })
-    vi.setSystemTime(new Date("2027-01-20T23:00:00Z"))
+    // 23:00 on the 20th in Buenos Aires; UTC has already rolled over.
+    vi.setSystemTime(new Date("2027-01-21T02:00:00Z"))
     const { unmount } = render(<PopupsHistory popups={history} />)
     expect(screen.getByText("Last day gathering")).toBeTruthy()
     expect(screen.queryByText("Attended gathering")).toBeNull()
     unmount()
 
-    vi.setSystemTime(new Date("2027-01-21T00:00:00Z"))
+    vi.setSystemTime(new Date("2027-01-21T03:00:00Z"))
     render(<PopupsHistory popups={history} />)
     expect(screen.queryByText("Last day gathering")).toBeNull()
     expect(screen.getByText("Attended gathering")).toBeTruthy()
@@ -159,6 +163,7 @@ describe("PopupsHistory", () => {
             popup_name: "Past gathering",
             start_date: null,
             end_date: "2020-01-10",
+            timezone: "UTC",
             total_days: 3,
           },
         ]}

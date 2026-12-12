@@ -1,6 +1,6 @@
 import {
   gatheringDayKey,
-  todayUtcKey,
+  localTodayKey,
 } from "@edgeos/shared-form-ui/gathering-date"
 import {
   CUSTOM_HOME_HTML_MAX_BYTES,
@@ -642,10 +642,11 @@ export function PopupForm({
                 validators={{
                   onChange: ({ value }) => {
                     if (readOnly || !value || isEdit) return undefined
-                    // Compare calendar days; "today" is the UTC day, as in
-                    // the backend's ended rule.
+                    // Only checked on create, before the gathering has a
+                    // timezone of its own: compare calendar days against the
+                    // organizer's local day, so today is always selectable.
                     const startKey = gatheringDayKey(value)
-                    if (startKey && startKey < todayUtcKey()) {
+                    if (startKey && startKey < localTodayKey()) {
                       return "Start date must be today or in the future"
                     }
                     return undefined

@@ -64,6 +64,7 @@ interface PopupWithApplicationStatus {
   popup_name: string
   start_date: string | null
   end_date: string | null
+  timezone?: string | null
   total_days: number
   location?: string | null
   image_url?: string | null
@@ -131,6 +132,7 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
         popup_name: popup.name,
         start_date: popup.start_date ?? null,
         end_date: popup.end_date ?? null,
+        timezone: popup.timezone,
         popup_status: popup.status,
         total_days: 0,
         // LEGACY: location removed from API – review for deletion
@@ -145,13 +147,13 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
     .filter((popup) => {
       if (!gatheringDayKey(popup.end_date))
         return popup.popup_status !== "ended"
-      return !hasGatheringEnded(popup.end_date)
+      return !hasGatheringEnded(popup.end_date, popup.timezone)
     })
     // Most recent first; gatherings without dates go last.
     .sort((a, b) => compareOptionalDates(a.start_date, b.start_date, "desc"))
 
   const pastPopups = popups
-    .filter((popup) => hasGatheringEnded(popup.end_date))
+    .filter((popup) => hasGatheringEnded(popup.end_date, popup.timezone))
     .filter(
       (popup, index, self) =>
         index === self.findIndex((t) => t.popup_name === popup.popup_name),

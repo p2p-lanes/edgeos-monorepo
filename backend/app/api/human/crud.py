@@ -495,6 +495,11 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
             ).all()
         )
 
+        from app.api.event_settings.crud import event_settings_crud
+
+        timezones = event_settings_crud.get_popup_timezones(
+            session, (a.popup_id for a in main_attendees if a.popup_id)
+        )
         per_popup: dict[uuid.UUID, HumanProfileStatsPopup] = {}
         for attendee in main_attendees:
             popup: Popups | None = attendee.popup
@@ -509,6 +514,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
                     popup_name=popup.name,
                     start_date=popup.start_date,
                     end_date=popup.end_date,
+                    timezone=timezones.get(popup.id, "UTC"),
                     location=popup.location,
                     image_url=popup.image_url,
                     total_days=days,

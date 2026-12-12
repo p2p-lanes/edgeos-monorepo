@@ -28,34 +28,69 @@ export function gatheringDayKey(value?: string | null): string | null {
 }
 
 /**
- * Today's calendar day in UTC as `YYYY-MM-DD`. Gatherings have no timezone of
- * their own, so "today" is the UTC day, as in the backend.
+ * The IANA timezone a gathering's calendar days are read in: its own, or UTC
+ * when it has none or the runtime does not know it. The one place that
+ * fallback is decided on the frontend, mirroring the backend.
  */
-export function todayUtcKey(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10)
+export function gatheringTimeZone(timeZone?: string | null): string {
+  if (!timeZone) return "UTC"
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone })
+    return timeZone
+  } catch {
+    return "UTC"
+  }
+}
+
+/** The `YYYY-MM-DD` calendar day of `now` in `timeZone` (UTC when unset). */
+export function todayKeyInTimeZone(
+  timeZone?: string | null,
+  now: Date = new Date(),
+): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: gatheringTimeZone(timeZone),
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now)
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? ""
+  return `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`
+}
+
+/** The `YYYY-MM-DD` calendar day of `now` in the browser's own timezone. */
+export function localTodayKey(now: Date = new Date()): string {
+  const y = String(now.getFullYear()).padStart(4, "0")
+  const m = String(now.getMonth() + 1).padStart(2, "0")
+  const d = String(now.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
 }
 
 /**
  * Whether a gathering whose last day is `endDate` is over. The end date is
- * inclusive: the gathering runs through that whole day and counts as ended
- * only from the next (UTC) day on. Without an end date it never ends by date.
+ * inclusive in the gathering's own timezone: it runs through that whole local
+ * day and counts as ended only from the next local day on. Without an end
+ * date it never ends by date.
  */
 export function hasGatheringEnded(
   endDate?: string | null,
+  timeZone?: string | null,
   now: Date = new Date(),
 ): boolean {
   const endKey = gatheringDayKey(endDate)
-  return endKey !== null && endKey < todayUtcKey(now)
+  return endKey !== null && endKey < todayKeyInTimeZone(timeZone, now)
 }
 
 /**
  * Whether a gathering whose first day is `startDate` has started: from the
- * start of that (UTC) day on. Without a start date it has not started by date.
+ * start of that day in its own timezone on. Without a start date it has not
+ * started by date.
  */
 export function hasGatheringStarted(
   startDate?: string | null,
+  timeZone?: string | null,
   now: Date = new Date(),
 ): boolean {
   const startKey = gatheringDayKey(startDate)
-  return startKey !== null && startKey <= todayUtcKey(now)
+  return startKey !== null && startKey <= todayKeyInTimeZone(timeZone, now)
 }

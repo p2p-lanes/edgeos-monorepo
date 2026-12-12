@@ -188,12 +188,14 @@ const StatsCards = ({ stats, isLoading }: StatsCardsProps) => {
   const { t } = useTranslation()
   const { tenant } = useTenant()
   const pastPopups =
-    stats?.popups.filter((popup) => hasGatheringEnded(popup.end_date)) ?? []
+    stats?.popups.filter((popup) =>
+      hasGatheringEnded(popup.end_date, popup.timezone),
+    ) ?? []
   const upcomingPopups =
     stats?.popups.filter(
       (popup) =>
         !!gatheringDayKey(popup.start_date) &&
-        !hasGatheringStarted(popup.start_date),
+        !hasGatheringStarted(popup.start_date, popup.timezone),
     ).length ?? 0
   const popupsAttended = stats ? pastPopups.length : null
   const totalDays = stats?.total_days ?? null

@@ -19608,6 +19608,11 @@ export const HumanProfileStatsPopupSchema = {
             ],
             title: 'End Date'
         },
+        timezone: {
+            type: 'string',
+            title: 'Timezone',
+            default: 'UTC'
+        },
         location: {
             anyOf: [
                 {
@@ -26563,6 +26568,17 @@ export const PopupPublicSchema = {
                 }
             ],
             title: 'End Date'
+        },
+        timezone: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Timezone'
         },
         image_url: {
             anyOf: [

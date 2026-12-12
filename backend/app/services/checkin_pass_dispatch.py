@@ -18,7 +18,7 @@ safe (only one dispatch executes at a time).
 """
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from loguru import logger
 from sqlalchemy import and_, func, or_, text
@@ -29,6 +29,7 @@ from app.api.application.models import Applications
 from app.api.attendee.crud import attendees_crud
 from app.api.attendee.models import AttendeeProducts, Attendees
 from app.api.email_template.schemas import EmailTemplateType
+from app.api.event_settings.models import EventSettings
 from app.api.human.models import Humans
 from app.api.payment.models import Payments
 from app.api.popup.models import Popups
@@ -38,19 +39,11 @@ from app.api.tenant.utils import get_portal_url
 from app.services.checkin_qr import generate_checkin_qr_url
 from app.services.email import CheckInPassContext, CheckInQrItem, get_email_service
 from app.services.email.templates import render_default_subject
-from app.utils.calendar_date import has_gathering_ended, start_of_day_utc
+from app.utils.calendar_date import has_gathering_ended, start_of_day
 
 # Arbitrary fixed key identifying the "check-in pass dispatch" advisory lock.
 # Every run contends on this same key so only one dispatch proceeds at a time.
 DISPATCH_ADVISORY_LOCK_KEY = 4827133295
-
-
-def _as_utc(day: date | None) -> datetime | None:
-    """Popup start/end dates are calendar days; count each from midnight UTC
-    so it compares cleanly against an aware ``now``."""
-    if day is None:
-        return None
-    return start_of_day_utc(day)
 
 
 def _resolve_buyer(db: Session, ticket: AttendeeProducts) -> Humans | None:
@@ -112,37 +105,47 @@ def _due_flows(db: Session, now: datetime) -> list[tuple[SalesFlows, Popups]]:
     back from are the event's — a flow has no start or end of its own.
 
     Window: ``start_date - lead_days <= now`` and the gathering has not
-    ended (no end_date, or ``end_date`` — an inclusive day — not yet over in
-    UTC). The post-start tail is intentional — tickets bought after the event
+    ended (no end_date, or ``end_date`` — an inclusive day — not yet over).
+    Both days are read in the gathering's own timezone (UTC when it has
+    none). The post-start tail is intentional — tickets bought after the event
     begins, including on its last day, are picked up by the next run without
     needing a separate code path.
     """
     due: list[tuple[SalesFlows, Popups]] = []
-    for flow, popup in _flows_with_a_lead_time(db):
+    for flow, popup, timezone in _flows_with_a_lead_time(db):
         lead = flow.checkin_pass_lead_days
         if not lead or lead <= 0:
             continue
-        start = _as_utc(popup.start_date)
-        if start is None:
+        if popup.start_date is None:
             continue
-        send_from = start - timedelta(days=lead)
+        send_from = start_of_day(popup.start_date, timezone) - timedelta(days=lead)
         if now < send_from:
             continue
-        if has_gathering_ended(popup.end_date, now):
+        if has_gathering_ended(popup.end_date, now, timezone):
             continue
         due.append((flow, popup))
     return due
 
 
-def _flows_with_a_lead_time(db: Session) -> list[tuple[SalesFlows, Popups]]:
-    """Every flow that has asked for a check-in email, with its popup.
+def _flows_with_a_lead_time(
+    db: Session,
+) -> list[tuple[SalesFlows, Popups, str | None]]:
+    """Every flow that has asked for a check-in email, with its popup and the
+    popup's configured timezone (``None`` when it has no event settings).
 
-    The popup is joined rather than lazy-loaded so the window check and the
-    tenant's sender details cost no extra query per flow.
+    The popup and its timezone are joined rather than lazy-loaded so the
+    window check and the tenant's sender details cost no extra query per flow.
     """
     statement = (
-        select(SalesFlows, Popups)
+        select(SalesFlows, Popups, EventSettings.timezone)
         .join(Popups, SalesFlows.popup_id == Popups.id)  # type: ignore[arg-type]
+        .outerjoin(
+            EventSettings,
+            and_(
+                EventSettings.popup_id == Popups.id,  # type: ignore[arg-type]
+                EventSettings.tenant_id == Popups.tenant_id,  # type: ignore[arg-type]
+            ),
+        )
         .where(
             SalesFlows.checkin_pass_lead_days.is_not(None),  # type: ignore[union-attr]
             Popups.start_date.is_not(None),  # type: ignore[union-attr]
