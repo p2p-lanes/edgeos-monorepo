@@ -30,6 +30,20 @@ describe("visiblePortalPopups", () => {
     ])
     expect(result.map((p) => p.name)).toEqual(["active", "ended"])
   })
+
+  it("sorts a gathering past its last day with the ended ones", () => {
+    const result = visiblePortalPopups([
+      popup({
+        name: "past",
+        status: "active",
+        effective_status: "ended",
+        start_date: "2020-01-01",
+      }),
+      popup({ name: "upcoming", status: "active", start_date: "2030-01-01" }),
+      popup({ name: "stored", status: "ended", start_date: "2010-01-01" }),
+    ])
+    expect(result.map((p) => p.name)).toEqual(["upcoming", "stored", "past"])
+  })
 })
 
 describe("visiblePortalFallback", () => {

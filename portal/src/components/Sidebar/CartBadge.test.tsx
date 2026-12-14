@@ -1,7 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-let city: { id: string; slug: string; status: string } | null = null
+let city: {
+  id: string
+  slug: string
+  status: string
+  effective_status?: string
+} | null = null
 const useCart = vi.fn()
 
 vi.mock("react-i18next", () => ({
@@ -47,6 +52,19 @@ describe("CartBadge", () => {
 
   it("hides the cart and skips the fetch for an ended popup", () => {
     city = { id: "popup-1", slug: "summit", status: "ended" }
+    render(<CartBadge />)
+
+    expect(useCart).toHaveBeenCalledWith(null)
+    expect(screen.queryByLabelText("cartBadge.aria_open")).toBeNull()
+  })
+
+  it("hides the cart for an active popup past its last day", () => {
+    city = {
+      id: "popup-1",
+      slug: "summit",
+      status: "active",
+      effective_status: "ended",
+    }
     render(<CartBadge />)
 
     expect(useCart).toHaveBeenCalledWith(null)

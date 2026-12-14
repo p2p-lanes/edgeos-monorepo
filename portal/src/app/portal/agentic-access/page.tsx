@@ -28,6 +28,7 @@ import type {
   ApiKeyPublic,
   ApiKeyScope,
 } from "@/lib/apiKeysService"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import { CopyAgentBrief } from "./CopyAgentBrief"
 
@@ -151,11 +152,11 @@ function ApiKeysSection({ eventsEnabled, directoryEnabled }: ModuleProps) {
   // Keys are bound to the current popup. When it has ended (recap mode)
   // the backend rejects write scopes, so the dialog only offers read access.
   // Scopes for a module the popup has turned off are not offered at all.
-  const isPopupEnded = city?.status === "ended"
+  const popupEnded = isPopupEnded(city)
   const scopeOptions = SCOPE_OPTIONS.filter(
     (scope) =>
       (scope.module === "events" ? eventsEnabled : directoryEnabled) &&
-      !(isPopupEnded && scope.value.endsWith(":write")),
+      !(popupEnded && scope.value.endsWith(":write")),
   )
   // New keys start with the first read scope on offer.
   const defaultScopes: ApiKeyScope[] = scopeOptions.length
@@ -200,7 +201,7 @@ function ApiKeysSection({ eventsEnabled, directoryEnabled }: ModuleProps) {
         name,
         // Keys are attendee keys: they only work for the current popup.
         popup_id: popupId,
-        scopes: isPopupEnded
+        scopes: popupEnded
           ? selectedScopes.filter((scope) => !scope.endsWith(":write"))
           : selectedScopes,
         expires_at: null,
@@ -407,7 +408,7 @@ function ApiKeysSection({ eventsEnabled, directoryEnabled }: ModuleProps) {
                     "New keys start with read-only access. Only enable broader permissions when you really need them.",
                 })}
               </p>
-              {isPopupEnded && (
+              {popupEnded && (
                 <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
                   <Info className="size-3.5 shrink-0" />
                   {t("api_keys.ended_read_only_note", {

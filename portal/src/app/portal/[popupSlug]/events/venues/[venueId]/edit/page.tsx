@@ -8,7 +8,6 @@ import { useParams, useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-
 import {
   ApiError,
   type EventVenuePublic,
@@ -30,6 +29,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { imageOptimization } from "@/lib/image-optimization"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import { useFileUpload } from "../../../lib/useFileUpload"
 
@@ -191,7 +191,7 @@ export default function EditPortalVenuePage() {
   }
 
   // Ended popups are read-only: venues can no longer be edited.
-  if (city?.status === "ended") {
+  if (isPopupEnded(city)) {
     return (
       <div className="max-w-xl mx-auto p-6 text-center">
         <CircleAlert className="mx-auto h-10 w-10 text-muted-foreground/50 mb-3" />

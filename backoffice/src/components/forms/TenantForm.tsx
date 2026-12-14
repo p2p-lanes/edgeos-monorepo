@@ -93,7 +93,8 @@ export function TenantForm({ defaultValues, onSuccess }: TenantFormProps) {
     enabled: isEdit && isSuperadmin,
   })
   const activePopupCount = (popupsData?.results ?? []).filter(
-    (p) => p.status === "active",
+    // A gathering past its last day is ended even while stored as active.
+    (p) => (p.effective_status ?? p.status) === "active",
   ).length
 
   const createMutation = useMutation({

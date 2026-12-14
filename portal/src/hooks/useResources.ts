@@ -22,6 +22,7 @@ import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
 import { usePortalSalesFlows } from "@/hooks/usePortalSalesFlows"
 import { usePortalUpsaleFlows } from "@/hooks/usePortalUpsaleFlows"
 import { hasAcceptedPopupParticipation } from "@/lib/popup-participation"
+import { isPopupEnded } from "@/lib/popup-status"
 import { getEligiblePortalFlows } from "@/lib/portal-sales-flows"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -105,7 +106,7 @@ const useResources = () => {
     popupAccess.state === "allowed" &&
     (popupAccess.source === "attendee" || popupAccess.source === "payment")
   const endedAccess = useHumanPopupAccess(
-    city?.status === "ended" && city?.id ? String(city.id) : null,
+    isPopupEnded(city) && city?.id ? String(city.id) : null,
   )
   const canShareReferrals = useCanShareReferrals(popupId)
 
@@ -115,7 +116,7 @@ const useResources = () => {
   const permissionsLoading =
     !popupsLoaded ||
     (city !== null &&
-      (city.status === "ended"
+      (isPopupEnded(city)
         ? endedAccess.state === "loading"
         : city.takes_applications !== false &&
           (applicationsLoading ||
@@ -141,7 +142,7 @@ const useResources = () => {
     group: "commerce",
   }
 
-  if (city?.status === "ended") {
+  if (isPopupEnded(city)) {
     const resources = buildEndedResources({
       t,
       city,

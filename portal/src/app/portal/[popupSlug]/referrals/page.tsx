@@ -21,6 +21,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 
 function ReferralRow({
@@ -368,7 +369,7 @@ const ReferralsPage = () => {
   const canShare = sharing?.can_share === true
   // A link into an ended popup can no longer be redeemed, so there the page
   // only shares links into the tenant's other events.
-  const ended = city?.status === "ended"
+  const ended = isPopupEnded(city)
 
   const { data, isLoading } = useQuery({
     queryKey: ["referrals", "mine", city?.id ?? ""],

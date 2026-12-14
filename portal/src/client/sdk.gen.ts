@@ -10752,7 +10752,9 @@ export class PopupsService {
 
     /**
      * List Public Popups
-     * List active popups for a tenant (public, no auth required). Used by checkout flow.
+     * List open popups for a tenant (public, no auth required). Used by checkout flow.
+     *
+     * Open means active and not past its last day (``is_popup_open``).
      * @param data The data for the request.
      * @param data.xTenantId
      * @returns PopupPublic Successful Response
@@ -10931,9 +10933,10 @@ export class PopupsService {
      * List Portal Popups
      * List popups visible to the current human in the Portal.
      *
-     * Active popups are visible to everyone in the tenant. Ended popups (recap
-     * mode) are visible only to humans who participated, resolved via the same
-     * access ladder used by the passes/events gates.
+     * Open popups are visible to everyone in the tenant. Ended popups (recap
+     * mode: stored as ended, or active and past their last day) are visible only
+     * to humans who participated, resolved via the same access ladder used by
+     * the passes/events gates.
      * @param data The data for the request.
      * @param data.acceptLanguage
      * @returns PopupPublic Successful Response

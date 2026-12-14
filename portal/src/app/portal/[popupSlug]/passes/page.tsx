@@ -15,6 +15,7 @@ import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
 import { usePortalSalesFlows } from "@/hooks/usePortalSalesFlows"
 import { usePortalUpsaleFlows } from "@/hooks/usePortalUpsaleFlows"
+import { isPopupEnded } from "@/lib/popup-status"
 import {
   getEligiblePortalFlows,
   groupPassesBySalesFlow,
@@ -302,7 +303,7 @@ export default function HomePasses() {
               inlineCta={passSections.length > 1}
               footerSpacer={otherProducts.length === 0}
               onSwitchToBuy={section.onSwitchToBuy}
-              readOnly={city.status === "ended"}
+              readOnly={isPopupEnded(city)}
               salesFlowId={section.salesFlowId}
               sectionTitle={passSections.length > 1 ? section.title : undefined}
             />

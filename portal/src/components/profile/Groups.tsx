@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import type { MyGroupPublic } from "@/client"
 import { getPublicGroupLink } from "@/lib/group-route"
+import { popupEffectiveStatus } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import useGetGroups from "../Sidebar/hooks/useGetGroups"
 import { Badge } from "../ui/badge"
@@ -42,7 +43,9 @@ const Groups = () => {
             const groupPopup = popups.find(
               (popup) => popup.id === group.popup_id,
             )
-            const isPopupActive = groupPopup?.status === "active"
+            // A gathering past its last day is ended, and its group links are gone.
+            const isPopupActive =
+              !!groupPopup && popupEffectiveStatus(groupPopup) === "active"
 
             return (
               <Card

@@ -15,6 +15,7 @@ import { useGatheringDoors } from "@/hooks/useGatheringDoors"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
 
@@ -176,7 +177,7 @@ export default function DefaultPopupHome() {
               />
             )}
             {(hasTicketAccess ||
-              (city.status !== "ended" &&
+              (!isPopupEnded(city) &&
                 (!nobodyApplies || listedDirectFlow))) && (
               <EventCard.ApplyButton
                 onClick={onClickApply}

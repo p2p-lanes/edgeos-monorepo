@@ -16,7 +16,6 @@ import { useRouter } from "next/navigation"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-
 import {
   ApiError,
   EventVenuesService,
@@ -36,6 +35,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { imageOptimization } from "@/lib/image-optimization"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import { usePortalEventSettings } from "../../lib/useEventTimezone"
 import { useFileUpload } from "../../lib/useFileUpload"
@@ -61,7 +61,7 @@ export default function NewPortalVenuePage() {
   const { data: settings, isLoading: settingsLoading } =
     usePortalEventSettings(popupId)
   // Ended popups are read-only: venue creation is blocked in recap mode.
-  const isEnded = city?.status === "ended"
+  const isEnded = isPopupEnded(city)
   const canCreate = settings?.humans_can_create_venues === true && !isEnded
   const requiresApproval = settings?.venues_require_approval === true
 

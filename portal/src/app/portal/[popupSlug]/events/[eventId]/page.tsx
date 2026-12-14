@@ -43,7 +43,6 @@ import {
   EventsService,
   HumansService,
 } from "@/client"
-
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -63,6 +62,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
 import { AddToCalendarModal } from "../lib/AddToCalendarModal"
@@ -262,7 +262,7 @@ export default function EventDetailPage() {
   // Ended popups are read-only in the portal: every write affordance (RSVP,
   // check-in, edit, cancel, invitations) is hidden. Mirrors the backend
   // ensure_popup_writable guard.
-  const isEnded = city?.status === "ended"
+  const isEnded = isPopupEnded(city)
 
   // RSVP state is sourced from the event's own `my_rsvp_status` field so
   // this page agrees with the list/day/calendar views (which read the
