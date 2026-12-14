@@ -1,7 +1,10 @@
 import asyncio
+import threading
 from contextlib import nullcontext
 from types import SimpleNamespace
 
+import anyio
+import anyio.to_thread
 import pytest
 
 from app.jobs import pending_payment_sweeper as sweeper_job
@@ -17,6 +20,23 @@ def test_spawn_without_running_loop_does_not_create_coroutine() -> None:
     with pytest.raises(RuntimeError):
         background_tasks.spawn(work)
     assert calls == []
+
+
+def test_spawn_from_worker_thread_runs_task_on_the_event_loop() -> None:
+    """Sync route handlers run in the threadpool and still fire-and-forget."""
+    ran_on = []
+
+    async def work(value: str) -> None:
+        ran_on.append((value, threading.get_ident()))
+
+    async def main() -> int:
+        await anyio.to_thread.run_sync(background_tasks.spawn, work, "a")
+        await background_tasks.drain(timeout=1)
+        return threading.get_ident()
+
+    loop_thread = anyio.run(main)
+    assert ran_on == [("a", loop_thread)]
+    assert not background_tasks._pending
 
 
 def test_drain_waits_for_spawned_tasks_and_forgets_them() -> None:
