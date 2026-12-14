@@ -209,7 +209,11 @@ def _state(db: Session, fee) -> tuple[Payments, Applications]:
     "uncertainty", ["timeout", "unknown", "empty", "null", "missing_id"]
 )
 def test_uncertain_fee_status_preserves_pending_payment(
-    client: TestClient, db: Session, fee, monkeypatch: pytest.MonkeyPatch, uncertainty: str
+    client: TestClient,
+    db: Session,
+    fee,
+    monkeypatch: pytest.MonkeyPatch,
+    uncertainty: str,
 ):
     payment, _ = _state(db, fee)
     if uncertainty == "missing_id":
