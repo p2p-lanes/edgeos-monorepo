@@ -1446,6 +1446,9 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 app_data.model_dump(),
                 human,
                 is_express_checkout=is_express_checkout,
+                sales_flow_id=self.resolve_target_flow_id(
+                    session, app_data.popup_id, effective_flow_id
+                ),
             )
             if not is_valid:
                 raise HTTPException(
@@ -1792,6 +1795,11 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 app_data.model_dump(),
                 human,
                 is_express_checkout=is_express_checkout,
+                sales_flow_id=self.resolve_target_flow_id(
+                    session,
+                    app_data.popup_id,
+                    getattr(app_data, "sales_flow_id", None),
+                ),
             )
             if not is_valid:
                 raise HTTPException(
@@ -2071,6 +2079,7 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
             base_data,
             application.human,
             is_express_checkout=is_express_checkout,
+            sales_flow_id=application.sales_flow_id,
         )
         if not is_valid:
             raise HTTPException(
