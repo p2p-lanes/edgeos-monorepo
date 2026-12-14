@@ -34,7 +34,7 @@ Save with "Save Changes".
 2. On "Features", turn on "Show in portal" so the gathering appears in the portal.
 3. Make sure a SimpleFi API key is set, either on "Commerce" or on the sales flow. Otherwise saving shows "Saved, but not ready to launch".
 4. Check that the sales flows say "Ready to sell" ([Sales Flows](/sales-flows)).
-5. Check the SimpleFi account shown under each SimpleFi API key ("SimpleFi account: <merchant name>"): on "Commerce" → "Integrations", or in the "Payment Provider" section of a sales flow that has its own API key. EdgeOS asks SimpleFi which merchant the key belongs to as soon as it is pasted, and on save also stores that account's webhook public key, which checks that payment notifications really come from SimpleFi. A key SimpleFi rejects shows "SimpleFi rejected this API key." and cannot be saved.
+5. Check the SimpleFi account shown under each SimpleFi API key ("SimpleFi account: <merchant name>"): on "Commerce" → "Integrations", or in the "Payment Provider" section of a sales flow that has its own API key. EdgeOS asks SimpleFi which merchant the key belongs to as soon as it is pasted, and on save also stores, behind the scenes, the key EdgeOS uses to check that payment notifications really come from SimpleFi; there is nothing to copy or paste. A key SimpleFi rejects shows "SimpleFi rejected this API key." and cannot be saved.
 
 **Open the portal:** In the list, open the row's ⋮ menu → "Open Portal" or "Open checkout". This needs a portal domain on the organization.
 

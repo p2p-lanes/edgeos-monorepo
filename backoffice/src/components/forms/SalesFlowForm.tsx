@@ -621,10 +621,8 @@ export function SalesFlowForm({
                                   saved={{
                                     merchantName:
                                       defaultValues?.simplefi_merchant_name,
-                                    webhookPublicKey:
-                                      defaultValues?.simplefi_webhook_public_key,
                                   }}
-                                  className="w-80"
+                                  className="w-56"
                                 />
                               ) : undefined
                             }
