@@ -14,11 +14,12 @@ from app.utils.email import email_equals
 
 engine = create_engine(
     str(settings.SQLALCHEMY_DATABASE_URI),
-    pool_size=5,
-    max_overflow=10,  # Allow burst connections beyond pool_size
+    # Sized against the threadpool; see THREADPOOL_MAX_WORKERS in config.
+    pool_size=settings.DB_POOL_SIZE,
+    max_overflow=settings.DB_MAX_OVERFLOW,  # Burst connections beyond pool_size
     pool_pre_ping=True,  # Verify connections before use
     pool_recycle=3600,  # Recycle connections after 1 hour
-    pool_timeout=30,  # Wait max 30s for a connection from pool
+    pool_timeout=settings.DB_POOL_TIMEOUT_SECONDS,
 )
 
 SEED_DATA_PATH = Path(__file__).parent / "seed_data.json"

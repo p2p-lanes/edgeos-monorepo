@@ -61,6 +61,22 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = Field(...)
     POSTGRES_DB: str = ""
     POSTGRES_SSL_MODE: str = "require"
+    # Concurrency budget, per uvicorn worker. Sync route handlers and
+    # dependencies run in AnyIO's threadpool; each request in flight can hold
+    # one main-engine connection plus one tenant-engine connection. Each pool
+    # tops out at THREADPOOL_MAX_WORKERS so a full threadpool never queues on
+    # it, and tenant connections in use are bounded by the threads too.
+    # Defaults keep two workers near 80 Postgres connections at full load
+    # (2 x (20 main + 20 tenant)), inside max_connections=100. Lower them when
+    # running more workers. Overflow connections are closed on release, so
+    # pool_size should cover the usual concurrency to avoid reconnecting.
+    THREADPOOL_MAX_WORKERS: int = Field(default=20, ge=1)
+    DB_POOL_SIZE: int = Field(default=10, ge=1)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0)
+    # One pool per tenant and credential type.
+    TENANT_DB_POOL_SIZE: int = Field(default=5, ge=1)
+    TENANT_DB_MAX_OVERFLOW: int = Field(default=15, ge=0)
+    DB_POOL_TIMEOUT_SECONDS: int = Field(default=30, ge=1)
     # Advertised to tenant clients only; never used by internal connections.
     TENANT_DB_PUBLIC_HOST: str | None = Field(
         default=None,

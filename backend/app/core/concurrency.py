@@ -13,6 +13,9 @@ from collections.abc import Awaitable, Callable
 from typing import Any, ParamSpec, TypeVar
 
 import anyio.from_thread
+import anyio.to_thread
+
+from app.core.config import settings
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -50,3 +53,14 @@ def run_async(
 
 async def _await(call: Callable[[], Awaitable[Any]]) -> Any:
     return await call()
+
+
+def configure_threadpool() -> None:
+    """Size AnyIO's default thread limiter for the running event loop.
+
+    Sync handlers, sync dependencies and run_in_threadpool all share this
+    limiter (AnyIO's default is 40). It is capped so requests in flight cannot
+    ask for more database connections than the pools are sized for.
+    """
+    limiter = anyio.to_thread.current_default_thread_limiter()
+    limiter.total_tokens = settings.THREADPOOL_MAX_WORKERS
