@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, status
 from sqlmodel import Session
 
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.popup.status import is_popup_ended
 from app.core.security import TokenPayload, get_token_payload
 
@@ -27,6 +28,21 @@ def ensure_popup_writable(popup: Popups | None) -> None:
     same ``/portal`` endpoints. Backoffice/admin endpoints stay writable.
     """
     if popup is not None and is_popup_ended(popup):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This popup has ended and is read-only.",
+        )
+
+
+def ensure_popup_takes_attendance(popup: Popups | None) -> None:
+    """Reject event check-ins on a popup an organizer closed (``status = ended``).
+
+    Narrower than ``ensure_popup_writable`` on purpose: a popup that is only
+    past its last day keeps taking attendance, and each event's own check-in
+    window decides. An event on the last day can run, or keep its check-in
+    window open, past local midnight, when the popup already reads as ended.
+    """
+    if popup is not None and popup.status == PopupStatus.ended:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This popup has ended and is read-only.",

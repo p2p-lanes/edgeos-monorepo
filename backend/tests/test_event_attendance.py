@@ -868,6 +868,36 @@ class TestBackoffice:
         assert void.json()["history"][0]["voided_by"]["kind"] == "user"
         assert roster.status_code == 200, roster.text
 
+    def test_operator_takes_attendance_after_the_popup_last_day(
+        self,
+        client: TestClient,
+        db: Session,
+        tenant_a: Tenants,
+        operator_token_tenant_a: str,
+    ) -> None:
+        # Past its last day the popup reads as ended; staff keep checking
+        # people in while the event's own window is open.
+        popup, _, event = _setup(db, tenant_a)
+        popup.end_date = (datetime.now(UTC) - timedelta(days=2)).date()
+        db.add(popup)
+        db.commit()
+        human = _attendee(db, tenant_a, popup)
+        headers = _admin(operator_token_tenant_a)
+
+        mark = client.post(
+            ADMIN_MARK_URL.format(event_id=event.id),
+            headers=headers,
+            json={"profile_id": str(human.id)},
+        )
+        void = client.post(
+            ADMIN_VOID_URL.format(event_id=event.id),
+            headers=headers,
+            json={"profile_id": str(human.id), "reason": "Wrong person"},
+        )
+
+        assert mark.status_code == 200, mark.text
+        assert void.status_code == 200, void.text
+
     def test_viewer_cannot_take_attendance(
         self,
         client: TestClient,

@@ -37,6 +37,7 @@ from app.api.event_participant.schemas import (
 from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
+    ensure_popup_takes_attendance,
     ensure_popup_writable,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
@@ -692,7 +693,8 @@ async def check_in(
     ensure_api_key_popup(token_payload, event.popup_id)
 
     popup = popups_crud.get(db, event.popup_id)
-    ensure_popup_writable(popup)
+    # Past its last day still takes check-ins; the event's window decides.
+    ensure_popup_takes_attendance(popup)
 
     settings = event_settings_crud.get_by_popup_id(db, event.popup_id)
     if settings and not settings.event_enabled:
