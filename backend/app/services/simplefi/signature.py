@@ -1,13 +1,14 @@
 """Check the Ed25519 signature SimpleFI puts on every notification.
 
-SimpleFI sends ``X-SimpleFi-Signature: t=<unix seconds>,v1=<hex>,v2=<sig>``.
-``v2`` is an Ed25519 signature of ``f"{t}."`` followed by the raw request
-body, made with the merchant's private key and encoded as unpadded base64url.
-EdgeOS only checks ``v2`` against the merchant's public key; ``v1`` is an HMAC
-for integrations that hold a shared secret and is ignored here.
+SimpleFI sends ``X-SimpleFi-Signature: t=<unix seconds>,v2=<sig>``. ``v2`` is
+an Ed25519 signature of ``f"{t}."`` followed by the raw request body, made
+with the merchant's private key and encoded as unpadded base64url. EdgeOS only
+checks ``v2`` against the merchant's public key; any other field in the header
+(such as a legacy ``v1`` HMAC) is ignored, whether it is there or not.
 
 There can be more than one ``v2`` (for a while after the merchant rotates its
-key): the notification is valid if any of them verifies. The timestamp changes
+key): the notification is valid if any of them verifies, and the position of
+the one that did is reported so a rotation can be followed in the logs. The timestamp changes
 on every delivery attempt, retries included, so a stale timestamp means a
 replay.
 
@@ -20,6 +21,7 @@ from __future__ import annotations
 import base64
 import binascii
 import time
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated
 
@@ -79,7 +81,7 @@ def normalize_public_key(value: str | None) -> str | None:
         parse_public_key(value)
     except ValueError as exc:
         raise ValueError(
-            f"SimpleFi webhook public key {exc}. Copy it from Settings → API "
+            f"SimpleFi webhook public key {exc}. Copy it from My account → API "
             "in the SimpleFi backoffice."
         ) from None
     return value
@@ -121,6 +123,45 @@ def _verifies(key: Ed25519PublicKey, signature: str, payload: bytes) -> bool:
     return True
 
 
+@dataclass(frozen=True)
+class SignatureVerification:
+    result: SignatureCheck
+    # Position, among the header's ``v2`` values, of the one that verified.
+    v2_index: int | None = None
+
+
+def verify_signature(
+    *,
+    body: bytes,
+    header: str | None,
+    public_key: str | None,
+    now: float | None = None,
+    tolerance_seconds: int = TIMESTAMP_TOLERANCE_SECONDS,
+) -> SignatureVerification:
+    """Check ``header`` for a valid SimpleFI ``v2`` signature of ``body``."""
+    if not public_key:
+        return SignatureVerification(SignatureCheck.NO_PUBLIC_KEY)
+    try:
+        key = parse_public_key(public_key)
+    except ValueError:
+        # Stored values are validated on save; treat a bad one as absent.
+        return SignatureVerification(SignatureCheck.NO_PUBLIC_KEY)
+    if not header:
+        return SignatureVerification(SignatureCheck.MISSING)
+    parsed = _parse(header)
+    if parsed is None:
+        return SignatureVerification(SignatureCheck.MALFORMED)
+    timestamp, signatures = parsed
+    current = time.time() if now is None else now
+    if abs(current - timestamp) > tolerance_seconds:
+        return SignatureVerification(SignatureCheck.STALE)
+    payload = signed_payload(timestamp, body)
+    for index, candidate in enumerate(signatures):
+        if _verifies(key, candidate, payload):
+            return SignatureVerification(SignatureCheck.VALID, index)
+    return SignatureVerification(SignatureCheck.MISMATCH)
+
+
 def check_signature(
     *,
     body: bytes,
@@ -129,24 +170,11 @@ def check_signature(
     now: float | None = None,
     tolerance_seconds: int = TIMESTAMP_TOLERANCE_SECONDS,
 ) -> SignatureCheck:
-    """Whether ``header`` carries a valid SimpleFI ``v2`` signature of ``body``."""
-    if not public_key:
-        return SignatureCheck.NO_PUBLIC_KEY
-    try:
-        key = parse_public_key(public_key)
-    except ValueError:
-        # Stored values are validated on save; treat a bad one as absent.
-        return SignatureCheck.NO_PUBLIC_KEY
-    if not header:
-        return SignatureCheck.MISSING
-    parsed = _parse(header)
-    if parsed is None:
-        return SignatureCheck.MALFORMED
-    timestamp, signatures = parsed
-    current = time.time() if now is None else now
-    if abs(current - timestamp) > tolerance_seconds:
-        return SignatureCheck.STALE
-    payload = signed_payload(timestamp, body)
-    if any(_verifies(key, candidate, payload) for candidate in signatures):
-        return SignatureCheck.VALID
-    return SignatureCheck.MISMATCH
+    """Just the outcome of ``verify_signature``."""
+    return verify_signature(
+        body=body,
+        header=header,
+        public_key=public_key,
+        now=now,
+        tolerance_seconds=tolerance_seconds,
+    ).result

@@ -36,7 +36,7 @@ The list groups flows as "A stranger finds these" (listed in the portal), "Only 
 - Also check the gathering status is "Active" and the flow is not closed.
 
 **Configure (edit page sections):**
-- "Payment Provider": "SimpleFi API Key" (blank uses the gathering's SimpleFi account) and "SimpleFi webhook public key" for that same account, from Settings → API in the SimpleFi backoffice. The public key is only used when the flow has its own API key.
+- "Payment Provider": "SimpleFi API Key" (blank uses the gathering's SimpleFi account) and "SimpleFi webhook public key" for that same account, from My account → API in the SimpleFi backoffice. The public key is only used when the flow has its own API key.
 - "Payment Pricing": card, crypto and installment adjustments; "Inherited" or "Overridden".
 - "Application Settings": "Requires Application Fee", "Allows Scholarship", "Allows Incentive".
 - "Discounts": "Allows Coupons".

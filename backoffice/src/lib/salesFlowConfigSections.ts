@@ -49,7 +49,7 @@ export const CONFIG_SECTIONS: {
         key: "simplefi_webhook_public_key",
         label: "SimpleFi webhook public key",
         description:
-          "Verifies that payment notifications really come from SimpleFi. Copy it from Settings → API in the SimpleFi backoffice, for the same account as the API key. Only used when this flow has its own API key.",
+          "Verifies that payment notifications really come from SimpleFi. Copy it from My account → API in the SimpleFi backoffice, for the same account as the API key. Only used when this flow has its own API key.",
         kind: "public_key",
       },
     ],

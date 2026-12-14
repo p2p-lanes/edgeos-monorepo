@@ -25,9 +25,11 @@ from app.api.sales_flow.models import SalesFlows
 from app.core.config import settings
 from app.services.simplefi.signature import (
     SignatureCheck,
+    SignatureVerification,
     b64url_encode,
     check_signature,
     normalize_public_key,
+    verify_signature,
 )
 from tests._flow_helpers import application_flow_id
 from tests._simplefi import TEST_SIMPLEFI_API_KEY
@@ -62,8 +64,7 @@ OTHER = Ed25519PrivateKey.from_private_bytes(bytes(range(32, 64)))
 def _header(
     private: Ed25519PrivateKey = PRIVATE, body: bytes = BODY, timestamp: int = NOW
 ) -> str:
-    # v1 is SimpleFI's HMAC for shared-secret integrations; EdgeOS ignores it.
-    return f"t={timestamp},v1=deadbeef,v2={_sign(private, timestamp, body)}"
+    return f"t={timestamp},v2={_sign(private, timestamp, body)}"
 
 
 def _check(header: str | None, *, key: str | None = PUBLIC, now: int = NOW):
@@ -88,12 +89,20 @@ def test_padded_signature_is_also_accepted() -> None:
 
 def test_any_valid_v2_is_accepted_during_a_key_rotation() -> None:
     # After a rotation SimpleFI signs with both keys for a while.
-    header = (
-        f"t={NOW},v1=deadbeef,v2={_sign(OTHER, NOW, BODY)},"
-        f"v2={_sign(PRIVATE, NOW, BODY)}"
-    )
+    header = f"t={NOW},v2={_sign(OTHER, NOW, BODY)},v2={_sign(PRIVATE, NOW, BODY)}"
 
     assert _check(header) == SignatureCheck.VALID
+    assert verify_signature(
+        body=BODY, header=header, public_key=PUBLIC, now=NOW
+    ) == SignatureVerification(SignatureCheck.VALID, v2_index=1)
+
+
+def test_a_legacy_v1_alongside_v2_is_ignored() -> None:
+    header = f"t={NOW},v1=deadbeef,v2={_sign(PRIVATE, NOW, BODY)}"
+
+    assert verify_signature(
+        body=BODY, header=header, public_key=PUBLIC, now=NOW
+    ) == SignatureVerification(SignatureCheck.VALID, v2_index=0)
 
 
 def test_only_v2_counts_not_v1() -> None:
@@ -334,6 +343,7 @@ def _post(
     body: dict[str, Any],
     *,
     signer: Ed25519PrivateKey | None = PRIVATE,
+    rotated_from: Ed25519PrivateKey | None = None,
     tamper_body: bool = False,
     timestamp: int | None = None,
 ):
@@ -341,7 +351,13 @@ def _post(
     headers = {"Content-Type": "application/json"}
     if signer is not None:
         ts = int(time.time()) if timestamp is None else timestamp
-        headers["X-SimpleFi-Signature"] = f"t={ts},v1=00,v2={_sign(signer, ts, raw)}"
+        # During a rotation SimpleFI also signs with the previous key, first.
+        signatures = [
+            _sign(key, ts, raw) for key in (rotated_from, signer) if key is not None
+        ]
+        headers["X-SimpleFi-Signature"] = f"t={ts}," + ",".join(
+            f"v2={signature}" for signature in signatures
+        )
     if tamper_body:
         raw = json.dumps({**body, "id": "evt-tampered"}).encode()
     return client.post(
@@ -477,8 +493,17 @@ def test_log_mode_logs_the_result(
     sink = logger.add(lambda m: messages.append(str(m)), level="INFO")
     try:
         _post(client, _approval(signed_payment, provider), signer=OTHER)
+        # Mid-rotation: the stored key matches SimpleFI's second signature.
+        _post(
+            client,
+            _approval(signed_payment, provider),
+            rotated_from=OTHER,
+        )
     finally:
         logger.remove(sink)
 
     assert any("SimpleFI webhook signature mismatch" in m for m in messages)
     assert any("mode=log" in m for m in messages)
+    assert any(
+        "SimpleFI webhook signature valid" in m and "v2_index=1" in m for m in messages
+    )

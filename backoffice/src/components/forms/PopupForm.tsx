@@ -1016,7 +1016,7 @@ export function PopupForm({
                   <InlineRow
                     icon={<Key className="h-4 w-4 text-muted-foreground" />}
                     label={SIMPLEFI_WEBHOOK_PUBLIC_KEY_LABEL}
-                    description="Verifies that payment notifications really come from SimpleFi. Copy it from Settings → API in the SimpleFi backoffice, for the same account as the API key."
+                    description="Verifies that payment notifications really come from SimpleFi. Copy it from My account → API in the SimpleFi backoffice, for the same account as the API key."
                   >
                     <form.Subscribe
                       selector={(state) => state.values.simplefi_api_key}

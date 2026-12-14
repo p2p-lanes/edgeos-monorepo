@@ -324,7 +324,7 @@ def _check_simplefi_signature_or_raise(
     from app.services.simplefi.signature import (
         SIGNATURE_HEADER,
         SignatureCheck,
-        check_signature,
+        verify_signature,
     )
 
     mode = settings.SIMPLEFI_WEBHOOK_SIGNATURE
@@ -332,16 +332,20 @@ def _check_simplefi_signature_or_raise(
         return
 
     _, public_key = resolve_simplefi_credentials(db, payment)
-    result = check_signature(
+    verification = verify_signature(
         body=raw_payload,
         header=request.headers.get(SIGNATURE_HEADER),
         public_key=public_key,
     )
+    result = verification.result
     if result == SignatureCheck.VALID:
+        # v2_index shows, during a key rotation, which of SimpleFI's
+        # signatures the stored public key matched.
         logger.info(
-            "SimpleFI webhook signature valid: payment_id={} event_type={}",
+            "SimpleFI webhook signature valid: payment_id={} event_type={} v2_index={}",
             payment.id,
             event_type,
+            verification.v2_index,
         )
         return
 
