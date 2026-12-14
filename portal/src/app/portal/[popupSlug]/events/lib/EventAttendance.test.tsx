@@ -1,8 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { createElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { renderWithQueryClient } from "@/test/query"
 import { EventAttendance } from "./EventAttendance"
 
 const { FakeApiError } = vi.hoisted(() => {
@@ -84,19 +83,13 @@ function roster(overrides: Record<string, unknown> = {}) {
 }
 
 function renderPanel(occurrenceStart: string | null = null) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client: queryClient }, children)
-  return render(
+  return renderWithQueryClient(
     createElement(EventAttendance, {
       eventId: "event-1",
       occurrenceStart,
       canManage: true,
       timezone: "UTC",
     }),
-    { wrapper },
   )
 }
 

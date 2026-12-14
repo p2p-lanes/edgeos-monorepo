@@ -15,106 +15,49 @@ The test is driven through the HTTP PATCH endpoint so the routing path in
 update_payment() is covered, not just _handle_fee_payment_approved() directly.
 """
 
-import uuid
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app.api.application.models import Applications
 from app.api.application.schemas import ApplicationStatus
-from app.api.audit_log.constants import AuditAction, AuditEntityType
-from app.api.audit_log.models import AuditLog
+from app.api.audit_log.constants import AuditAction
 from app.api.human.models import Humans
 from app.api.payment.models import Payments
 from app.api.payment.schemas import PaymentStatus, PaymentType
 from app.api.popup.models import Popups
-from app.api.shared.enums import SaleType
 from app.api.tenant.models import Tenants
-from tests._flow_helpers import application_flow_id
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+from tests.api.payment._credit_helpers import (
+    credit_audit_entries,
+    make_application,
+    make_human,
+    make_pending_payment,
+    make_popup,
+)
 
 FEE_AMOUNT = Decimal("80.00")
 
 
-def _make_fee_popup(db: Session, tenant: Tenants) -> Popups:
-    popup = Popups(
-        tenant_id=tenant.id,
-        name=f"ManualFeePopup {uuid.uuid4().hex[:6]}",
-        slug=f"mfp-{uuid.uuid4().hex[:6]}",
-        sale_type=SaleType.application.value,
-        status="active",
-        currency="USD",
-        requires_application_fee=True,
-        application_fee_amount=FEE_AMOUNT,
+def _make_fee_setup(
+    db: Session, tenant: Tenants
+) -> tuple[Popups, Humans, Applications, Payments]:
+    popup = make_popup(
+        db, tenant, requires_application_fee=True, application_fee_amount=FEE_AMOUNT
     )
-    db.add(popup)
-    db.flush()
-    return popup
-
-
-def _make_human(db: Session, tenant: Tenants) -> Humans:
-    human = Humans(
-        tenant_id=tenant.id,
-        email=f"mfa-{uuid.uuid4().hex[:8]}@test.com",
-        first_name="Manual",
-        last_name="Approval",
+    human = make_human(db, tenant)
+    application = make_application(
+        db, tenant, popup, human, status=ApplicationStatus.PENDING_FEE
     )
-    db.add(human)
-    db.flush()
-    return human
-
-
-def _make_pending_fee_application(
-    db: Session, tenant: Tenants, popup: Popups, human: Humans
-) -> Applications:
-    application = Applications(
-        sales_flow_id=application_flow_id(db, popup.id),
-        tenant_id=tenant.id,
-        popup_id=popup.id,
-        human_id=human.id,
-        status=ApplicationStatus.PENDING_FEE.value,
-        credit=Decimal("0"),
-        fee_credit_granted=False,
-    )
-    db.add(application)
-    db.flush()
-    return application
-
-
-def _make_pending_fee_payment(
-    db: Session, tenant: Tenants, popup: Popups, application: Applications
-) -> Payments:
-    payment = Payments(
-        tenant_id=tenant.id,
-        application_id=application.id,
-        popup_id=popup.id,
-        payment_type=PaymentType.APPLICATION_FEE.value,
-        status=PaymentStatus.PENDING.value,
+    payment = make_pending_payment(
+        db,
+        tenant,
+        popup,
+        application,
         amount=FEE_AMOUNT,
-        currency="USD",
-        external_id=f"sf-mfa-{uuid.uuid4().hex[:8]}",
+        payment_type=PaymentType.APPLICATION_FEE.value,
     )
-    db.add(payment)
-    db.commit()
-    db.refresh(payment)
-    return payment
-
-
-def _credit_granted_entries(db: Session, human_id: uuid.UUID) -> list[AuditLog]:
-    db.expire_all()
-    return list(
-        db.exec(
-            select(AuditLog).where(
-                AuditLog.entity_type == AuditEntityType.HUMAN,
-                AuditLog.entity_id == human_id,
-                AuditLog.action == AuditAction.CREDIT_GRANTED,
-            )
-        ).all()
-    )
+    return popup, human, application, payment
 
 
 # ---------------------------------------------------------------------------
@@ -135,10 +78,7 @@ class TestManualFeeApprovalViaEndpoint:
     ) -> None:
         """RED: before fix — application stays PENDING_FEE, no credit granted.
         GREEN: after fix — application transitions, credit == fee_amount, audit written."""
-        popup = _make_fee_popup(db, tenant_a)
-        human = _make_human(db, tenant_a)
-        application = _make_pending_fee_application(db, tenant_a, popup, human)
-        payment = _make_pending_fee_payment(db, tenant_a, popup, application)
+        _popup, human, application, payment = _make_fee_setup(db, tenant_a)
 
         # Approve via backoffice PATCH endpoint
         resp = client.patch(
@@ -171,7 +111,7 @@ class TestManualFeeApprovalViaEndpoint:
         assert application.fee_credit_granted is True
 
         # Exactly one credit.granted audit log with source == "application_fee"
-        entries = _credit_granted_entries(db, human.id)
+        entries = credit_audit_entries(db, human.id, AuditAction.CREDIT_GRANTED)
         assert len(entries) == 1, (
             f"Expected 1 credit.granted audit entry, got {len(entries)}"
         )
@@ -189,10 +129,7 @@ class TestManualFeeApprovalViaEndpoint:
 
         from app.api.payment.router import _handle_fee_payment_approved
 
-        popup = _make_fee_popup(db, tenant_a)
-        human = _make_human(db, tenant_a)
-        application = _make_pending_fee_application(db, tenant_a, popup, human)
-        payment = _make_pending_fee_payment(db, tenant_a, popup, application)
+        _popup, _human, _application, payment = _make_fee_setup(db, tenant_a)
 
         # Pre-set settlement_currency (simulates a partial update already recorded)
         payment.settlement_currency = "BTC"

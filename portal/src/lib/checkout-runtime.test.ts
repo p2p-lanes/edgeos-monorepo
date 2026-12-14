@@ -1,9 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { createElement } from "react"
 import { useCheckoutRuntime } from "@/app/checkout/[popupSlug]/hooks/useCheckoutRuntime"
 import type { CheckoutRuntimeResponse } from "@/client"
+import { createQueryWrapper, createTestQueryClient } from "@/test/query"
 import { fetchCheckoutRuntime } from "./checkout-runtime"
 import { queryKeys } from "./query-keys"
 
@@ -31,19 +29,10 @@ const runtimeData: CheckoutRuntimeResponse = {
   ticketing_steps: [],
 } as unknown as CheckoutRuntimeResponse
 
-function createWrapper(): ({ children }: { children: ReactNode }) => ReactNode {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        staleTime: 30_000,
-      },
-    },
-  })
-
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return createElement(QueryClientProvider, { client: queryClient }, children)
-  }
+function createWrapper() {
+  return createQueryWrapper(
+    createTestQueryClient({ queries: { staleTime: 30_000 } }),
+  )
 }
 
 describe("fetchCheckoutRuntime", () => {

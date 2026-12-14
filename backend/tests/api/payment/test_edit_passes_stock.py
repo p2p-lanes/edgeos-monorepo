@@ -246,16 +246,16 @@ def test_zero_cost_portal_checkout_releases_previous_stock(
 ) -> None:
     from app.api.attendee.crud import attendees_crud
     from app.api.payment.schemas import PaymentCreate, PaymentProductRequest
-    from tests.api.payment import test_credit_zero_branch as credit
+    from tests.api.payment import _credit_helpers as credit
 
-    popup = credit._make_popup(db, tenant_a)
-    human = credit._make_human(db, tenant_a)
-    application = credit._make_application(
+    popup = credit.make_popup(db, tenant_a)
+    human = credit.make_human(db, tenant_a)
+    application = credit.make_application(
         db, tenant_a, popup, human, credit=Decimal("0")
     )
-    attendee = credit._make_attendee(db, tenant_a, popup, application)
-    old = credit._make_product(db, tenant_a, popup, price=Decimal("100"))
-    new = credit._make_product(db, tenant_a, popup, price=Decimal("30"))
+    attendee = credit.make_attendee(db, tenant_a, popup, application)
+    old = credit.make_product(db, tenant_a, popup, price=Decimal("100"))
+    new = credit.make_product(db, tenant_a, popup, price=Decimal("30"))
     for product in (old, new):
         product.total_stock_cap = product.total_stock_remaining = 5
         db.add(product)

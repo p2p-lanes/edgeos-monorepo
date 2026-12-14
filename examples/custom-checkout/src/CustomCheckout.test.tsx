@@ -94,6 +94,7 @@ function renderExample(onCheckoutUrl: (u: string) => void) {
   return render(
     <CheckoutProvider
       slug="my-event"
+      flowSlug="checkout"
       baseUrl="https://api/api/v1"
       transport={fakeTransport()}
       initialRuntime={runtime()}

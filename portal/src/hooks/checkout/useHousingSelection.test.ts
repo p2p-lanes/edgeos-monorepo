@@ -1,22 +1,13 @@
 import { act, renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
+import { makeBareProduct } from "@/test/factories"
 import type { ProductsPass } from "@/types/Products"
 import { useHousingSelection } from "./useHousingSelection"
 
 function makeProduct(
   overrides: Partial<ProductsPass> & { id: string; category: string },
 ): ProductsPass {
-  const { id, category, ...rest } = overrides
-  return {
-    name: id,
-    is_active: true,
-    price: 100,
-    compare_price: null,
-    max_quantity: null,
-    ...rest,
-    id,
-    category,
-  } as unknown as ProductsPass
+  return makeBareProduct({ price: 100, ...overrides })
 }
 
 describe("useHousingSelection — id-lookup against full active product list", () => {

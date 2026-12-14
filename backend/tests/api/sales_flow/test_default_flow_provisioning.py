@@ -9,6 +9,11 @@ transaction boundary.
 
 Design D1: every Class B (inheritable override) column stays NULL so the
 popup row remains the single source of truth.
+
+The default flow is named for what it does ("Attendee" for applications,
+"Checkout" for direct sales), never "Default": the portal prints the name on
+the door card beside organiser-chosen names like Volunteers or Scholarship.
+The name comes from the flow's own `type`, not the popup's `sale_type`.
 """
 
 import uuid
@@ -17,6 +22,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app.api.attendee_category.models import AttendeeCategories
+from app.api.sales_flow.crud import default_flow_name
 from app.api.sales_flow.models import SalesFlows
 
 
@@ -95,4 +101,12 @@ class TestPopupCreateProvisionsDefaultFlow:
         flow = db.exec(select(SalesFlows).where(SalesFlows.popup_id == popup_id)).one()
         assert flow.type == "application"
         assert flow.slug == "attendee"
+        assert flow.name == "Attendee"
         assert flow.visibility == "portal_listed"
+
+
+def test_an_unknown_flow_type_still_gets_a_name_a_buyer_can_read() -> None:
+    """A default flow is never an upsale today. If one ever is, it should not
+    go back to naming the schema."""
+    assert default_flow_name("upsale") == "Checkout"
+    assert default_flow_name("something-new") == "Checkout"

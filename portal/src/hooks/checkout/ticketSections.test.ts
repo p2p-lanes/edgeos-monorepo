@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { AttendeePassState } from "@/types/Attendee"
+import { makeProduct as baseProduct, makeAttendee } from "@/test/factories"
 import type { ProductsPass } from "@/types/Products"
 import {
   buildSectionGroups,
@@ -17,50 +17,21 @@ function makeProduct(
   id: string,
   overrides: Partial<ProductsPass> = {},
 ): ProductsPass {
-  return {
+  return baseProduct({
     id,
     name: id,
     slug: id,
-    popup_id: "popup-1",
-    tenant_id: "tenant-1",
-    attendee_category_id: null,
-    category: "ticket",
-    duration_type: "week",
-    is_active: true,
-    price: 100,
     original_price: 100,
     quantity: 1,
     selected: false,
     purchased: false,
-    max_per_order: 1,
-    compare_price: null,
     ...overrides,
-  } as ProductsPass
+  })
 }
 
-function makeAttendee(
-  id: string,
-  products: ProductsPass[],
-  overrides: Partial<AttendeePassState> = {},
-): AttendeePassState {
-  return {
-    id,
-    tenant_id: "tenant-1",
-    popup_id: "popup-1",
-    human_id: "human-1",
-    application_id: null,
-    name: id,
-    category: "main",
-    category_id: null,
-    email: `${id}@example.com`,
-    gender: null,
-    poap_url: null,
-    created_at: null,
-    updated_at: null,
-    products,
-    ...overrides,
-  }
-}
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // parseSections

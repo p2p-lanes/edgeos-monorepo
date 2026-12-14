@@ -158,7 +158,10 @@ def test_id_from_another_popup_does_not_resolve(client: TestClient, db: Session,
     assert _resolve(client, other, str(flow.id), headers).status_code == 404
 
 
-@pytest.mark.parametrize("identifier", ["unknown", str(uuid.uuid4())])
+# A fixed id: a random one changes the test id, which pytest-xdist workers must agree on.
+@pytest.mark.parametrize(
+    "identifier", ["unknown", "00000000-0000-4000-8000-00000000dead"]
+)
 def test_unknown_entry_does_not_fall_back(client: TestClient, entry, identifier):
     popup, _, headers = entry
     assert _resolve(client, popup, identifier, headers).status_code == 404

@@ -63,7 +63,11 @@ vi.mock("@/components/EmailTemplateEditor", () => ({
   ),
 }))
 
-import { EmailTemplatesService } from "@/client"
+import {
+  EmailTemplatesService,
+  type ListModel_EmailTemplatePublic_,
+} from "@/client"
+import { CancelablePromise } from "@/client/core/CancelablePromise"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import { EditorContent } from "./$type.edit"
 import { TemplateList } from "./index"
@@ -73,6 +77,13 @@ const mockListTemplateTypes = vi.mocked(EmailTemplatesService.listTemplateTypes)
 const mockListEmailTemplates = vi.mocked(
   EmailTemplatesService.listEmailTemplates,
 )
+
+// Generated services return a CancelablePromise, not a plain Promise.
+function resolved(value: ListModel_EmailTemplatePublic_) {
+  return new CancelablePromise<ListModel_EmailTemplatePublic_>((resolve) =>
+    resolve(value),
+  )
+}
 
 function renderWithQueryClient(ui: ReactNode) {
   const queryClient = new QueryClient({
@@ -131,22 +142,25 @@ describe("email template routing behavior", () => {
       },
     ] as Awaited<ReturnType<typeof EmailTemplatesService.listTemplateTypes>>)
 
-    mockListEmailTemplates.mockImplementation(async ({ popupId } = {}) => ({
-      results: popupId
-        ? []
-        : [
-            {
-              id: "template-1",
-              tenant_id: "tenant-1",
-              popup_id: null,
-              template_type: "login_code_human",
-              subject: "Tenant subject",
-              html_content: "<html></html>",
-              is_active: true,
-            },
-          ],
-      paging: { offset: 0, limit: 100, total: popupId ? 0 : 1 },
-    }))
+    mockListEmailTemplates.mockImplementation(({ popupId } = {}) =>
+      resolved({
+        results: popupId
+          ? []
+          : [
+              {
+                id: "template-1",
+                tenant_id: "tenant-1",
+                popup_id: null,
+                scope: "tenant",
+                template_type: "login_code_human",
+                subject: "Tenant subject",
+                html_content: "<html></html>",
+                is_active: true,
+              },
+            ],
+        paging: { offset: 0, limit: 100, total: popupId ? 0 : 1 },
+      }),
+    )
   })
 
   it("shows auth templates without popup selection and gates popup templates", async () => {
@@ -184,24 +198,31 @@ describe("email template routing behavior", () => {
       setSelectedTenantId: vi.fn(),
     }))
 
-    mockListEmailTemplates.mockImplementation(async ({ popupId } = {}) => ({
-      results: popupId
-        ? []
-        : tenantId === "tenant-2"
-          ? [
-              {
-                id: "template-2",
-                tenant_id: tenantId,
-                popup_id: null,
-                template_type: "login_code_human",
-                subject: "Tenant 2 subject",
-                html_content: "<html></html>",
-                is_active: true,
-              },
-            ]
-          : [],
-      paging: { offset: 0, limit: 100, total: tenantId === "tenant-2" ? 1 : 0 },
-    }))
+    mockListEmailTemplates.mockImplementation(({ popupId } = {}) =>
+      resolved({
+        results: popupId
+          ? []
+          : tenantId === "tenant-2"
+            ? [
+                {
+                  id: "template-2",
+                  tenant_id: tenantId,
+                  popup_id: null,
+                  scope: "tenant",
+                  template_type: "login_code_human",
+                  subject: "Tenant 2 subject",
+                  html_content: "<html></html>",
+                  is_active: true,
+                },
+              ]
+            : [],
+        paging: {
+          offset: 0,
+          limit: 100,
+          total: tenantId === "tenant-2" ? 1 : 0,
+        },
+      }),
+    )
 
     const { rerender } = renderWithQueryClient(
       <EditorContent templateType="login_code_human" />,

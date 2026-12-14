@@ -91,7 +91,7 @@ describe("ProductForm — cross-field max_per_order vs total_stock_cap", () => {
     >)
     mockListProducts.mockResolvedValue({
       results: [],
-      paging: { total: 0 },
+      paging: { offset: 0, limit: 100, total: 0 },
     } as Awaited<ReturnType<typeof ProductsService.listProducts>>)
   })
 

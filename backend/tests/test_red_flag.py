@@ -25,6 +25,16 @@ from tests._flow_helpers import (
     default_flow_id,
 )
 
+# Portal submissions validate the popup's required base fields, and other tests
+# add sales flows (with those fields) to the shared popup. A complete profile
+# keeps these tests about red flags, whatever forms the popup has by then.
+_COMPLETE_PROFILE = {
+    "telegram": "redflagged",
+    "residence": "Buenos Aires",
+    "gender": "Specify",
+    "age": "25-34",
+}
+
 
 class TestRedFlagAutoReject:
     """Test that red-flagged humans have their applications automatically rejected."""
@@ -122,6 +132,7 @@ class TestRedFlagAutoReject:
             first_name="Red",
             last_name="Flagged",
             rating=HumanRating.RED_FLAG,
+            **_COMPLETE_PROFILE,
         )
         db.add(human)
         db.commit()
@@ -216,6 +227,7 @@ class TestRedFlagAPIEndpoints:
             first_name="Red",
             last_name="Flagged",
             rating=HumanRating.RED_FLAG,
+            **_COMPLETE_PROFILE,
         )
         db.add(human)
         db.commit()

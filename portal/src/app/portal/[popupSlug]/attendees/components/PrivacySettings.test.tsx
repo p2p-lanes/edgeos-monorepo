@@ -1,13 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { queryKeys } from "@/lib/query-keys"
+import { createTestQueryClient, renderWithQueryClient } from "@/test/query"
 import PrivacySettings from "./PrivacySettings"
 
 const mocks = vi.hoisted(() => ({
@@ -54,15 +48,9 @@ function setup() {
     ...structuredClone(initialSettings),
     ...requestBody,
   }))
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
-  })
+  const client = createTestQueryClient({ queries: { staleTime: 30_000 } })
   client.setQueryData(queryKeys.attendees.directory("popup-1"), [])
-  render(
-    <QueryClientProvider client={client}>
-      <PrivacySettings />
-    </QueryClientProvider>,
-  )
+  renderWithQueryClient(<PrivacySettings />, { queryClient: client })
   return client
 }
 

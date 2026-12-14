@@ -1,3 +1,9 @@
+"""An expiry webhook for an already-approved payment is acknowledged, not applied.
+
+The pending -> expired path runs against a real database in
+``tests/api/payment/test_simplefi_webhook_retry_safety.py``.
+"""
+
 import asyncio
 import importlib
 from types import SimpleNamespace
@@ -59,42 +65,6 @@ def _make_expired_payload(payment_request_id: str) -> SimpleFIWebhookPayload:
             },
         }
     )
-
-
-def test_payment_request_expired_webhook_marks_pending_payment_expired(
-    monkeypatch,
-) -> None:
-    external_id = "simplefi-expired-pr-1"
-    payment = SimpleNamespace(
-        id="payment-1",
-        external_id=external_id,
-        status=PaymentStatus.PENDING.value,
-    )
-
-    class FakePaymentsCRUD:
-        def get_by_external_id(self, _db, requested_external_id: str):
-            assert requested_external_id == external_id
-            return payment
-
-        def update_status(self, _db, payment_id, new_status):
-            # Slice 3: handler now delegates to update_status (which runs
-            # _restore_payment_stock before marking EXPIRED).
-            assert payment_id == payment.id
-            assert new_status == PaymentStatus.EXPIRED
-            payment.status = new_status.value
-            return payment
-
-    monkeypatch.setattr(payment_router_module, "payments_crud", FakePaymentsCRUD())
-
-    result = asyncio.run(
-        _handle_payment_request_expired(
-            _make_expired_payload(external_id),
-            _LockableDB(),
-        )
-    )
-
-    assert result == {"message": "Payment marked as expired"}
-    assert payment.status == PaymentStatus.EXPIRED.value
 
 
 def test_payment_request_expired_webhook_does_not_expire_approved_payment(

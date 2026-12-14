@@ -1,9 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
-import { createElement, type ReactNode } from "react"
 import { beforeEach, expect, it, vi } from "vitest"
 import { ApiError, SalesFlowsService } from "@/client"
 import { CancelablePromise } from "@/client/core/CancelablePromise"
+import { TestQueryProvider } from "@/test/query"
 import { useApplicationEntryFlow } from "./useApplicationEntryFlow"
 
 vi.mock("@/client", async (importOriginal) => ({
@@ -25,13 +24,6 @@ const invited = {
   application_layout: "single_page" as const,
 }
 
-function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return createElement(QueryClientProvider, { client }, children)
-}
-
 function apiError(status: number) {
   return new ApiError(
     { method: "GET", url: "/sales-flows/portal/application" },
@@ -51,7 +43,7 @@ it.each([
   )
   const { result } = renderHook(
     () => useApplicationEntryFlow("popup-id", identifier),
-    { wrapper },
+    { wrapper: TestQueryProvider },
   )
 
   await waitFor(() => expect(result.current.data).toEqual(invited))
@@ -70,7 +62,7 @@ it.each([
   )
   const { result } = renderHook(
     () => useApplicationEntryFlow("popup-id", "invited"),
-    { wrapper },
+    { wrapper: TestQueryProvider },
   )
 
   await waitFor(() => expect(result.current.data).toBeNull())
@@ -83,7 +75,7 @@ it("surfaces server failures instead of treating them as an unknown flow", async
   )
   const { result } = renderHook(
     () => useApplicationEntryFlow("popup-id", "invited"),
-    { wrapper },
+    { wrapper: TestQueryProvider },
   )
   await waitFor(() => expect(result.current.isError).toBe(true))
 })
@@ -103,7 +95,7 @@ it.each([
   )
   const { result } = renderHook(
     () => useApplicationEntryFlow("popup-id", null),
-    { wrapper },
+    { wrapper: TestQueryProvider },
   )
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(result.current.data).toEqual(flows.length === 1 ? flows[0] : null)
@@ -127,7 +119,7 @@ it("does not reuse the previous flow when the URL identifier changes", async () 
     .mockImplementationOnce(() => new CancelablePromise(() => {}))
   const { result, rerender } = renderHook(
     ({ identifier }) => useApplicationEntryFlow("popup-id", identifier),
-    { wrapper, initialProps: { identifier: "invited" } },
+    { wrapper: TestQueryProvider, initialProps: { identifier: "invited" } },
   )
   await waitFor(() => expect(result.current.data).toEqual(invited))
 

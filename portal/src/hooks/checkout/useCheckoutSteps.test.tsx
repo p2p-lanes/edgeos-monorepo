@@ -1,46 +1,8 @@
 import { renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import type { TicketingStepPublic } from "@/client"
+import { makeBareProduct, makeStep } from "@/test/factories"
 import type { ProductsPass } from "@/types/Products"
 import { useCheckoutSteps } from "./useCheckoutSteps"
-
-function makeStep(
-  overrides: Partial<TicketingStepPublic> & { step_type: string },
-): TicketingStepPublic {
-  return {
-    id: overrides.id ?? overrides.step_type,
-    popup_id: "popup-id",
-    tenant_id: "tenant-id",
-    step_type: overrides.step_type,
-    title: overrides.title ?? overrides.step_type,
-    description: overrides.description ?? null,
-    order: overrides.order ?? 0,
-    is_enabled: overrides.is_enabled ?? true,
-    protected: overrides.protected ?? false,
-    product_category: overrides.product_category ?? null,
-    template: overrides.template ?? null,
-    template_config: overrides.template_config ?? null,
-    watermark: overrides.watermark ?? null,
-    show_title: overrides.show_title ?? true,
-    show_watermark: overrides.show_watermark ?? true,
-  } as TicketingStepPublic
-}
-
-function makeProduct(
-  overrides: Partial<ProductsPass> & { id: string; category: string },
-): ProductsPass {
-  const { id, category, ...rest } = overrides
-  return {
-    name: id,
-    is_active: true,
-    price: 10,
-    compare_price: null,
-    max_quantity: null,
-    ...rest,
-    id,
-    category,
-  } as unknown as ProductsPass
-}
 
 describe("useCheckoutSteps", () => {
   it("includes all configured known steps in availableSteps", () => {
@@ -84,8 +46,8 @@ describe("useCheckoutSteps", () => {
       [
         "housing",
         [
-          makeProduct({ id: "h1", category: "housing" }),
-          makeProduct({ id: "h2", category: "housing" }),
+          makeBareProduct({ id: "h1", category: "housing" }),
+          makeBareProduct({ id: "h2", category: "housing" }),
         ],
       ],
       ["confirm", []],

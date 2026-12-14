@@ -1,8 +1,7 @@
 """Helpers for role-based access control assertions.
 
-Establishes the convention for: 'role X calling endpoint Y returns Z'.
-This is the FIRST place this codebase asserts role-rejection behavior;
-all subsequent role tests must use these helpers.
+Convention for 'role X calling endpoint Y returns Z'. The role x endpoint
+matrix lives in test_role_matrix.py; add new rows there.
 """
 
 from fastapi.testclient import TestClient
@@ -50,5 +49,29 @@ def assert_authorized(
     response = client.request(method, path, headers=auth, json=json)
     assert response.status_code == expected_status, (
         f"Expected {expected_status} on {method} {path}, "
+        f"got {response.status_code}: {response.text}"
+    )
+
+
+def assert_not_forbidden(
+    client: TestClient,
+    method: str,
+    path: str,
+    token: str,
+    *,
+    headers: dict[str, str] | None = None,
+    json: dict | None = None,
+) -> None:
+    """Assert that `token` passes the role gate on `method path`.
+
+    For calls whose outcome after the gate depends on data (a random id may
+    404), so only the gate itself is asserted: anything but 403 or a 5xx.
+    """
+    auth = {"Authorization": f"Bearer {token}"}
+    if headers:
+        auth.update(headers)
+    response = client.request(method, path, headers=auth, json=json)
+    assert response.status_code != 403 and response.status_code < 500, (
+        f"Expected the role gate to pass on {method} {path}, "
         f"got {response.status_code}: {response.text}"
     )
