@@ -15,10 +15,13 @@ from typing import Annotated
 import anyio
 import anyio.to_thread
 import httpx
+import pytest
 from fastapi import Depends, FastAPI
+from pydantic import ValidationError
 from sqlalchemy.pool import QueuePool
 from sqlmodel import Session, create_engine, text
 
+from app.core.config import Settings, settings
 from app.core.request_limit import ConcurrencyLimitMiddleware
 
 
@@ -116,3 +119,21 @@ def test_exempt_path_skips_the_queue() -> None:
     assert health_status in (200, 307)
     assert queued_waiting
     assert queued_status == 200
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"MAX_CONCURRENT_REQUESTS": 20},  # threads and pools too small for it
+        {"THREADPOOL_MAX_WORKERS": 2},
+        {"DB_POOL_SIZE": 1, "DB_MAX_OVERFLOW": 0},
+        {"TENANT_DB_POOL_SIZE": 1, "TENANT_DB_MAX_OVERFLOW": 0},
+    ],
+)
+def test_settings_reject_a_budget_the_pools_cannot_serve(overrides: dict) -> None:
+    with pytest.raises(ValidationError):
+        Settings.model_validate({**settings.model_dump(), **overrides})
+
+
+def test_default_budget_is_consistent() -> None:
+    Settings.model_validate(settings.model_dump())

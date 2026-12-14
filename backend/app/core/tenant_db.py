@@ -120,7 +120,7 @@ class TenantConnectionManager:
         connection_string = self._build_connection_string(db_username, db_password)
         engine = create_engine(
             connection_string,
-            # Sized against the threadpool; see THREADPOOL_MAX_WORKERS in config.
+            # Sized against MAX_CONCURRENT_REQUESTS; see the budget in config.
             pool_size=settings.TENANT_DB_POOL_SIZE,
             max_overflow=settings.TENANT_DB_MAX_OVERFLOW,
             pool_pre_ping=True,

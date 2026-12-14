@@ -14,7 +14,7 @@ from app.utils.email import email_equals
 
 engine = create_engine(
     str(settings.SQLALCHEMY_DATABASE_URI),
-    # Sized against the threadpool; see THREADPOOL_MAX_WORKERS in config.
+    # Sized against MAX_CONCURRENT_REQUESTS; see the budget in config.
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=settings.DB_MAX_OVERFLOW,  # Burst connections beyond pool_size
     pool_pre_ping=True,  # Verify connections before use
