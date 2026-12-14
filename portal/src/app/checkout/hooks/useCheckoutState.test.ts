@@ -346,3 +346,116 @@ describe("useCheckoutState update flow identity", () => {
     })
   })
 })
+
+describe("useCheckoutState application gating", () => {
+  function createQueryClient() {
+    return new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
+        mutations: { retry: false },
+      },
+    })
+  }
+
+  function renderCheckoutState(
+    queryClient: QueryClient,
+    extra: { groupId?: string; referralId?: string; inviteId?: string } = {},
+  ) {
+    return renderHook(
+      () =>
+        useCheckoutState({
+          popupId: "popup-1",
+          saleType: "application",
+          salesFlowId: "flow-main",
+          schema,
+          ...extra,
+        }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) =>
+          createElement(QueryClientProvider, { client: queryClient }, children),
+      },
+    )
+  }
+
+  function makeApplication(status: string): ApplicationPortalPublic {
+    return {
+      id: "application-main",
+      popup_id: "popup-1",
+      sales_flow_id: "flow-main",
+      status,
+    } as ApplicationPortalPublic
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+  })
+
+  it.each([
+    ["accepted", "passes"],
+    ["in review", "application_pending"],
+    ["rejected", "application_blocked"],
+  ])("routes a submitted application returned as %s to %s", async (status, expected) => {
+    const queryClient = createQueryClient()
+    vi.mocked(ApplicationsService.createMyApplication).mockResolvedValue(
+      makeApplication(status),
+    )
+    const { result } = renderCheckoutState(queryClient, {
+      referralId: "referral-1",
+    })
+
+    await act(async () => result.current.handleSubmit({}))
+
+    expect(result.current.checkoutState).toBe(expected)
+  })
+
+  it.each([
+    ["in review", "application_pending"],
+    ["pending_fee", "application_pending"],
+    ["withdrawn", "application_blocked"],
+    ["accepted", "passes"],
+  ])("resumes an existing %s application found after a 409 at %s", async (status, expected) => {
+    window.localStorage.setItem("token", "token")
+    const queryClient = createQueryClient()
+    vi.mocked(ApplicationsService.createMyApplication).mockRejectedValue(
+      makeApiError(409, { detail: "You already have an application" }),
+    )
+    vi.mocked(ApplicationsService.listMyApplications).mockResolvedValue({
+      results: [makeApplication(status)],
+    } as never)
+    const { result } = renderCheckoutState(queryClient, {
+      referralId: "referral-1",
+    })
+
+    await act(async () => result.current.handleSubmit({}))
+
+    await waitFor(() => expect(result.current.checkoutState).toBe(expected))
+    expect(result.current.errorMessage).toBeNull()
+  })
+
+  it("keeps the passes step closed when a group join leaves the application in review", async () => {
+    const queryClient = createQueryClient()
+    vi.mocked(ApplicationsService.updateMyApplication).mockResolvedValue(
+      makeApplication("in review"),
+    )
+    const { result } = renderCheckoutState(queryClient, { groupId: "group-1" })
+
+    act(() => result.current.joinGroupAsApplicant())
+
+    await waitFor(() =>
+      expect(result.current.checkoutState).toBe("application_pending"),
+    )
+  })
+
+  it("opens the passes step when an auto-approve group join accepts the application", async () => {
+    const queryClient = createQueryClient()
+    vi.mocked(ApplicationsService.updateMyApplication).mockResolvedValue(
+      makeApplication("accepted"),
+    )
+    const { result } = renderCheckoutState(queryClient, { groupId: "group-1" })
+
+    act(() => result.current.joinGroupAsApplicant())
+
+    await waitFor(() => expect(result.current.checkoutState).toBe("passes"))
+  })
+})
