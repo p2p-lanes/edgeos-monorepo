@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import { useEffect } from "react"
+import { renderToString } from "react-dom/server"
 import type { TenantPublic } from "@/client"
 import { TenantsService } from "@/client"
 import { TenantProvider, useTenant } from "./tenantProvider"
@@ -45,6 +46,17 @@ describe("TenantProvider", () => {
     )
     expect(localStorage.getItem("portal_tenant_id")).toBe("tenant-1")
     expect(fetchBySlug).not.toHaveBeenCalled()
+  })
+
+  it("keeps the children out of the server render", () => {
+    const html = renderToString(
+      <TenantProvider initialTenant={tenant}>
+        <Probe />
+      </TenantProvider>,
+    )
+
+    expect(html).toContain("tenant-loader")
+    expect(html).not.toContain("probe")
   })
 
   it("stores the tenant id before child effects run", () => {

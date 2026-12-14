@@ -77,8 +77,9 @@ export default async function RootLayout({
   const apiOrigin = getApiOrigin()
 
   // Resolved on the server (cached, shared with generateMetadata) so the
-  // TenantProvider can render right away instead of showing a full-screen
-  // loader while the browser fetches the same tenant.
+  // TenantProvider can render its children as soon as the page hydrates,
+  // instead of keeping a full-screen loader while the browser fetches the
+  // same tenant.
   const initialTenant = await resolveRequestTenant()
 
   const headersList = await headers()
