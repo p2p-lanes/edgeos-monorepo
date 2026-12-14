@@ -172,7 +172,7 @@ def _duplicate_template_message(
 
 
 @router.get("/types", response_model=list[TemplateTypeInfo])
-async def list_template_types(
+def list_template_types(
     _: CurrentUser,
 ) -> list[TemplateTypeInfo]:
     from app.services.email.templates import TEMPLATE_TYPE_METADATA
@@ -181,7 +181,7 @@ async def list_template_types(
 
 
 @router.get("/default/{template_type}")
-async def get_default_template(
+def get_default_template(
     template_type: EmailTemplateType,
     _: CurrentUser,
 ) -> dict[str, str]:
@@ -192,7 +192,7 @@ async def get_default_template(
 
 
 @router.post("/preview", response_model=PreviewResponse)
-async def preview_template(
+def preview_template(
     body: PreviewRequest,
     _: CurrentUser,
     db: TenantSession,
@@ -344,7 +344,7 @@ async def send_test_email(
 
 
 @router.get("", response_model=ListModel[EmailTemplatePublic])
-async def list_email_templates(
+def list_email_templates(
     db: TenantSession,
     current_user: CurrentUser,
     popup_id: uuid.UUID | None = None,
@@ -368,7 +368,7 @@ async def list_email_templates(
 
 
 @router.get("/{template_id}", response_model=EmailTemplatePublic)
-async def get_email_template(
+def get_email_template(
     template_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -387,7 +387,7 @@ async def get_email_template(
 @router.post(
     "", response_model=EmailTemplatePublic, status_code=status.HTTP_201_CREATED
 )
-async def create_email_template(
+def create_email_template(
     template_in: EmailTemplateCreate,
     db: TenantSession,
     current_user: CurrentOperator,
@@ -494,7 +494,7 @@ async def create_email_template(
 
 
 @router.patch("/{template_id}", response_model=EmailTemplatePublic)
-async def update_email_template(
+def update_email_template(
     template_id: uuid.UUID,
     template_in: EmailTemplateUpdate,
     db: TenantSession,
@@ -513,7 +513,7 @@ async def update_email_template(
 
 
 @router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_email_template(
+def delete_email_template(
     template_id: uuid.UUID,
     db: TenantSession,
     _current_user: CurrentOperator,

@@ -93,7 +93,7 @@ def _get_base_fields_as_public(
 
 
 @router.get("", response_model=ListModel[FormFieldPublic])
-async def list_form_fields(
+def list_form_fields(
     db: AdminOrApiKeySession_FormsRead,
     _: AdminOrApiKey_FormsRead,
     popup_id: uuid.UUID | None = None,
@@ -151,7 +151,7 @@ async def list_form_fields(
 
 
 @router.get("/catalog/{popup_id}", response_model=list[CatalogField])
-async def list_available_base_fields(
+def list_available_base_fields(
     popup_id: uuid.UUID,
     db: AdminOrApiKeySession_FormsRead,
     _: AdminOrApiKey_FormsRead,
@@ -207,7 +207,7 @@ async def list_available_base_fields(
     response_model=FormFieldPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_base_field_config(
+def create_base_field_config(
     popup_id: uuid.UUID,
     field_name: str,
     db: AdminOrApiKeySession_FormsWrite,
@@ -298,7 +298,7 @@ async def create_base_field_config(
 
 
 @router.get("/{field_id}", response_model=FormFieldPublic)
-async def get_form_field(
+def get_form_field(
     field_id: uuid.UUID,
     db: AdminOrApiKeySession_FormsRead,
     _: AdminOrApiKey_FormsRead,
@@ -320,7 +320,7 @@ async def get_form_field(
 
 
 @router.post("", response_model=FormFieldPublic, status_code=status.HTTP_201_CREATED)
-async def create_form_field(
+def create_form_field(
     field_in: FormFieldCreate,
     db: AdminOrApiKeySession_FormsWrite,
     current_user: AdminOrApiKey_FormsWrite,
@@ -361,7 +361,7 @@ async def create_form_field(
 
 
 @router.patch("/{field_id}", response_model=FormFieldPublic)
-async def update_form_field(
+def update_form_field(
     field_id: uuid.UUID,
     field_in: FormFieldUpdate,
     db: AdminOrApiKeySession_FormsWrite,
@@ -541,7 +541,7 @@ async def update_form_field(
 
 
 @router.delete("/{field_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_form_field(
+def delete_form_field(
     field_id: uuid.UUID,
     db: AdminOrApiKeySession_FormsWrite,
     _current_user: AdminOrApiKey_FormsWrite,
@@ -608,7 +608,7 @@ def _resolve_schema_flow_id(
     "/copy-to-flow/{target_flow_id}",
     response_model=CopyFormToFlowResponse,
 )
-async def copy_form_to_flow(
+def copy_form_to_flow(
     target_flow_id: uuid.UUID,
     body: CopyFormToFlowRequest,
     db: AdminOrApiKeySession_FormsWrite,
@@ -741,7 +741,7 @@ async def copy_form_to_flow(
 
 
 @router.get("/schema/{popup_id}", response_model=dict[str, Any])
-async def get_application_schema(
+def get_application_schema(
     popup_id: uuid.UUID,
     db: AdminOrApiKeySession_FormsRead,
     _: AdminOrApiKey_FormsRead,
@@ -769,7 +769,7 @@ async def get_application_schema(
 
 
 @router.get("/portal/schema/{popup_id}", response_model=dict[str, Any])
-async def get_portal_application_schema(
+def get_portal_application_schema(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,

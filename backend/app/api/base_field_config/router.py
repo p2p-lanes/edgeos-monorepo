@@ -17,7 +17,7 @@ router = APIRouter(prefix="/base-field-configs", tags=["base-field-configs"])
 
 
 @router.get("", response_model=list[BaseFieldConfigPublic])
-async def list_base_field_configs(
+def list_base_field_configs(
     db: TenantSession,
     _: CurrentWriter,
     popup_id: uuid.UUID = Query(..., description="Filter by popup ID"),
@@ -27,7 +27,7 @@ async def list_base_field_configs(
 
 
 @router.patch("/{config_id}", response_model=BaseFieldConfigPublic)
-async def update_base_field_config(
+def update_base_field_config(
     config_id: uuid.UUID,
     config_in: BaseFieldConfigUpdate,
     db: TenantSession,

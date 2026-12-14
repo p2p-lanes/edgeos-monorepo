@@ -71,7 +71,7 @@ def _fetch_users_by_ids(
 
 
 @router.get("/{popup_id}/reviewers", response_model=ListModel[PopupReviewerPublic])
-async def list_reviewers(
+def list_reviewers(
     popup_id: uuid.UUID,
     db: TenantSession,
     session: SessionDep,
@@ -121,7 +121,7 @@ async def list_reviewers(
     response_model=PopupReviewerPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def add_reviewer(
+def add_reviewer(
     popup_id: uuid.UUID,
     reviewer_in: PopupReviewerCreate,
     db: TenantSession,
@@ -183,7 +183,7 @@ async def add_reviewer(
 
 
 @router.patch("/{popup_id}/reviewers/{user_id}", response_model=PopupReviewerPublic)
-async def update_reviewer(
+def update_reviewer(
     popup_id: uuid.UUID,
     user_id: uuid.UUID,
     reviewer_in: PopupReviewerUpdate,
@@ -227,7 +227,7 @@ async def update_reviewer(
     "/{popup_id}/reviewers/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def remove_reviewer(
+def remove_reviewer(
     popup_id: uuid.UUID,
     user_id: uuid.UUID,
     db: TenantSession,

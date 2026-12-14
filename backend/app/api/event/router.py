@@ -1130,7 +1130,7 @@ def _share_description(event) -> str | None:
         ),
     ],
 )
-async def get_public_event_share_meta(
+def get_public_event_share_meta(
     event_id: uuid.UUID,
     db: SessionDep,
     tenant: PublicTenant,
@@ -1194,7 +1194,7 @@ async def get_public_event_share_meta(
         }
     },
 )
-async def public_calendar_ics(
+def public_calendar_ics(
     db: SessionDep,
     popup_id: uuid.UUID,
 ) -> Response:
@@ -1355,7 +1355,7 @@ def _attendee_count(
 
 
 @router.get("/hosts", response_model=list[EventHostOption])
-async def list_event_hosts(
+def list_event_hosts(
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
     popup_id: uuid.UUID,
@@ -1371,7 +1371,7 @@ async def list_event_hosts(
 
 
 @router.get("/{event_id}", response_model=EventPublic)
-async def get_event(
+def get_event(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -1385,7 +1385,7 @@ async def get_event(
 
 
 @router.get("/{event_id}/series-summary", response_model=EventSeriesSummary)
-async def get_event_series_summary(
+def get_event_series_summary(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -1423,7 +1423,7 @@ async def get_event_series_summary(
 
 
 @router.get("/{event_id}/admin-notes", response_model=EventAdminNotes)
-async def get_event_admin_notes(
+def get_event_admin_notes(
     event_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -1438,7 +1438,7 @@ async def get_event_admin_notes(
 
 
 @router.put("/{event_id}/admin-notes", response_model=EventAdminNotes)
-async def update_event_admin_notes(
+def update_event_admin_notes(
     event_id: uuid.UUID,
     payload: EventAdminNotes,
     db: TenantSession,
@@ -1458,7 +1458,7 @@ async def update_event_admin_notes(
 
 
 @router.put("/{event_id}/attendance-mode", response_model=EventPublic)
-async def update_event_attendance_mode(
+def update_event_attendance_mode(
     event_id: uuid.UUID,
     body: EventAttendanceModeUpdate,
     db: AdminOrApiKeySession_EventsWrite,
@@ -1474,7 +1474,7 @@ async def update_event_attendance_mode(
 
 
 @router.post("", response_model=EventPublic, status_code=status.HTTP_201_CREATED)
-async def create_event(
+def create_event(
     event_in: EventCreate,
     db: AdminOrApiKeySession_EventsWrite,
     current_user: AdminOrApiKey_EventsWrite,
@@ -1852,7 +1852,7 @@ async def set_recurrence(
 
 
 @router.get("/{event_id}/overrides", response_model=list[EventPublic])
-async def list_overrides(
+def list_overrides(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -2127,7 +2127,7 @@ def _run_availability_check(
 
 
 @router.post("/check-availability", response_model=EventAvailabilityResult)
-async def check_availability(
+def check_availability(
     payload: EventAvailabilityCheck,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -2141,7 +2141,7 @@ async def check_availability(
     response_model=EventAvailabilityResult,
     tags=["events"],
 )
-async def check_availability_portal(
+def check_availability_portal(
     payload: EventAvailabilityCheck,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -2304,7 +2304,7 @@ def _conflicting_event_summary(
     "/check-recurring-availability",
     response_model=EventRecurringAvailabilityResult,
 )
-async def check_recurring_availability(
+def check_recurring_availability(
     payload: EventRecurringAvailabilityCheck,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -2459,7 +2459,7 @@ async def check_recurring_availability(
 
 
 @router.get("/{event_id}/invitations", response_model=list[EventInvitationPublic])
-async def list_invitations(
+def list_invitations(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -2589,7 +2589,7 @@ async def bulk_invite(
 @router.delete(
     "/{event_id}/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT
 )
-async def delete_invitation(
+def delete_invitation(
     event_id: uuid.UUID,
     invitation_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsWrite,
@@ -2726,7 +2726,7 @@ def _ensure_portal_event_owner(db, event_id: uuid.UUID, current_human):
     "/portal/events/{event_id}/invitations",
     response_model=list[EventInvitationPublic],
 )
-async def list_portal_invitations(
+def list_portal_invitations(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -2973,7 +2973,7 @@ async def bulk_invite_portal(
     "/portal/events/{event_id}/invitations/{invitation_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_portal_invitation(
+def delete_portal_invitation(
     event_id: uuid.UUID,
     invitation_id: uuid.UUID,
     db: HumanTenantSession,
@@ -3018,7 +3018,7 @@ async def delete_portal_invitation(
         }
     },
 )
-async def export_event_ics(
+def export_event_ics(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -3337,7 +3337,7 @@ def list_portal_events(
 
 
 @router.get("/portal/popup-tags/{popup_id}", response_model=list[str])
-async def list_portal_popup_tags(
+def list_portal_popup_tags(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,
@@ -3351,7 +3351,7 @@ async def list_portal_popup_tags(
 
 
 @router.get("/portal/events/hidden-count")
-async def portal_hidden_events_count(
+def portal_hidden_events_count(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -3388,7 +3388,7 @@ async def portal_hidden_events_count(
 
 
 @router.get("/portal/events/track-counts", response_model=list[TrackEventCount])
-async def list_portal_track_event_counts(
+def list_portal_track_event_counts(
     db: HumanTenantSession,
     _: CurrentHuman,
     token_payload: CallerToken,
@@ -3409,7 +3409,7 @@ async def list_portal_track_event_counts(
 
 
 @router.get("/portal/events/venue-counts", response_model=list[VenueEventCount])
-async def list_portal_venue_event_counts(
+def list_portal_venue_event_counts(
     db: HumanTenantSession,
     _: CurrentHuman,
     token_payload: CallerToken,
@@ -3430,7 +3430,7 @@ async def list_portal_venue_event_counts(
 
 
 @router.get("/portal/events/calendar-summary", response_model=list[DayEventCount])
-async def portal_calendar_summary(
+def portal_calendar_summary(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -3591,7 +3591,7 @@ def get_portal_event(
 
 
 @router.post("/portal/events/{event_id}/detach-occurrence", response_model=EventPublic)
-async def detach_portal_occurrence(
+def detach_portal_occurrence(
     event_id: uuid.UUID,
     payload: OccurrenceRef,
     db: HumanTenantSession,
@@ -3719,7 +3719,7 @@ def get_portal_event_admin_notes(
 
 
 @router.put("/portal/events/{event_id}/admin-notes", response_model=EventAdminNotes)
-async def update_portal_event_admin_notes(
+def update_portal_event_admin_notes(
     event_id: uuid.UUID,
     payload: EventAdminNotes,
     db: HumanTenantSession,
@@ -3739,7 +3739,7 @@ async def update_portal_event_admin_notes(
 
 
 @router.post("/portal/events/{event_id}/hide", status_code=status.HTTP_204_NO_CONTENT)
-async def hide_portal_event(
+def hide_portal_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -3776,7 +3776,7 @@ async def hide_portal_event(
 
 
 @router.delete("/portal/events/{event_id}/hide", status_code=status.HTTP_204_NO_CONTENT)
-async def unhide_portal_event(
+def unhide_portal_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -4259,7 +4259,7 @@ async def delete_portal_event(
     response_model=EventCheckInLink,
     summary="Portal URL an organizer shows as a QR for event check-in",
 )
-async def get_portal_event_check_in_link(
+def get_portal_event_check_in_link(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -4348,7 +4348,7 @@ def _apply_attendance_mode(db, event, mode: AttendanceMode, actor) -> EventPubli
     # Portal sessions only: a third-party JWT must not reconfigure attendance.
     dependencies=[needs("portal:*")],
 )
-async def update_portal_event_attendance_mode(
+def update_portal_event_attendance_mode(
     event_id: uuid.UUID,
     body: EventAttendanceModeUpdate,
     db: HumanTenantSession,
@@ -4387,7 +4387,7 @@ async def update_portal_event_attendance_mode(
         }
     },
 )
-async def export_portal_event_ics(
+def export_portal_event_ics(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,

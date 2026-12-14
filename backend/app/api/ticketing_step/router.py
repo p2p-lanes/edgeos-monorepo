@@ -36,7 +36,7 @@ router = APIRouter(prefix="/ticketing-steps", tags=["ticketing-steps"])
 
 
 @router.get("/portal", response_model=ListModel[TicketingStepPublic])
-async def list_portal_ticketing_steps(
+def list_portal_ticketing_steps(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -71,7 +71,7 @@ async def list_portal_ticketing_steps(
 
 
 @router.get("", response_model=ListModel[TicketingStepPublic])
-async def list_ticketing_steps(
+def list_ticketing_steps(
     db: AdminOrApiKeySession_TicketingStepsRead,
     _: AdminOrApiKey_TicketingStepsRead,
     popup_id: uuid.UUID | None = None,
@@ -101,7 +101,7 @@ async def list_ticketing_steps(
 
 
 @router.get("/{step_id}", response_model=TicketingStepPublic)
-async def get_ticketing_step(
+def get_ticketing_step(
     step_id: uuid.UUID,
     db: AdminOrApiKeySession_TicketingStepsRead,
     _: AdminOrApiKey_TicketingStepsRead,
@@ -460,7 +460,7 @@ async def update_ticketing_step(
 
 
 @router.delete("/{step_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_ticketing_step(
+def delete_ticketing_step(
     step_id: uuid.UUID,
     db: AdminOrApiKeySession_TicketingStepsWrite,
     _current_user: AdminOrApiKey_TicketingStepsWrite,
@@ -484,7 +484,7 @@ async def delete_ticketing_step(
 
 
 @router.post("/copy-to-flow/{target_flow_id}", response_model=CopyStepsToFlowResponse)
-async def copy_steps_to_flow(
+def copy_steps_to_flow(
     target_flow_id: uuid.UUID,
     body: CopyStepsToFlowRequest,
     db: AdminOrApiKeySession_TicketingStepsWrite,

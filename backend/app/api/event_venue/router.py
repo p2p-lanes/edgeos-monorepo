@@ -148,7 +148,7 @@ def _get_venue_or_404(db, venue_id: uuid.UUID) -> EventVenues:
 
 
 @router.get("", response_model=ListModel[EventVenuePublic])
-async def list_venues(
+def list_venues(
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
     popup_id: uuid.UUID | None = None,
@@ -180,7 +180,7 @@ async def list_venues(
 
 
 @router.patch("/reorder", status_code=status.HTTP_204_NO_CONTENT)
-async def reorder_venues(
+def reorder_venues(
     payload: VenueReorderPayload,
     db: AdminOrApiKeySession_VenuesWrite,
     _: AdminOrApiKey_VenuesWrite,
@@ -228,7 +228,7 @@ async def reorder_venues(
 
 
 @router.get("/{venue_id}", response_model=EventVenuePublic)
-async def get_venue(
+def get_venue(
     venue_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -238,7 +238,7 @@ async def get_venue(
 
 
 @router.post("", response_model=EventVenuePublic, status_code=status.HTTP_201_CREATED)
-async def create_venue(
+def create_venue(
     venue_in: EventVenueCreate,
     db: AdminOrApiKeySession_VenuesWrite,
     current_user: AdminOrApiKey_VenuesWrite,
@@ -271,7 +271,7 @@ async def create_venue(
 
 
 @router.patch("/{venue_id}", response_model=EventVenuePublic)
-async def update_venue(
+def update_venue(
     venue_id: uuid.UUID,
     venue_in: EventVenueUpdate,
     db: AdminOrApiKeySession_VenuesWrite,
@@ -289,7 +289,7 @@ async def update_venue(
 
 
 @router.delete("/{venue_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_venue(
+def delete_venue(
     venue_id: uuid.UUID,
     db: AdminOrApiKeySession_VenuesWrite,
     _: AdminOrApiKey_VenuesWrite,
@@ -304,7 +304,7 @@ async def delete_venue(
 
 
 @router.put("/{venue_id}/weekly-hours", status_code=status.HTTP_200_OK)
-async def set_weekly_hours(
+def set_weekly_hours(
     venue_id: uuid.UUID,
     payload: VenueWeeklyHoursUpdate,
     db: AdminOrApiKeySession_VenuesWrite,
@@ -354,7 +354,7 @@ async def set_weekly_hours(
 
 
 @router.get("/{venue_id}/exceptions", response_model=list[VenueExceptionPublic])
-async def list_exceptions(
+def list_exceptions(
     venue_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -374,7 +374,7 @@ async def list_exceptions(
     response_model=VenueExceptionPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_exception(
+def create_exception(
     venue_id: uuid.UUID,
     payload: VenueExceptionCreate,
     db: AdminOrApiKeySession_VenuesWrite,
@@ -403,7 +403,7 @@ async def create_exception(
     "/{venue_id}/exceptions/{exception_id}",
     response_model=VenueExceptionPublic,
 )
-async def update_exception(
+def update_exception(
     venue_id: uuid.UUID,
     exception_id: uuid.UUID,
     payload: VenueExceptionUpdate,
@@ -425,7 +425,7 @@ async def update_exception(
     "/{venue_id}/exceptions/{exception_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_exception(
+def delete_exception(
     venue_id: uuid.UUID,
     exception_id: uuid.UUID,
     db: AdminOrApiKeySession_VenuesWrite,
@@ -444,7 +444,7 @@ async def delete_exception(
 
 
 @router.get("/{venue_id}/photos", response_model=list[VenuePhotoPublic])
-async def list_photos(
+def list_photos(
     venue_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -464,7 +464,7 @@ async def list_photos(
     response_model=VenuePhotoPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def add_photo(
+def add_photo(
     venue_id: uuid.UUID,
     payload: VenuePhotoCreate,
     db: AdminOrApiKeySession_VenuesWrite,
@@ -492,7 +492,7 @@ async def add_photo(
 
 
 @router.patch("/{venue_id}/photos/{photo_id}", response_model=VenuePhotoPublic)
-async def update_photo(
+def update_photo(
     venue_id: uuid.UUID,
     photo_id: uuid.UUID,
     payload: VenuePhotoUpdate,
@@ -511,7 +511,7 @@ async def update_photo(
 
 
 @router.delete("/{venue_id}/photos/{photo_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_photo(
+def delete_photo(
     venue_id: uuid.UUID,
     photo_id: uuid.UUID,
     db: AdminOrApiKeySession_VenuesWrite,
@@ -783,7 +783,7 @@ def _compute_availability(
 
 
 @router.get("/{venue_id}/availability", response_model=VenueAvailability)
-async def get_availability(
+def get_availability(
     venue_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -805,7 +805,7 @@ async def get_availability(
     "/portal/venues/{venue_id}/availability",
     response_model=VenueAvailability,
 )
-async def get_portal_availability(
+def get_portal_availability(
     venue_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -927,7 +927,7 @@ async def get_portal_availability(
 
 
 @router.get("/portal/venues", response_model=ListModel[EventVenuePublic])
-async def list_portal_venues(
+def list_portal_venues(
     db: HumanTenantSession,
     _: CurrentHuman,
     token_payload: CallerToken,
@@ -954,7 +954,7 @@ async def list_portal_venues(
 
 
 @router.patch("/portal/venues/{venue_id}", response_model=EventVenuePublic)
-async def update_portal_venue(
+def update_portal_venue(
     venue_id: uuid.UUID,
     venue_in: EventVenueUpdate,
     db: HumanTenantSession,
@@ -993,7 +993,7 @@ async def update_portal_venue(
     "/portal/venues/{venue_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_portal_venue(
+def delete_portal_venue(
     venue_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1082,7 +1082,7 @@ async def create_portal_venue(
 
 
 @property_types_router.get("", response_model=list[VenuePropertyTypePublic])
-async def list_property_types(
+def list_property_types(
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
 ) -> list[VenuePropertyTypePublic]:
@@ -1097,7 +1097,7 @@ async def list_property_types(
     response_model=VenuePropertyTypePublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_property_type(
+def create_property_type(
     payload: VenuePropertyTypeCreate,
     db: AdminOrApiKeySession_VenuesWrite,
     current_user: AdminOrApiKey_VenuesWrite,
@@ -1122,7 +1122,7 @@ async def create_property_type(
 @property_types_router.patch(
     "/{property_type_id}", response_model=VenuePropertyTypePublic
 )
-async def update_property_type(
+def update_property_type(
     property_type_id: uuid.UUID,
     payload: VenuePropertyTypeUpdate,
     db: AdminOrApiKeySession_VenuesWrite,
@@ -1143,7 +1143,7 @@ async def update_property_type(
     "/{property_type_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_property_type(
+def delete_property_type(
     property_type_id: uuid.UUID,
     db: AdminOrApiKeySession_VenuesWrite,
     _: AdminOrApiKey_VenuesWrite,
@@ -1161,7 +1161,7 @@ async def delete_property_type(
 
 
 @property_types_router.get("/portal", response_model=list[VenuePropertyTypePublic])
-async def list_property_types_portal(
+def list_property_types_portal(
     db: HumanTenantSession,
     _: CurrentHuman,
 ) -> list[VenuePropertyTypePublic]:

@@ -48,7 +48,7 @@ def _effective_tenant_id(
     response_model=PublishableKeyCreated,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_publishable_key(
+def create_publishable_key(
     payload: PublishableKeyCreate,
     db: TenantSession,
     current_user: CurrentAdmin,
@@ -74,7 +74,7 @@ async def create_publishable_key(
 
 
 @router.get("/publishable-keys", response_model=list[PublishableKeyPublic])
-async def list_publishable_keys(
+def list_publishable_keys(
     db: TenantSession,
     current_user: CurrentAdmin,
     x_tenant_id: _XTenantId = None,
@@ -93,7 +93,7 @@ async def list_publishable_keys(
     "/publishable-keys/{key_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def revoke_publishable_key(
+def revoke_publishable_key(
     key_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentAdmin,

@@ -127,7 +127,7 @@ def list_humans(
 
 
 @router.post("", response_model=HumanPublic, status_code=status.HTTP_201_CREATED)
-async def create_human(
+def create_human(
     human_in: HumanCreate,
     db: TenantSession,
     current_user: CurrentSuperadmin,
@@ -183,7 +183,7 @@ def get_current_human_info(
     summary="Check whether you have an active ticket for a popup",
     dependencies=[needs("portal:profile:read")],
 )
-async def has_current_human_active_ticket(
+def has_current_human_active_ticket(
     popup_id: uuid.UUID,
     current_human: CurrentHuman,
     db: HumanTenantSession,
@@ -197,7 +197,7 @@ async def has_current_human_active_ticket(
     summary="Get your profile stats",
     dependencies=[needs("portal:profile:read")],
 )
-async def get_current_human_profile_stats(
+def get_current_human_profile_stats(
     current_human: CurrentHuman,
     db: HumanTenantSession,
 ) -> HumanProfileStats:
@@ -211,7 +211,7 @@ async def get_current_human_profile_stats(
     summary="Update your profile",
     dependencies=[needs("portal:profile:write")],
 )
-async def update_current_human(
+def update_current_human(
     human_in: HumanProfileUpdate,
     current_human: CurrentHuman,
     db: HumanTenantSession,
@@ -317,7 +317,7 @@ def _ensure_public_profile_token(db, human) -> str:
     summary="Get your public profile link settings",
     dependencies=[needs("portal:profile:read")],
 )
-async def get_my_public_profile(
+def get_my_public_profile(
     current_human: CurrentHuman,
     db: HumanTenantSession,
 ) -> PublicProfileSettings:
@@ -336,7 +336,7 @@ async def get_my_public_profile(
     summary="Turn your public profile link on or off",
     dependencies=[needs("portal:profile:write")],
 )
-async def update_my_public_profile(
+def update_my_public_profile(
     body: PublicProfileSettingsUpdate,
     current_human: CurrentHuman,
     db: HumanTenantSession,
@@ -360,7 +360,7 @@ async def update_my_public_profile(
     summary="Replace your public profile link",
     dependencies=[needs("portal:profile:write")],
 )
-async def regenerate_my_public_profile(
+def regenerate_my_public_profile(
     current_human: CurrentHuman,
     db: HumanTenantSession,
 ) -> PublicProfileSettings:
@@ -388,7 +388,7 @@ async def regenerate_my_public_profile(
         ),
     ],
 )
-async def get_public_profile(
+def get_public_profile(
     token: str,
     db: SessionDep,
     tenant: PublicTenant,
@@ -423,7 +423,7 @@ async def get_public_profile(
     summary="Search participants directory",
     dependencies=[needs("portal:directory:read")],
 )
-async def search_humans_portal(
+def search_humans_portal(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
@@ -461,7 +461,7 @@ async def search_humans_portal(
 
 
 @router.get("/{human_id}", response_model=HumanPublic)
-async def get_human(
+def get_human(
     human_id: uuid.UUID,
     db: AdminOrApiKeySession_HumansRead,
     _: AdminOrApiKey_HumansRead,
@@ -562,7 +562,7 @@ async def update_human(
 
 
 @router.post("/{human_id}/api-keys/revoke", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_human_api_keys(
+def revoke_human_api_keys(
     human_id: uuid.UUID,
     db: AdminOrApiKeySession_HumansWrite,
     current_user: AdminOrApiKey_HumansWrite,
@@ -595,7 +595,7 @@ async def revoke_human_api_keys(
     "/{human_id}",
     summary="Hard-delete a human and all related rows (admin or superadmin)",
 )
-async def delete_human(
+def delete_human(
     human_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentAdmin,
@@ -631,7 +631,7 @@ async def delete_human(
 
 
 @router.get("/{human_id}/activity", response_model=ListModel[HumanActivityItem])
-async def get_human_activity(
+def get_human_activity(
     human_id: uuid.UUID,
     db: TenantSession,
     _current_user: CurrentAdmin,
@@ -662,7 +662,7 @@ async def get_human_activity(
     response_model=HumanActivityItem,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_human_activity(
+def create_human_activity(
     human_id: uuid.UUID,
     body: HumanActivityCreate,
     db: TenantSession,
@@ -695,7 +695,7 @@ async def create_human_activity(
 
 
 @router.get("/{human_id}/api-keys", response_model=list[ApiKeyPublic])
-async def list_human_api_keys(
+def list_human_api_keys(
     human_id: uuid.UUID,
     db: AdminOrApiKeySession_HumansRead,
     _current_user: AdminOrApiKey_HumansRead,
@@ -735,7 +735,7 @@ def _get_human_in_tenant_or_404(db, human_id: uuid.UUID, current_user):  # noqa:
 
 
 @router.get("/{human_id}/comments", response_model=ListModel[HumanCommentPublic])
-async def list_human_comments(
+def list_human_comments(
     human_id: uuid.UUID,
     db: UserOrApiKeySession_HumansRead,
     current_user: UserOrApiKey_HumansRead,
@@ -754,7 +754,7 @@ async def list_human_comments(
     response_model=HumanCommentPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_human_comment(
+def create_human_comment(
     human_id: uuid.UUID,
     comment_in: HumanCommentCreate,
     db: TenantSession,
@@ -777,7 +777,7 @@ async def create_human_comment(
 
 
 @router.put("/{human_id}/comments/{comment_id}", response_model=HumanCommentPublic)
-async def update_human_comment(
+def update_human_comment(
     human_id: uuid.UUID,
     comment_id: uuid.UUID,
     comment_in: HumanCommentUpdate,
@@ -808,7 +808,7 @@ async def update_human_comment(
     "/{human_id}/comments/{comment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_human_comment(
+def delete_human_comment(
     human_id: uuid.UUID,
     comment_id: uuid.UUID,
     db: TenantSession,
@@ -847,7 +847,7 @@ async def delete_human_comment(
     "/{human_id}/enrichment-facts",
     response_model=ListModel[HumanEnrichmentFactPublic],
 )
-async def list_human_enrichment_facts(
+def list_human_enrichment_facts(
     human_id: uuid.UUID,
     db: AdminOrApiKeySession_HumansRead,
     current_user: AdminOrApiKey_HumansRead,
@@ -869,7 +869,7 @@ async def list_human_enrichment_facts(
     response_model=HumanEnrichmentFactPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_human_enrichment_fact(
+def create_human_enrichment_fact(
     human_id: uuid.UUID,
     fact_in: HumanEnrichmentFactCreate,
     db: AdminOrApiKeySession_HumansWrite,

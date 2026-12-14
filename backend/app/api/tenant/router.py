@@ -144,7 +144,7 @@ def get_tenant_by_domain(
 
 
 @router.get("/public/{slug}", response_model=TenantAnonymousPublic)
-async def get_tenant_by_slug(
+def get_tenant_by_slug(
     slug: str,
     db: SessionDep,
 ) -> TenantAnonymousPublic:
@@ -165,7 +165,7 @@ async def get_tenant_by_slug(
 
 
 @router.get("", response_model=ListModel[TenantPublic])
-async def list_tenants(
+def list_tenants(
     db: SessionDep,
     _: CurrentSuperadmin,
     search: str | None = None,
@@ -194,7 +194,7 @@ async def list_tenants(
 
 
 @router.get("/{tenant_id}", response_model=TenantPublic)
-async def get_tenant(
+def get_tenant(
     tenant_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentOperator,
@@ -503,7 +503,7 @@ async def update_tenant(
 
 
 @router.delete("/{tenant_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_tenant(
+def delete_tenant(
     tenant_id: uuid.UUID,
     db: SessionDep,
     _: CurrentSuperadmin,
@@ -571,7 +571,7 @@ async def send_smtp_test_email(
     response_model=TenantCredentialResponse,
     response_model_exclude_none=True,
 )
-async def get_credentials(
+def get_credentials(
     tenant_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentAdmin,
@@ -637,7 +637,7 @@ async def get_credentials(
     "/{tenant_id}/credentials",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_credentials(
+def delete_credentials(
     tenant_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentSuperadmin,

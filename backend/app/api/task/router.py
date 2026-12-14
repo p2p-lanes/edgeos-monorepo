@@ -100,7 +100,7 @@ def _get_viewable_task_or_404(db: SessionDep, task_id: uuid.UUID, user) -> Task:
     response_model=TaskPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def report_bug(
+def report_bug(
     report_in: BugReportCreate,
     db: SessionDep,
     current_user: CurrentUser,
@@ -156,7 +156,7 @@ async def report_bug(
 # Board CRUD — superadmin only
 # --------------------------------------------------------------------------- #
 @router.get("", response_model=ListModel[TaskPublic])
-async def list_tasks(
+def list_tasks(
     db: SessionDep,
     current_user: CurrentUser,
     task_status: TaskStatus | None = Query(default=None, alias="status"),
@@ -205,7 +205,7 @@ async def list_tasks(
 
 
 @router.post("", response_model=TaskDetailPublic, status_code=status.HTTP_201_CREATED)
-async def create_task(
+def create_task(
     task_in: TaskCreate,
     db: SessionDep,
     current_user: CurrentSuperadmin,
@@ -229,7 +229,7 @@ async def create_task(
 
 
 @router.get("/{task_id}", response_model=TaskDetailPublic)
-async def get_task(
+def get_task(
     task_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentUser,
@@ -240,7 +240,7 @@ async def get_task(
 
 
 @router.put("/{task_id}", response_model=TaskDetailPublic)
-async def update_task(
+def update_task(
     task_id: uuid.UUID,
     task_in: TaskUpdate,
     db: SessionDep,
@@ -276,7 +276,7 @@ async def update_task(
 
 
 @router.patch("/{task_id}/status", response_model=TaskPublic)
-async def update_task_status(
+def update_task_status(
     task_id: uuid.UUID,
     payload: TaskStatusUpdate,
     db: SessionDep,
@@ -300,7 +300,7 @@ async def update_task_status(
 # the board (active view) without changing its column; unarchiving restores it.
 # --------------------------------------------------------------------------- #
 @router.post("/archive-published", response_model=TaskArchiveResult)
-async def archive_published_tasks(
+def archive_published_tasks(
     db: SessionDep,
     _: CurrentSuperadmin,
 ) -> TaskArchiveResult:
@@ -324,7 +324,7 @@ async def archive_published_tasks(
 
 
 @router.post("/{task_id}/archive", response_model=TaskPublic)
-async def archive_task(
+def archive_task(
     task_id: uuid.UUID,
     db: SessionDep,
     _: CurrentSuperadmin,
@@ -340,7 +340,7 @@ async def archive_task(
 
 
 @router.post("/{task_id}/unarchive", response_model=TaskPublic)
-async def unarchive_task(
+def unarchive_task(
     task_id: uuid.UUID,
     db: SessionDep,
     _: CurrentSuperadmin,
@@ -356,7 +356,7 @@ async def unarchive_task(
 
 
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_task(
+def delete_task(
     task_id: uuid.UUID,
     db: SessionDep,
     _: CurrentSuperadmin,
@@ -377,7 +377,7 @@ async def delete_task(
     response_model=TaskAttachmentPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def add_attachment(
+def add_attachment(
     task_id: uuid.UUID,
     attachment_in: TaskAttachmentCreate,
     db: SessionDep,
@@ -400,7 +400,7 @@ async def add_attachment(
     "/{task_id}/attachments/{attachment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_attachment(
+def delete_attachment(
     task_id: uuid.UUID,
     attachment_id: uuid.UUID,
     db: SessionDep,
@@ -420,7 +420,7 @@ async def delete_attachment(
 # Comments — superadmin only
 # --------------------------------------------------------------------------- #
 @router.get("/{task_id}/comments", response_model=ListModel[TaskCommentPublic])
-async def list_task_comments(
+def list_task_comments(
     task_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentUser,
@@ -439,7 +439,7 @@ async def list_task_comments(
     response_model=TaskCommentPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_task_comment(
+def create_task_comment(
     task_id: uuid.UUID,
     comment_in: TaskCommentCreate,
     db: SessionDep,
@@ -461,7 +461,7 @@ async def create_task_comment(
 
 
 @router.put("/{task_id}/comments/{comment_id}", response_model=TaskCommentPublic)
-async def update_task_comment(
+def update_task_comment(
     task_id: uuid.UUID,
     comment_id: uuid.UUID,
     comment_in: TaskCommentUpdate,
@@ -492,7 +492,7 @@ async def update_task_comment(
     "/{task_id}/comments/{comment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_task_comment(
+def delete_task_comment(
     task_id: uuid.UUID,
     comment_id: uuid.UUID,
     db: SessionDep,

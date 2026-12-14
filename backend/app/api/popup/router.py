@@ -74,7 +74,7 @@ def _default_flow_or_404(db, popup_id: uuid.UUID):
 
 
 @router.get("/check-in/list", response_model=ListModel[PopupCheckInPublic])
-async def list_check_in_popups(
+def list_check_in_popups(
     db: TenantSession,
     _: CurrentCheckInOperatorJwtOnly,
     search: str | None = None,
@@ -92,7 +92,7 @@ async def list_check_in_popups(
 
 
 @router.get("/check-in/{popup_id}", response_model=PopupCheckInPublic)
-async def get_check_in_popup(
+def get_check_in_popup(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentCheckInOperatorJwtOnly,
@@ -108,7 +108,7 @@ async def get_check_in_popup(
 
 
 @router.get("", response_model=ListModel[PopupAdmin])
-async def list_popups(
+def list_popups(
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
     search: str | None = None,
@@ -159,7 +159,7 @@ def _with_flow_kinds(db, popups: list, models: list) -> list:
 
 
 @router.get("/public/list", response_model=list[PopupPublic])
-async def list_public_popups(
+def list_public_popups(
     session: SessionDep,
     x_tenant_id: Annotated[uuid.UUID, Header(alias="X-Tenant-Id")],
 ) -> list[PopupPublic]:
@@ -173,7 +173,7 @@ async def list_public_popups(
 
 
 @router.get("/{popup_id}", response_model=PopupAdmin)
-async def get_popup(
+def get_popup(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
@@ -190,7 +190,7 @@ async def get_popup(
 
 
 @router.get("/{popup_id}/home", response_model=PopupHomeAdmin)
-async def get_popup_home(
+def get_popup_home(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
@@ -219,7 +219,7 @@ async def get_popup_home(
 
 
 @router.patch("/{popup_id}/home", response_model=PopupHomeAdmin)
-async def update_popup_home(
+def update_popup_home(
     popup_id: uuid.UUID,
     popup_in: PopupHomeUpdate,
     db: TenantSession,
@@ -289,7 +289,7 @@ async def update_popup_home(
     "/{popup_id}/checkout-preview-token",
     response_model=CheckoutPreviewTokenPublic,
 )
-async def create_checkout_preview_token(
+def create_checkout_preview_token(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
@@ -573,7 +573,7 @@ async def update_popup(
 
 
 @router.delete("/{popup_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_popup(
+def delete_popup(
     popup_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentOperatorJwtOnly,
@@ -643,7 +643,7 @@ async def delete_popup(
 
 
 @router.get("/portal/list", response_model=list[PopupPublic])
-async def list_portal_popups(
+def list_portal_popups(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -694,7 +694,7 @@ async def list_portal_popups(
     response_model=PopupHomePublic,
     responses={status.HTTP_304_NOT_MODIFIED: {"description": "Not modified"}},
 )
-async def get_portal_popup_home(
+def get_portal_popup_home(
     slug: str,
     response: Response,
     db: HumanTenantSession,
@@ -727,7 +727,7 @@ async def get_portal_popup_home(
 
 
 @router.get("/portal/{slug}", response_model=PopupPublic)
-async def get_portal_popup(
+def get_portal_popup(
     slug: str,
     db: HumanTenantSession,
     current_human: CurrentHuman,

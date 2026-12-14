@@ -46,7 +46,7 @@ router = APIRouter(prefix="/products", tags=["products"])
 
 
 @router.get("/categories", response_model=list[str])
-async def list_product_categories(
+def list_product_categories(
     db: SessionDep,
     popup_id: uuid.UUID,
 ) -> list[str]:
@@ -203,7 +203,7 @@ async def create_products_batch(
 
 
 @router.get("/{product_id}", response_model=ProductPublic)
-async def get_product(
+def get_product(
     product_id: uuid.UUID,
     db: AdminOrApiKeySession_ProductsRead,
     _: AdminOrApiKey_ProductsRead,
@@ -327,7 +327,7 @@ async def update_product(
 
 
 @router.post("/{product_id}/sold-out", response_model=ProductPublic)
-async def set_product_sold_out(
+def set_product_sold_out(
     product_id: uuid.UUID,
     payload: ProductSoldOutUpdate,
     db: AdminOrApiKeySession_ProductsWrite,
@@ -353,7 +353,7 @@ async def set_product_sold_out(
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_product(
+def delete_product(
     product_id: uuid.UUID,
     db: AdminOrApiKeySession_ProductsWrite,
     _current_user: AdminOrApiKey_ProductsWrite,
@@ -401,7 +401,7 @@ async def delete_product(
 
 
 @router.get("/portal/products", response_model=ListModel[ProductPublic])
-async def list_portal_products(
+def list_portal_products(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     popup_id: uuid.UUID | None = None,

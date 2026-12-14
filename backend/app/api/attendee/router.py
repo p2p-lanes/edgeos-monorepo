@@ -220,7 +220,7 @@ def _get_my_attendee(
     summary="List your attendees for a popup",
     dependencies=[needs("portal:applications:read")],
 )
-async def list_my_attendees_by_popup(
+def list_my_attendees_by_popup(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -259,7 +259,7 @@ async def list_my_attendees_by_popup(
     summary="Create a companion attendee",
     dependencies=[needs("portal:attendees:write")],
 )
-async def create_my_attendee_for_popup(
+def create_my_attendee_for_popup(
     popup_id: uuid.UUID,
     attendee_in: AttendeeCreate,
     db: HumanTenantSession,
@@ -410,7 +410,7 @@ async def create_my_attendee_for_popup(
     summary="Update your attendee",
     dependencies=[needs("portal:attendees:write")],
 )
-async def update_my_attendee_for_popup(
+def update_my_attendee_for_popup(
     popup_id: uuid.UUID,
     attendee_id: uuid.UUID,
     attendee_in: AttendeeUpdate,
@@ -452,7 +452,7 @@ async def update_my_attendee_for_popup(
     summary="Edit your meal-plan ticket choices",
     dependencies=[needs("portal:attendees:write")],
 )
-async def update_my_meal_plan_ticket(
+def update_my_meal_plan_ticket(
     popup_id: uuid.UUID,
     attendee_id: uuid.UUID,
     ticket_id: uuid.UUID,
@@ -501,7 +501,7 @@ async def update_my_meal_plan_ticket(
     summary="Delete your attendee",
     dependencies=[needs("portal:attendees:write")],
 )
-async def delete_my_attendee_for_popup(
+def delete_my_attendee_for_popup(
     popup_id: uuid.UUID,
     attendee_id: uuid.UUID,
     db: HumanTenantSession,
@@ -634,7 +634,7 @@ def list_attendees(
         }
     },
 )
-async def export_attendees_csv(
+def export_attendees_csv(
     db: CheckInOrApiKeySession_AttendeesRead,
     _: CheckInOrApiKey_AttendeesRead,
     popup_id: uuid.UUID,
@@ -696,7 +696,7 @@ async def export_attendees_csv(
 
 
 @router.get("/{attendee_id}", response_model=AttendeeWithOriginPublic)
-async def get_attendee(
+def get_attendee(
     attendee_id: uuid.UUID,
     db: CheckInOrApiKeySession_AttendeesRead,
     current_user: CheckInOrApiKey_AttendeesRead,
@@ -726,7 +726,7 @@ async def get_attendee(
 
 
 @router.patch("/{attendee_id}", response_model=AttendeeWithOriginPublic)
-async def update_attendee(
+def update_attendee(
     attendee_id: uuid.UUID,
     attendee_in: AttendeeUpdate,
     db: AdminOrApiKeySession_AttendeesWrite,
@@ -749,7 +749,7 @@ async def update_attendee(
 
 
 @router.delete("/{attendee_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_attendee(
+def delete_attendee(
     attendee_id: uuid.UUID,
     db: AdminOrApiKeySession_AttendeesWrite,
     _current_user: AdminOrApiKey_AttendeesWrite,
@@ -779,7 +779,7 @@ async def delete_attendee(
     status_code=status.HTTP_201_CREATED,
     summary="Add a ticket to an attendee",
 )
-async def add_attendee_ticket(
+def add_attendee_ticket(
     attendee_id: uuid.UUID,
     body: AttendeeTicketAdd,
     db: AdminOrApiKeySession_AttendeesWrite,
@@ -817,7 +817,7 @@ async def add_attendee_ticket(
     response_model=AttendeeWithOriginPublic,
     summary="Change the product of an attendee's ticket",
 )
-async def swap_attendee_ticket_product(
+def swap_attendee_ticket_product(
     attendee_id: uuid.UUID,
     ticket_id: uuid.UUID,
     body: AttendeeTicketProductSwap,
@@ -846,7 +846,7 @@ async def swap_attendee_ticket_product(
     response_model=AttendeeWithOriginPublic,
     summary="Remove a ticket from an attendee",
 )
-async def remove_attendee_ticket(
+def remove_attendee_ticket(
     attendee_id: uuid.UUID,
     ticket_id: uuid.UUID,
     db: AdminOrApiKeySession_AttendeesWrite,
@@ -870,7 +870,7 @@ async def remove_attendee_ticket(
 
 
 @router.post("/check-in/{code}", response_model=StaffTicketPublic)
-async def post_check_in(
+def post_check_in(
     code: str,
     payload: CheckInPayload,
     db: TenantSession,
@@ -960,7 +960,7 @@ async def post_check_in(
 
 
 @router.get("/tickets/{email}", response_model=list[AttendeeWithTickets])
-async def get_tickets_by_email(
+def get_tickets_by_email(
     email: str,
     db: TenantSession,
     _: CurrentCheckInOperator,

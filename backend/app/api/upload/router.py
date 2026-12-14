@@ -68,7 +68,7 @@ def _build_presigned_url(
 
 
 @router.post("/presigned-url", response_model=PresignedUrlResponse)
-async def get_presigned_upload_url(
+def get_presigned_upload_url(
     request: PresignedUrlRequest,
     current_user: CurrentUser,
     db: SessionDep,
@@ -93,7 +93,7 @@ async def get_presigned_upload_url(
 
 
 @router.post("/portal/presigned-url", response_model=PresignedUrlResponse)
-async def get_presigned_upload_url_portal(
+def get_presigned_upload_url_portal(
     request: PresignedUrlRequest,
     current_human: CurrentHuman,
 ) -> PresignedUrlResponse:

@@ -202,7 +202,7 @@ application.add_middleware(RequestContextMiddleware)  # type: ignore[arg-type]
 
 
 @application.get("/health-check", tags=["utils"], include_in_schema=False)
-async def health_check():
+def health_check():
     from sqlmodel import Session, text
 
     from app.core.db import engine

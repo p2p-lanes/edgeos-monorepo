@@ -30,7 +30,7 @@ router = APIRouter(prefix="/form-sections", tags=["form-sections"])
 
 
 @router.get("", response_model=ListModel[FormSectionPublic])
-async def list_form_sections(
+def list_form_sections(
     db: AdminOrApiKeySession_FormsRead,
     _: AdminOrApiKey_FormsRead,
     popup_id: uuid.UUID | None = None,
@@ -88,7 +88,7 @@ def _section_allowed_by_flags(db: Session, section: FormSections) -> bool:
 
 
 @router.get("/{section_id}", response_model=FormSectionPublic)
-async def get_form_section(
+def get_form_section(
     section_id: uuid.UUID,
     db: AdminOrApiKeySession_FormsRead,
     _: AdminOrApiKey_FormsRead,
@@ -105,7 +105,7 @@ async def get_form_section(
 
 
 @router.post("", response_model=FormSectionPublic, status_code=status.HTTP_201_CREATED)
-async def create_form_section(
+def create_form_section(
     section_in: FormSectionCreate,
     db: AdminOrApiKeySession_FormsWrite,
     current_user: AdminOrApiKey_FormsWrite,
@@ -202,7 +202,7 @@ async def create_form_section(
 
 
 @router.patch("/{section_id}", response_model=FormSectionPublic)
-async def update_form_section(
+def update_form_section(
     section_id: uuid.UUID,
     section_in: FormSectionUpdate,
     db: AdminOrApiKeySession_FormsWrite,
@@ -286,7 +286,7 @@ async def update_form_section(
 
 
 @router.delete("/{section_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_form_section(
+def delete_form_section(
     section_id: uuid.UUID,
     db: AdminOrApiKeySession_FormsWrite,
     current_user: AdminOrApiKey_FormsWrite,

@@ -92,7 +92,7 @@ def _reviews_to_public_list(reviews: list) -> list[ApplicationReviewPublic]:
 @router.get(
     "/{application_id}/reviews", response_model=ListModel[ApplicationReviewPublic]
 )
-async def list_reviews(
+def list_reviews(
     application_id: uuid.UUID,
     db: OperatorOrApiKeySession_ApplicationsRead,
     _: OperatorOrApiKey_ApplicationsRead,
@@ -121,7 +121,7 @@ async def list_reviews(
 
 
 @router.get("/{application_id}/reviews/summary", response_model=ReviewSummary)
-async def get_review_summary(
+def get_review_summary(
     application_id: uuid.UUID,
     db: TenantSession,
     _: CurrentOperator,
@@ -265,7 +265,7 @@ async def submit_review(
 
 
 @router.get("/pending-review", response_model=ListModel)
-async def list_pending_reviews(
+def list_pending_reviews(
     db: TenantSession,
     current_user: CurrentOperator,
     popup_id: uuid.UUID | None = None,
@@ -323,7 +323,7 @@ async def list_pending_reviews(
 
 
 @router.get("/my-reviews", response_model=ListModel[ApplicationReviewPublic])
-async def list_my_reviews(
+def list_my_reviews(
     db: TenantSession,
     current_user: CurrentOperator,
     skip: PaginationSkip = 0,
@@ -346,7 +346,7 @@ async def list_my_reviews(
     response_model=ApplicationReviewSkipPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def skip_application(
+def skip_application(
     application_id: uuid.UUID,
     skip_in: ApplicationReviewSkipCreate,
     db: TenantSession,
@@ -384,7 +384,7 @@ async def skip_application(
     "/{application_id}/skip",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def unskip_application(
+def unskip_application(
     application_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentOperator,

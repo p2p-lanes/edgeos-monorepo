@@ -179,7 +179,7 @@ def _resolve_accommodation_checkout(
         Depends(RateLimit(limit=120, window_sec=60, key_prefix="rl:checkout-primary")),
     ],
 )
-async def get_primary_checkout_flow(
+def get_primary_checkout_flow(
     slug: str,
     db: SessionDep,
     tenant: PublicTenant,
@@ -206,7 +206,7 @@ async def get_primary_checkout_flow(
         ),
     ],
 )
-async def get_flow_runtime(
+def get_flow_runtime(
     slug: str,
     flow_slug: str,
     db: SessionDep,
@@ -257,7 +257,7 @@ async def get_flow_runtime(
         Depends(RateLimit(limit=60, window_sec=60, key_prefix="rl:checkout-preview")),
     ],
 )
-async def preview_open_ticketing(
+def preview_open_ticketing(
     slug: str,
     flow_slug: str,
     request_in: CheckoutPreviewRequest,
@@ -291,7 +291,7 @@ async def preview_open_ticketing(
         ),
     ],
 )
-async def get_checkout_share_meta(
+def get_checkout_share_meta(
     slug: str,
     flow_slug: str,
     db: SessionDep,
@@ -425,7 +425,7 @@ async def purchase_open_ticketing(
         ),
     ],
 )
-async def list_checkout_accommodations(
+def list_checkout_accommodations(
     slug: str,
     flow_slug: str,
     db: SessionDep,
@@ -463,7 +463,7 @@ async def list_checkout_accommodations(
         ),
     ],
 )
-async def check_accommodation_availability(
+def check_accommodation_availability(
     slug: str,
     flow_slug: str,
     request_in: AccommodationAvailabilityRequest,
@@ -654,7 +654,7 @@ async def restore_flow_cart(
         },
     },
 )
-async def release_pending_open(
+def release_pending_open(
     slug: str,
     flow_slug: str,
     request_in: PendingReleaseOpenRequest,

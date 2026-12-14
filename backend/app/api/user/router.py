@@ -48,7 +48,7 @@ ROLE_HIERARCHY = {
 
 
 @router.get("", response_model=ListModel[UserPublic])
-async def list_users(
+def list_users(
     db: SessionDep,
     current_user: CurrentOperatorJwtOnly,
     skip: PaginationSkip = 0,
@@ -92,14 +92,14 @@ async def list_users(
 
 
 @router.get("/me", response_model=UserPublic)
-async def get_current_user_info(
+def get_current_user_info(
     current_user: CurrentUser,
 ) -> UserPublic:
     return current_user
 
 
 @router.get("/{user_id}", response_model=UserPublic)
-async def get_user(
+def get_user(
     user_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentOperatorJwtOnly,
@@ -136,7 +136,7 @@ async def get_user(
 
 
 @router.post("", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-async def create_user(
+def create_user(
     user_in: UserCreate,
     db: SessionDep,
     current_user: CurrentOperatorJwtOnly,
@@ -183,7 +183,7 @@ async def create_user(
 
 
 @router.patch("/{user_id}", response_model=UserPublic)
-async def update_user(
+def update_user(
     user_id: uuid.UUID,
     user_in: UserUpdate,
     db: SessionDep,
@@ -265,7 +265,7 @@ async def update_user(
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_user(
+def delete_user(
     user_id: uuid.UUID,
     db: SessionDep,
     current_user: CurrentOperatorJwtOnly,

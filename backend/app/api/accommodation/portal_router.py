@@ -69,7 +69,7 @@ def _get_flow(db, popup: Popups, sales_flow_id: uuid.UUID, current_human):
 
 
 @portal_router.get("", response_model=AccommodationOffer)
-async def list_portal_accommodations(
+def list_portal_accommodations(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     popup_id: uuid.UUID,
@@ -89,7 +89,7 @@ async def list_portal_accommodations(
 @portal_router.post(
     "/availability", response_model=list[PublicAccommodationAvailability]
 )
-async def check_portal_accommodation_availability(
+def check_portal_accommodation_availability(
     request_in: AccommodationAvailabilityRequest,
     db: HumanTenantSession,
     current_human: CurrentHuman,

@@ -82,7 +82,7 @@ def _audit(
 
 
 @router.get("")
-async def list_outbound_webhooks(
+def list_outbound_webhooks(
     tenant_id: _AdminTenantId, db: TenantSession
 ) -> list[OutboundWebhookPublic]:
     return crud.list_webhooks(db, tenant_id)
@@ -115,7 +115,7 @@ async def update_outbound_webhook(
 
 
 @router.delete("/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_outbound_webhook(
+def delete_outbound_webhook(
     webhook_id: UUID,
     tenant_id: _AdminTenantId,
     db: TenantSession,
@@ -128,7 +128,7 @@ async def delete_outbound_webhook(
 
 
 @router.post("/{webhook_id}/rotate-secret")
-async def rotate_outbound_webhook_secret(
+def rotate_outbound_webhook_secret(
     webhook_id: UUID,
     tenant_id: _AdminTenantId,
     db: TenantSession,

@@ -160,7 +160,7 @@ def _resolve_me_access(payload: TokenPayload, db: SessionDep) -> MeAccess:
 
 
 @router.get("/whoami", response_model=MeAccess, summary="Get caller app access info")
-async def get_third_party_whoami(
+def get_third_party_whoami(
     payload: ThirdPartySession,
     db: SessionDep,
 ) -> MeAccess:
@@ -179,7 +179,7 @@ async def get_third_party_whoami(
 
 
 @router.get("/docs", response_model=None, summary="Get caller scope documentation")
-async def get_third_party_docs(
+def get_third_party_docs(
     payload: ThirdPartySession,
     db: SessionDep,
     format: Literal["json", "markdown"] = "json",
@@ -286,7 +286,7 @@ def _path_accessible(
     "/openapi.json",
     summary="Filtered OpenAPI 3.x spec for the caller's third-party surface",
 )
-async def get_third_party_openapi(
+def get_third_party_openapi(
     request: Request,
     payload: ThirdPartySession,
     db: SessionDep,

@@ -69,7 +69,7 @@ def _portal_flow_public(db: Session, flow: SalesFlows) -> SalesFlowPortalPublic:
 
 
 @router.get("/portal", response_model=ListModel[SalesFlowPortalPublic])
-async def list_portal_sales_flows(
+def list_portal_sales_flows(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -89,7 +89,7 @@ async def list_portal_sales_flows(
 
 
 @router.get("/portal/application", response_model=SalesFlowApplicationEntryPublic)
-async def resolve_portal_application_flow(
+def resolve_portal_application_flow(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -128,7 +128,7 @@ async def resolve_portal_application_flow(
 
 
 @router.get("/portal/upsale", response_model=ListModel[SalesFlowPortalPublic])
-async def list_portal_upsale_flows(
+def list_portal_upsale_flows(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     popup_id: uuid.UUID,
@@ -153,7 +153,7 @@ async def list_portal_upsale_flows(
 
 
 @router.get("/portal/direct", response_model=ListModel[SalesFlowPortalPublic])
-async def list_portal_direct_sales_flows(
+def list_portal_direct_sales_flows(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -169,7 +169,7 @@ async def list_portal_direct_sales_flows(
 
 
 @router.get("/portal/checkout-config", response_model=SalesFlowCheckoutConfig)
-async def get_portal_checkout_config(
+def get_portal_checkout_config(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -205,7 +205,7 @@ def _raise_on_default_conflict(exc: IntegrityError) -> NoReturn:
 
 
 @router.get("", response_model=ListModel[SalesFlowPublic])
-async def list_sales_flows(
+def list_sales_flows(
     db: OperatorOrApiKeySession_ProductsRead,
     _: OperatorOrApiKey_ProductsRead,
     popup_id: uuid.UUID,
@@ -223,7 +223,7 @@ async def list_sales_flows(
 
 
 @router.get("/readiness", response_model=list[SalesFlowReadiness])
-async def list_sales_flow_readiness(
+def list_sales_flow_readiness(
     db: TenantSession,
     _: CurrentOperator,
     popup_id: uuid.UUID,
@@ -241,7 +241,7 @@ async def list_sales_flow_readiness(
 
 
 @router.get("/settings-by-type", response_model=FlowSettingsByType)
-async def list_settings_by_type(
+def list_settings_by_type(
     _db: TenantSession,
     _: CurrentOperator,
 ) -> FlowSettingsByType:
@@ -266,7 +266,7 @@ async def list_settings_by_type(
 
 
 @router.get("/preview", response_model=FlowStartPreview)
-async def preview_sales_flow_start(
+def preview_sales_flow_start(
     db: TenantSession,
     _: CurrentOperator,
     popup_id: uuid.UUID,
@@ -329,7 +329,7 @@ async def preview_sales_flow_start(
 
 
 @router.get("/{flow_id}", response_model=SalesFlowPublic)
-async def get_sales_flow(
+def get_sales_flow(
     flow_id: uuid.UUID,
     db: OperatorOrApiKeySession_ProductsRead,
     _: OperatorOrApiKey_ProductsRead,
@@ -345,7 +345,7 @@ async def get_sales_flow(
 
 
 @router.post("", response_model=SalesFlowPublic, status_code=status.HTTP_201_CREATED)
-async def create_sales_flow(
+def create_sales_flow(
     flow_in: SalesFlowCreate,
     db: TenantSession,
     _current_user: CurrentWriter,
@@ -422,7 +422,7 @@ async def create_sales_flow(
 
 
 @router.patch("/{flow_id}", response_model=SalesFlowPublic)
-async def update_sales_flow(
+def update_sales_flow(
     flow_id: uuid.UUID,
     flow_in: SalesFlowUpdate,
     db: TenantSession,
@@ -590,7 +590,7 @@ def _ensure_scholarship_section(db: Session, flow: SalesFlows) -> None:
 
 
 @router.delete("/{flow_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_sales_flow(
+def delete_sales_flow(
     flow_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentWriter,

@@ -86,7 +86,7 @@ router = APIRouter(prefix="/payments", tags=["payments"])
     response_model=PaymentFormResponsesPublic,
     dependencies=[needs("portal:payments:read")],
 )
-async def get_my_form_responses(
+def get_my_form_responses(
     payment_id: uuid.UUID, db: HumanTenantSession, current_human: CurrentHuman
 ) -> PaymentFormResponsesPublic:
     return read_responses(
@@ -99,7 +99,7 @@ async def get_my_form_responses(
     response_model=PaymentFormResponsesPublic,
     dependencies=[needs("portal:payments:write")],
 )
-async def edit_my_form_responses(
+def edit_my_form_responses(
     payment_id: uuid.UUID,
     payload: FormResponseEdit,
     db: HumanTenantSession,
@@ -112,7 +112,7 @@ async def edit_my_form_responses(
 
 
 @router.get("/{payment_id}/form-responses", response_model=PaymentFormResponsesPublic)
-async def get_payment_form_responses(
+def get_payment_form_responses(
     payment_id: uuid.UUID,
     db: AdminOrApiKeySession_PaymentsRead,
     _: AdminOrApiKey_PaymentsRead,
@@ -789,7 +789,7 @@ def list_payments(
 
 
 @router.get("/{payment_id}", response_model=PaymentPublic)
-async def get_payment(
+def get_payment(
     payment_id: uuid.UUID,
     db: AdminOrApiKeySession_PaymentsRead,
     _: AdminOrApiKey_PaymentsRead,
@@ -818,7 +818,7 @@ async def get_payment(
         }
     },
 )
-async def get_payment_invoice(
+def get_payment_invoice(
     payment_id: uuid.UUID,
     db: AdminOrApiKeySession_PaymentsRead,
     _: AdminOrApiKey_PaymentsRead,
@@ -993,7 +993,7 @@ async def create_my_application_fee(
         },
     },
 )
-async def release_my_pending_payment(
+def release_my_pending_payment(
     request_in: PendingReleaseAuthRequest,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1028,7 +1028,7 @@ async def release_my_pending_payment(
     summary="List your payments for a popup",
     dependencies=[needs("portal:payments:read")],
 )
-async def list_my_payments_by_popup(
+def list_my_payments_by_popup(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1062,7 +1062,7 @@ async def list_my_payments_by_popup(
     response_model=PaymentStatusCheck,
     dependencies=[needs("portal:payments:read")],
 )
-async def get_my_latest_payment(
+def get_my_latest_payment(
     application_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1096,7 +1096,7 @@ async def get_my_latest_payment(
     response_model=PaymentStatusCheck,
     dependencies=[needs("portal:payments:read")],
 )
-async def get_my_payment_status(
+def get_my_payment_status(
     payment_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1179,7 +1179,7 @@ async def confirm_my_payment(
     response_model=ListModel[PaymentPortalPublic],
     dependencies=[needs("portal:payments:read")],
 )
-async def list_my_payments(
+def list_my_payments(
     application_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1220,7 +1220,7 @@ async def list_my_payments(
         }
     },
 )
-async def get_my_invoice(
+def get_my_invoice(
     payment_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1276,7 +1276,7 @@ async def get_my_invoice(
     response_model=PaymentPreview,
     dependencies=[needs("portal:payments:read")],
 )
-async def preview_my_payment(
+def preview_my_payment(
     payment_in: PaymentCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1384,7 +1384,7 @@ async def create_my_payment(
 
 
 @router.post("/direct", include_in_schema=False)
-async def create_direct_payment_gone() -> None:
+def create_direct_payment_gone() -> None:
     """Legacy direct payment tombstone.
 
     Without this explicit POST handler, `/payments/{payment_id}` keeps the path

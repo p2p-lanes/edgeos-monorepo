@@ -22,7 +22,7 @@ router = APIRouter(prefix="/translations", tags=["translations"])
 
 
 @router.get("", response_model=list[TranslationPublic])
-async def list_translations(
+def list_translations(
     entity_type: str,
     entity_id: uuid.UUID,
     db: AdminOrApiKeySession_TranslationsRead,
@@ -34,7 +34,7 @@ async def list_translations(
 
 
 @router.post("", response_model=TranslationPublic, status_code=status.HTTP_201_CREATED)
-async def upsert_translation(
+def upsert_translation(
     translation_in: TranslationCreate,
     db: AdminOrApiKeySession_TranslationsWrite,
     current_user: AdminOrApiKey_TranslationsWrite,
@@ -129,7 +129,7 @@ async def ai_translate(
 
 
 @router.delete("/{translation_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_translation(
+def delete_translation(
     translation_id: uuid.UUID,
     db: AdminOrApiKeySession_TranslationsWrite,
     _current_user: AdminOrApiKey_TranslationsWrite,
