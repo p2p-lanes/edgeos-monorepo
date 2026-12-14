@@ -1,31 +1,7 @@
 import { headers } from "next/headers"
 import { cache } from "react"
 import type { TenantPublic } from "@/client"
-import { lookupTenantByDomain, lookupTenantBySlug } from "@/lib/tenant-lookup"
-import { resolveHostname } from "@/lib/tenant-resolution"
-
-/**
- * Resolve the tenant behind a request host on the server.
- *
- * - Custom domains enabled: the backend resolves every host by domain, as
- *   the proxy does. Same cache key as the proxy, so this is a memory hit.
- * - Custom domains disabled: the leftmost label is the tenant slug. When no
- *   tenant has that slug, fall back to the by-domain lookup, so a custom
- *   domain that is itself a subdomain (e.g. `entradas.dev.edgeos.world`)
- *   still resolves.
- *
- * Both lookups are cached (misses briefly), so repeated requests for an
- * unknown host don't each reach the backend. Throws when the backend could
- * not answer.
- */
-export async function resolveTenantForHost(
-  host: string,
-): Promise<TenantPublic | null> {
-  const { slug, isCustomDomain } = resolveHostname(host)
-  if (isCustomDomain) return lookupTenantByDomain(host)
-  if (!slug) return null
-  return (await lookupTenantBySlug(slug)) ?? lookupTenantByDomain(host)
-}
+import { resolveTenantForHost } from "@/lib/tenant-lookup"
 
 /**
  * The current request's tenant, resolved once per server render (layout,

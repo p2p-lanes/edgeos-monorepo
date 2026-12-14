@@ -1,7 +1,4 @@
-import { resetTenantLookupCache } from "./tenant-lookup"
-import { resolveTenantForHost } from "./tenant-metadata"
-
-vi.mock("next/headers", () => ({ headers: vi.fn() }))
+import { resetTenantLookupCache, resolveTenantForHost } from "./tenant-lookup"
 
 const mockFetch = vi.fn()
 vi.stubGlobal("fetch", mockFetch)

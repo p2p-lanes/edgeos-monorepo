@@ -1,10 +1,24 @@
 import { type NextRequest, NextResponse } from "next/server"
 import type { TenantPublic } from "./client"
+import { resolveCheckoutAliasRedirect } from "./lib/checkout-alias"
 import { lookupTenantByDomain } from "./lib/tenant-lookup"
 import { resolveHostname } from "./lib/tenant-resolution"
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const host = request.headers.get("host") ?? ""
+
+  // Popup checkout alias (/checkout/{popupSlug}): answer with a real 307 to
+  // the primary flow instead of streaming a page that redirects. Only this
+  // exact path shape does the extra lookup; anything unresolved falls
+  // through to the alias page, which renders the 404.
+  const aliasRedirect = await resolveCheckoutAliasRedirect(
+    request.nextUrl,
+    host,
+  )
+  if (aliasRedirect) {
+    return NextResponse.redirect(aliasRedirect, 307)
+  }
+
   const { isCustomDomain } = resolveHostname(host)
 
   // Subdomain path: no API call needed — slug is resolved in layout/provider.

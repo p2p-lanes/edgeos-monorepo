@@ -25,6 +25,9 @@ function serializeSearchParams(values: CheckoutAliasSearchParams): string {
 /**
  * Stable popup-level checkout alias. The backend's `is_default` flow is the
  * authority, so renaming or replacing a primary flow does not break this URL.
+ *
+ * The proxy normally answers this path with a 307 before rendering (see
+ * lib/checkout-alias); this page is the fallback and renders the 404.
  */
 export default async function CheckoutAliasPage({
   params,

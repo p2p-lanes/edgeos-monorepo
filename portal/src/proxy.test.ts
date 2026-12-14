@@ -41,6 +41,11 @@ vi.mock("next/server", async (importOriginal) => {
         url,
         opts,
       })),
+      redirect: vi.fn((url: URL, status?: number) => ({
+        type: "redirect",
+        url,
+        status,
+      })),
     },
   }
 })
@@ -322,5 +327,85 @@ describe("tenant lookup caching", () => {
       "festival",
     )
     expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Popup checkout alias
+// ---------------------------------------------------------------------------
+
+describe("popup checkout alias", () => {
+  function routeFetch(primaryStatus: number) {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("/primary")) {
+        return {
+          ok: primaryStatus === 200,
+          status: primaryStatus,
+          json: async () => ({ flow_slug: "main-store" }),
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: "tenant-1",
+          slug: "festival",
+          landing_mode: "portal",
+          active_popup_slug: null,
+        }),
+      }
+    })
+  }
+
+  it("answers /checkout/{popupSlug} with a 307 to the primary flow", async () => {
+    routeFetch(200)
+    const result = (await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/checkout/summer-fest?lang=es",
+        "festival.edgeos.world",
+      ),
+    )) as unknown as { type: string; status: number; url: URL }
+
+    expect(result.type).toBe("redirect")
+    expect(result.status).toBe(307)
+    expect(result.url.toString()).toBe(
+      "https://festival.edgeos.world/checkout/summer-fest/main-store?lang=es",
+    )
+    const primaryCall = mockFetch.mock.calls.find(([url]) =>
+      String(url).includes("/primary"),
+    )
+    expect(String(primaryCall?.[0])).toMatch(
+      /\/api\/v1\/checkout\/summer-fest\/primary$/,
+    )
+    expect(primaryCall?.[1]?.headers?.["X-Tenant-Id"]).toBe("tenant-1")
+  })
+
+  it("falls through to the page when there is no primary flow", async () => {
+    routeFetch(404)
+    const result = (await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/checkout/summer-fest",
+        "festival.edgeos.world",
+      ),
+    )) as unknown as { type: string }
+
+    expect(result.type).toBe("next")
+  })
+
+  it("does no lookup on other paths", async () => {
+    await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/portal/summer-fest",
+        "festival.edgeos.world",
+      ),
+    )
+    await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/checkout/summer-fest/main-store",
+        "festival.edgeos.world",
+      ),
+    )
+
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 })
