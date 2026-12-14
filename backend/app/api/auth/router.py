@@ -29,7 +29,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/user/login", response_model=AuthCodeSentResponse)
-async def user_login(
+def user_login(
     request: UserAuth,
     session: SessionDep,
 ) -> AuthCodeSentResponse:
@@ -37,7 +37,7 @@ async def user_login(
     Login a user and send a 6-digit code to their email.
     CHECK_IN_CONTROLLER is rejected pre-OTP — use /auth/scanner/login instead.
     """
-    email, expiration_minutes = await login_user(
+    email, expiration_minutes = login_user(
         session=session,
         email=request.email,
         allowed_roles={
@@ -56,7 +56,7 @@ async def user_login(
 
 
 @router.post("/user/authenticate", response_model=Token)
-async def user_authenticate(
+def user_authenticate(
     request: UserVerify,
     session: SessionDep,
 ) -> Token:
@@ -64,7 +64,7 @@ async def user_authenticate(
     Authenticate a user and return a JWT token.
     CHECK_IN_CONTROLLER is rejected — use /auth/scanner/authenticate instead.
     """
-    user = await authenticate_user(
+    user = authenticate_user(
         session=session,
         email=request.email,
         code=request.code,
@@ -83,7 +83,7 @@ async def user_authenticate(
 
 
 @router.post("/scanner/login", response_model=AuthCodeSentResponse)
-async def scanner_login(
+def scanner_login(
     request: UserAuth,
     session: SessionDep,
 ) -> AuthCodeSentResponse:
@@ -91,7 +91,7 @@ async def scanner_login(
     Initiate scanner login. Accepts CHECK_IN_CONTROLLER, OPERATOR, ADMIN, and SUPERADMIN.
     VIEWER is rejected pre-OTP — must not receive a code they can't redeem.
     """
-    email, expiration_minutes = await login_user(
+    email, expiration_minutes = login_user(
         session=session,
         email=request.email,
         allowed_roles={
@@ -110,7 +110,7 @@ async def scanner_login(
 
 
 @router.post("/scanner/authenticate", response_model=Token)
-async def scanner_authenticate(
+def scanner_authenticate(
     request: UserVerify,
     session: SessionDep,
 ) -> Token:
@@ -119,7 +119,7 @@ async def scanner_authenticate(
     Only SUPERADMIN, ADMIN, OPERATOR, and CHECK_IN_CONTROLLER are accepted.
     VIEWER is rejected with 403.
     """
-    user = await authenticate_user(
+    user = authenticate_user(
         session=session,
         email=request.email,
         code=request.code,
@@ -138,7 +138,7 @@ async def scanner_authenticate(
 
 
 @router.post("/human/login", response_model=AuthCodeSentResponse)
-async def human_login(
+def human_login(
     request: HumanAuth,
     session: SessionDep,
 ) -> AuthCodeSentResponse:
@@ -146,7 +146,7 @@ async def human_login(
     Initiate authentication for a human.
     Creates a pending human record and sends a 6-digit code to their email.
     """
-    email, expiration_minutes = await login_human(
+    email, expiration_minutes = login_human(
         session=session,
         data=request,
     )
@@ -159,14 +159,14 @@ async def human_login(
 
 
 @router.post("/human/authenticate", response_model=Token)
-async def human_authenticate(
+def human_authenticate(
     request: HumanVerify,
     session: SessionDep,
 ) -> Token:
     """
     Authenticate a human and return a JWT token.
     """
-    human = await authenticate_human(
+    human = authenticate_human(
         session=session,
         email=request.email,
         tenant_id=request.tenant_id,
@@ -180,7 +180,7 @@ async def human_authenticate(
 
 
 @router.post("/human/third-party/login", response_model=AuthCodeSentResponse)
-async def third_party_human_login(
+def third_party_human_login(
     request: ThirdPartyHumanLogin,
     session: SessionDep,
     x_third_party_api_key: str = Header(..., alias="X-Third-Party-Api-Key"),
@@ -198,7 +198,7 @@ async def third_party_human_login(
     """
     tenant, _app = validate_third_party_key(session, x_third_party_api_key)
 
-    email, expiration_minutes = await login_existing_human(
+    email, expiration_minutes = login_existing_human(
         session=session,
         tenant_id=tenant.id,
         email=request.email,
@@ -213,7 +213,7 @@ async def third_party_human_login(
 
 
 @router.post("/human/third-party/authenticate", response_model=ThirdPartyTokenPair)
-async def third_party_human_authenticate(
+def third_party_human_authenticate(
     request: ThirdPartyHumanVerify,
     session: SessionDep,
     response: Response,
@@ -239,7 +239,7 @@ async def third_party_human_authenticate(
             detail="Invalid app configuration: token scopes exceed platform maximum.",
         )
 
-    human = await authenticate_human(
+    human = authenticate_human(
         session=session,
         email=request.email,
         tenant_id=tenant.id,

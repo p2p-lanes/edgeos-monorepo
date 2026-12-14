@@ -38,7 +38,7 @@ def _resolve_cart_flow_id(
 
 
 @router.get("", response_model=ListModel[AbandonedCartPublic])
-async def list_abandoned_carts(
+def list_abandoned_carts(
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
     popup_id: uuid.UUID | None = None,
@@ -137,7 +137,7 @@ async def list_abandoned_carts(
 
 
 @router.get("/my/{popup_id}", response_model=CartPublic | None)
-async def get_my_cart(
+def get_my_cart(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -168,7 +168,7 @@ async def get_my_cart(
 
 
 @router.put("/my/{popup_id}", response_model=CartPublic)
-async def update_my_cart(
+def update_my_cart(
     popup_id: uuid.UUID,
     cart_in: CartUpdate,
     db: HumanTenantSession,
@@ -204,7 +204,7 @@ async def update_my_cart(
 
 
 @router.delete("/my/{popup_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_my_cart(
+def delete_my_cart(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,

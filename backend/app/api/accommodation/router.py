@@ -149,7 +149,7 @@ def _to_public(db, accommodation: Accommodations) -> AccommodationPublic:
 
 
 @router.get("/properties", response_model=ListModel[AccommodationPropertyPublic])
-async def list_properties(
+def list_properties(
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
     popup_id: uuid.UUID,
@@ -171,7 +171,7 @@ async def list_properties(
     response_model=AccommodationPropertyPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_property(
+def create_property(
     property_in: AccommodationPropertyCreate,
     db: AdminOrApiKeySession_AccommodationsWrite,
     current_user: AdminOrApiKey_AccommodationsWrite,
@@ -184,7 +184,7 @@ async def create_property(
 
 
 @router.get("/properties/{property_id}", response_model=AccommodationPropertyPublic)
-async def get_property(
+def get_property(
     property_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
@@ -193,7 +193,7 @@ async def get_property(
 
 
 @router.patch("/properties/{property_id}", response_model=AccommodationPropertyPublic)
-async def update_property(
+def update_property(
     property_id: uuid.UUID,
     property_in: AccommodationPropertyUpdate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -205,7 +205,7 @@ async def update_property(
 
 
 @router.delete("/properties/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_property(
+def delete_property(
     property_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsWrite,
     _: AdminOrApiKey_AccommodationsWrite,
@@ -240,7 +240,7 @@ async def delete_property(
 
 
 @router.get("/calendar", response_model=AccommodationCalendar)
-async def get_calendar(
+def get_calendar(
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
     popup_id: uuid.UUID,
@@ -272,7 +272,7 @@ async def get_calendar(
 
 
 @router.get("/availability", response_model=list[AccommodationAvailability])
-async def get_availability(
+def get_availability(
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
     popup_id: uuid.UUID,
@@ -316,7 +316,7 @@ async def get_availability(
 
 
 @router.get("/bookings", response_model=ListModel[AccommodationBookingPublic])
-async def list_bookings(
+def list_bookings(
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
     popup_id: uuid.UUID,
@@ -344,7 +344,7 @@ async def list_bookings(
 
 
 @router.get("/bookings/{booking_id}", response_model=AccommodationBookingDetail)
-async def get_booking(
+def get_booking(
     booking_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
@@ -385,7 +385,7 @@ async def get_booking(
     response_model=AccommodationBookingPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_manual_booking(
+def create_manual_booking(
     booking_in: AccommodationBookingCreate,
     db: AdminOrApiKeySession_AccommodationsWrite,
     current_user: AdminOrApiKey_AccommodationsWrite,
@@ -444,7 +444,7 @@ async def create_manual_booking(
 
 
 @router.post("/bookings/block-range", response_model=BlockRangeResult)
-async def block_range(
+def block_range(
     payload: AccommodationBlockRange,
     db: AdminOrApiKeySession_AccommodationsWrite,
     current_user: AdminOrApiKey_AccommodationsWrite,
@@ -488,7 +488,7 @@ async def block_range(
 
 
 @router.patch("/bookings/{booking_id}", response_model=AccommodationBookingPublic)
-async def update_booking(
+def update_booking(
     booking_id: uuid.UUID,
     booking_in: AccommodationBookingUpdate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -542,7 +542,7 @@ async def update_booking(
 
 
 @router.get("/export.csv")
-async def export_bookings(
+def export_bookings(
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
     popup_id: uuid.UUID,
@@ -579,7 +579,7 @@ async def export_bookings(
 
 
 @router.get("/images", response_model=ListModel[AccommodationImagePublic])
-async def list_images(
+def list_images(
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
     popup_id: uuid.UUID,
@@ -596,7 +596,7 @@ async def list_images(
     response_model=AccommodationImagePublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_image(
+def create_image(
     image_in: AccommodationImageCreate,
     db: AdminOrApiKeySession_AccommodationsWrite,
     current_user: AdminOrApiKey_AccommodationsWrite,
@@ -614,7 +614,7 @@ async def create_image(
 
 
 @router.delete("/images/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_image(
+def delete_image(
     image_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsWrite,
     _: AdminOrApiKey_AccommodationsWrite,
@@ -632,7 +632,7 @@ async def delete_image(
 
 
 @router.patch("/units/{unit_id}", response_model=AccommodationUnitPublic)
-async def update_unit(
+def update_unit(
     unit_id: uuid.UUID,
     unit_in: AccommodationUnitUpdate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -646,7 +646,7 @@ async def update_unit(
 
 
 @router.delete("/units/{unit_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_unit(
+def delete_unit(
     unit_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsWrite,
     _: AdminOrApiKey_AccommodationsWrite,
@@ -673,7 +673,7 @@ async def delete_unit(
 
 
 @router.patch("/price-rules/{rule_id}", response_model=AccommodationPriceRulePublic)
-async def update_price_rule(
+def update_price_rule(
     rule_id: uuid.UUID,
     rule_in: AccommodationPriceRuleUpdate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -696,7 +696,7 @@ async def update_price_rule(
 
 
 @router.delete("/price-rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_price_rule(
+def delete_price_rule(
     rule_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsWrite,
     _: AdminOrApiKey_AccommodationsWrite,
@@ -714,7 +714,7 @@ async def delete_price_rule(
 
 
 @router.post("/bulk-update", response_model=BulkResult)
-async def bulk_update_accommodations(
+def bulk_update_accommodations(
     payload: AccommodationBulkUpdateRequest,
     db: AdminOrApiKeySession_AccommodationsWrite,
     _: AdminOrApiKey_AccommodationsWrite,
@@ -728,7 +728,7 @@ async def bulk_update_accommodations(
 
 
 @router.post("/bulk-price", response_model=BulkResult)
-async def bulk_price_accommodations(
+def bulk_price_accommodations(
     payload: AccommodationBulkPrice,
     db: AdminOrApiKeySession_AccommodationsWrite,
     _: AdminOrApiKey_AccommodationsWrite,
@@ -751,7 +751,7 @@ async def bulk_price_accommodations(
 
 
 @router.get("", response_model=ListModel[AccommodationPublic])
-async def list_accommodations(
+def list_accommodations(
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
     popup_id: uuid.UUID,
@@ -773,7 +773,7 @@ async def list_accommodations(
 @router.post(
     "", response_model=AccommodationPublic, status_code=status.HTTP_201_CREATED
 )
-async def create_accommodation(
+def create_accommodation(
     accommodation_in: AccommodationCreate,
     db: AdminOrApiKeySession_AccommodationsWrite,
     current_user: AdminOrApiKey_AccommodationsWrite,
@@ -793,7 +793,7 @@ async def create_accommodation(
 
 
 @router.get("/{accommodation_id}", response_model=AccommodationPublic)
-async def get_accommodation(
+def get_accommodation(
     accommodation_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
@@ -802,7 +802,7 @@ async def get_accommodation(
 
 
 @router.patch("/{accommodation_id}", response_model=AccommodationPublic)
-async def update_accommodation(
+def update_accommodation(
     accommodation_id: uuid.UUID,
     accommodation_in: AccommodationUpdate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -831,7 +831,7 @@ async def update_accommodation(
 
 
 @router.delete("/{accommodation_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_accommodation(
+def delete_accommodation(
     accommodation_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsWrite,
     _: AdminOrApiKey_AccommodationsWrite,
@@ -851,7 +851,7 @@ async def delete_accommodation(
     response_model=AccommodationPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def duplicate_accommodation(
+def duplicate_accommodation(
     accommodation_id: uuid.UUID,
     payload: AccommodationDuplicate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -868,7 +868,7 @@ async def duplicate_accommodation(
     response_model=list[AccommodationUnitPublic],
     status_code=status.HTTP_201_CREATED,
 )
-async def bulk_create_units(
+def bulk_create_units(
     accommodation_id: uuid.UUID,
     payload: AccommodationUnitBulkCreate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -888,7 +888,7 @@ async def bulk_create_units(
     "/{accommodation_id}/price-rules",
     response_model=list[AccommodationPriceRulePublic],
 )
-async def list_price_rules(
+def list_price_rules(
     accommodation_id: uuid.UUID,
     db: AdminOrApiKeySession_AccommodationsRead,
     _: AdminOrApiKey_AccommodationsRead,
@@ -908,7 +908,7 @@ async def list_price_rules(
     response_model=AccommodationPriceRulePublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_price_rule(
+def create_price_rule(
     accommodation_id: uuid.UUID,
     rule_in: AccommodationPriceRuleCreate,
     db: AdminOrApiKeySession_AccommodationsWrite,
@@ -925,7 +925,7 @@ async def create_price_rule(
     "/{accommodation_id}/images",
     response_model=list[AccommodationImagePublic],
 )
-async def set_accommodation_images(
+def set_accommodation_images(
     accommodation_id: uuid.UUID,
     image_ids: list[uuid.UUID],
     db: AdminOrApiKeySession_AccommodationsWrite,

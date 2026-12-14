@@ -309,9 +309,7 @@ def test_concurrent_webhook_and_return_confirmation_approve_once(
     def confirm_return() -> str:
         with Session(test_engine) as session:
             human = session.get(Humans, human_id)
-            result = asyncio.run(
-                confirm_my_payment(purchase.payment_id, session, human)
-            )
+            result = confirm_my_payment(purchase.payment_id, session, human)
             return result.status.value
 
     with ThreadPoolExecutor(max_workers=2) as pool:

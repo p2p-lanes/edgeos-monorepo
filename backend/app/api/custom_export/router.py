@@ -19,7 +19,7 @@ router = APIRouter(prefix="/custom-exports", tags=["custom-exports"])
 
 
 @router.get("/catalog", response_model=ExportCatalogPublic)
-async def get_export_catalog(
+def get_export_catalog(
     _: CurrentOperatorJwtOnly,
 ) -> ExportCatalogPublic:
     """List the server-owned datasets and fields available to custom exports."""
@@ -27,7 +27,7 @@ async def get_export_catalog(
 
 
 @router.post("/preview", response_model=ExportPreview)
-async def preview_custom_export(
+def preview_custom_export(
     spec: CustomExportSpec,
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
@@ -51,7 +51,7 @@ async def preview_custom_export(
         }
     },
 )
-async def download_custom_export(
+def download_custom_export(
     request: ExportDownloadRequest,
     db: TenantSession,
     current_user: CurrentOperatorJwtOnly,

@@ -17,7 +17,7 @@ router = APIRouter(prefix="/email-logs", tags=["email-logs"])
 
 
 @router.get("", response_model=ListModel[EmailLogPublic])
-async def list_email_logs(
+def list_email_logs(
     db: TenantSession,
     _current_user: CurrentOperator,
     popup_id: uuid.UUID | None = None,

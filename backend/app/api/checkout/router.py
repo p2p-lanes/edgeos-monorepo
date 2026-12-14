@@ -57,6 +57,7 @@ from app.api.payment.router import (
 )
 from app.api.payment.schemas import PaymentStatus, PendingReleaseResponse
 from app.api.translation.service import parse_accept_language
+from app.core.concurrency import run_async
 from app.core.dependencies.tenants import PublicTenant
 from app.core.dependencies.users import OptionalHuman, SessionDep
 from app.core.rate_limit import RateLimit
@@ -179,7 +180,7 @@ def _resolve_accommodation_checkout(
         Depends(RateLimit(limit=120, window_sec=60, key_prefix="rl:checkout-primary")),
     ],
 )
-async def get_primary_checkout_flow(
+def get_primary_checkout_flow(
     slug: str,
     db: SessionDep,
     tenant: PublicTenant,
@@ -206,7 +207,7 @@ async def get_primary_checkout_flow(
         ),
     ],
 )
-async def get_flow_runtime(
+def get_flow_runtime(
     slug: str,
     flow_slug: str,
     db: SessionDep,
@@ -257,7 +258,7 @@ async def get_flow_runtime(
         Depends(RateLimit(limit=60, window_sec=60, key_prefix="rl:checkout-preview")),
     ],
 )
-async def preview_open_ticketing(
+def preview_open_ticketing(
     slug: str,
     flow_slug: str,
     request_in: CheckoutPreviewRequest,
@@ -291,7 +292,7 @@ async def preview_open_ticketing(
         ),
     ],
 )
-async def get_checkout_share_meta(
+def get_checkout_share_meta(
     slug: str,
     flow_slug: str,
     db: SessionDep,
@@ -343,7 +344,7 @@ async def get_checkout_share_meta(
         },
     },
 )
-async def purchase_open_ticketing(
+def purchase_open_ticketing(
     slug: str,
     flow_slug: str,
     request_in: OpenTicketingPurchaseCreate,
@@ -396,7 +397,7 @@ async def purchase_open_ticketing(
             popup=popup,
         )
         try:
-            await _send_payment_confirmed_email(payment, db_session=db)
+            run_async(_send_payment_confirmed_email, payment, db_session=db)
         except Exception:
             logger.exception(
                 "Failed to send open-ticketing payment confirmation email payment_id={}",
@@ -425,7 +426,7 @@ async def purchase_open_ticketing(
         ),
     ],
 )
-async def list_checkout_accommodations(
+def list_checkout_accommodations(
     slug: str,
     flow_slug: str,
     db: SessionDep,
@@ -463,7 +464,7 @@ async def list_checkout_accommodations(
         ),
     ],
 )
-async def check_accommodation_availability(
+def check_accommodation_availability(
     slug: str,
     flow_slug: str,
     request_in: AccommodationAvailabilityRequest,
@@ -510,7 +511,7 @@ def _to_open_cart_public(
     )
 
 
-async def _upsert_open_cart(
+def _upsert_open_cart(
     slug: str,
     cart_in: OpenCartUpsert,
     db: SessionDep,
@@ -563,7 +564,7 @@ async def _upsert_open_cart(
         Depends(RateLimit(limit=30, window_sec=60, key_prefix="rl:checkout-cart"))
     ],
 )
-async def upsert_flow_cart(
+def upsert_flow_cart(
     slug: str,
     flow_slug: str,
     cart_in: OpenCartUpsert,
@@ -571,10 +572,10 @@ async def upsert_flow_cart(
     tenant: PublicTenant,
 ) -> OpenCartPublic:
     """Save an open-checkout cart for the resolved flow."""
-    return await _upsert_open_cart(slug, cart_in, db, tenant, flow_slug)
+    return _upsert_open_cart(slug, cart_in, db, tenant, flow_slug)
 
 
-async def _restore_open_cart(
+def _restore_open_cart(
     slug: str,
     db: SessionDep,
     tenant: PublicTenant,
@@ -617,7 +618,7 @@ async def _restore_open_cart(
         )
     ],
 )
-async def restore_flow_cart(
+def restore_flow_cart(
     slug: str,
     flow_slug: str,
     db: SessionDep,
@@ -626,7 +627,7 @@ async def restore_flow_cart(
     sig: str,
 ) -> OpenCartPublic:
     """Restore a flow-scoped cart from a signed link."""
-    return await _restore_open_cart(slug, db, tenant, cid, sig, flow_slug)
+    return _restore_open_cart(slug, db, tenant, cid, sig, flow_slug)
 
 
 @router.post(
@@ -654,7 +655,7 @@ async def restore_flow_cart(
         },
     },
 )
-async def release_pending_open(
+def release_pending_open(
     slug: str,
     flow_slug: str,
     request_in: PendingReleaseOpenRequest,

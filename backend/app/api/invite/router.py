@@ -57,7 +57,7 @@ portal_router = APIRouter(prefix="/portal/invites", tags=["invites"])
     response_model=InvitePublicPreview,
     summary="Preview invite (unauthenticated)",
 )
-async def preview_invite(
+def preview_invite(
     token: str,
     db: SessionDep,
     response: Response,
@@ -157,7 +157,7 @@ async def preview_invite(
     response_model=InvitePublicPreview,
     summary="Preview any access link (unauthenticated)",
 )
-async def preview_link(
+def preview_link(
     token: str,
     db: SessionDep,
     response: Response,
@@ -258,7 +258,7 @@ async def preview_link(
     response_model=InviteRedeemResponse,
     summary="Redeem invite (portal human)",
 )
-async def redeem_invite(
+def redeem_invite(
     token: str,
     body: InviteRedeemRequest,
     db: SessionDep,
@@ -406,7 +406,7 @@ async def redeem_invite(
 
 
 @router.get("", response_model=ListModel[InvitePublic])
-async def list_invites(
+def list_invites(
     db: SessionDep,
     _: CurrentAdmin,
     popup_id: uuid.UUID | None = None,
@@ -496,7 +496,7 @@ def _resolve_invite_flow_id(
 
 
 @router.post("", response_model=InvitePublic, status_code=status.HTTP_201_CREATED)
-async def create_invite(
+def create_invite(
     db: SessionDep,
     current_user: CurrentAdmin,
     body: InviteCreate,
@@ -543,7 +543,7 @@ async def create_invite(
 
 
 @router.get("/{invite_id}", response_model=InvitePublic)
-async def get_invite(
+def get_invite(
     invite_id: uuid.UUID,
     db: SessionDep,
     _: CurrentAdmin,
@@ -558,7 +558,7 @@ async def get_invite(
 
 
 @router.patch("/{invite_id}", response_model=InvitePublic)
-async def update_invite(
+def update_invite(
     invite_id: uuid.UUID,
     db: SessionDep,
     _: CurrentAdmin,
@@ -580,7 +580,7 @@ async def update_invite(
 
 
 @router.delete("/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_invite(
+def delete_invite(
     invite_id: uuid.UUID,
     db: SessionDep,
     _: CurrentAdmin,
@@ -600,7 +600,7 @@ async def delete_invite(
 
 
 @portal_router.get("", response_model=ListModel[InvitePublic])
-async def list_my_links(
+def list_my_links(
     db: SessionDep,
     current_human: CurrentHuman,
     popup_id: uuid.UUID | None = None,
@@ -667,7 +667,7 @@ def _tenant_popup_or_404(
 
 
 @portal_router.get("/sharing", response_model=AttendeeSharingStatus)
-async def get_my_sharing_status(
+def get_my_sharing_status(
     db: SessionDep,
     current_human: CurrentHuman,
     popup_id: uuid.UUID,
@@ -700,7 +700,7 @@ async def get_my_sharing_status(
 @portal_router.get(
     "/cross-popup-targets", response_model=list[CrossPopupReferralTarget]
 )
-async def list_cross_popup_targets(
+def list_cross_popup_targets(
     db: SessionDep,
     current_human: CurrentHuman,
     source_popup_id: uuid.UUID,
@@ -768,7 +768,7 @@ async def list_cross_popup_targets(
 @portal_router.post(
     "", response_model=InvitePublic, status_code=status.HTTP_201_CREATED
 )
-async def create_my_link(
+def create_my_link(
     db: SessionDep,
     current_human: CurrentHuman,
     body: InvitePortalCreate,
@@ -865,7 +865,7 @@ async def create_my_link(
 
 
 @portal_router.patch("/{link_id}", response_model=InvitePublic)
-async def update_my_link(
+def update_my_link(
     link_id: uuid.UUID,
     db: SessionDep,
     current_human: CurrentHuman,
@@ -889,7 +889,7 @@ async def update_my_link(
 
 
 @portal_router.delete("/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_my_link(
+def delete_my_link(
     link_id: uuid.UUID,
     db: SessionDep,
     current_human: CurrentHuman,

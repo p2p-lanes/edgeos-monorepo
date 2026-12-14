@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+import anyio.from_thread
 from loguru import logger
 
 _pending: set[asyncio.Task[Any]] = set()
@@ -20,10 +21,32 @@ def spawn(
 ) -> asyncio.Task[Any]:
     """Run ``func(*args)`` on the running loop and keep it alive until done.
 
+    Sync route handlers run in a worker thread with no loop of their own; from
+    there the task is created on the event loop that serves the request (the
+    hop copies the caller's context, so request log fields carry over).
+
     The loop is looked up before the coroutine is created, so a caller without
-    a running loop gets ``RuntimeError`` and no never-awaited coroutine.
+    a running loop (and outside a worker thread) gets ``RuntimeError`` and no
+    never-awaited coroutine.
     """
-    loop = asyncio.get_running_loop()
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return anyio.from_thread.run_sync(_spawn_on_running_loop, func, *args)
+    return _create_tracked_task(loop, func, *args)
+
+
+def _spawn_on_running_loop(
+    func: Callable[..., Coroutine[Any, Any, Any]], *args: Any
+) -> asyncio.Task[Any]:
+    return _create_tracked_task(asyncio.get_running_loop(), func, *args)
+
+
+def _create_tracked_task(
+    loop: asyncio.AbstractEventLoop,
+    func: Callable[..., Coroutine[Any, Any, Any]],
+    *args: Any,
+) -> asyncio.Task[Any]:
     task = loop.create_task(func(*args))
     _pending.add(task)
     task.add_done_callback(_pending.discard)

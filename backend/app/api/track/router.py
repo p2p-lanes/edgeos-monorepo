@@ -25,7 +25,7 @@ router = APIRouter(prefix="/tracks", tags=["tracks"])
 
 
 @router.get("", response_model=ListModel[TrackPublic])
-async def list_tracks(
+def list_tracks(
     db: AdminOrApiKeySession_TracksRead,
     _: AdminOrApiKey_TracksRead,
     popup_id: uuid.UUID | None = None,
@@ -56,7 +56,7 @@ async def list_tracks(
 
 
 @router.get("/{track_id}", response_model=TrackPublic)
-async def get_track(
+def get_track(
     track_id: uuid.UUID,
     db: AdminOrApiKeySession_TracksRead,
     _: AdminOrApiKey_TracksRead,
@@ -70,7 +70,7 @@ async def get_track(
 
 
 @router.post("", response_model=TrackPublic, status_code=status.HTTP_201_CREATED)
-async def create_track(
+def create_track(
     track_in: TrackCreate,
     db: AdminOrApiKeySession_TracksWrite,
     current_user: AdminOrApiKey_TracksWrite,
@@ -104,7 +104,7 @@ async def create_track(
 
 
 @router.patch("/{track_id}", response_model=TrackPublic)
-async def update_track(
+def update_track(
     track_id: uuid.UUID,
     track_in: TrackUpdate,
     db: AdminOrApiKeySession_TracksWrite,
@@ -120,7 +120,7 @@ async def update_track(
 
 
 @router.delete("/{track_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_track(
+def delete_track(
     track_id: uuid.UUID,
     db: AdminOrApiKeySession_TracksWrite,
     _: AdminOrApiKey_TracksWrite,
@@ -134,7 +134,7 @@ async def delete_track(
 
 
 @router.get("/{track_id}/events", response_model=ListModel[EventPublic])
-async def list_track_events(
+def list_track_events(
     track_id: uuid.UUID,
     db: AdminOrApiKeySession_TracksRead,
     _: AdminOrApiKey_TracksRead,
@@ -168,7 +168,7 @@ async def list_track_events(
 
 
 @router.get("/portal/tracks", response_model=ListModel[TrackPublic])
-async def list_portal_tracks(
+def list_portal_tracks(
     db: HumanTenantSession,
     _: CurrentHuman,
     token_payload: CallerToken,
@@ -192,7 +192,7 @@ async def list_portal_tracks(
 
 
 @router.get("/portal/tracks/{track_id}", response_model=TrackPublic)
-async def get_portal_track(
+def get_portal_track(
     track_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,
@@ -211,7 +211,7 @@ async def get_portal_track(
     "/portal/tracks/{track_id}/events",
     response_model=ListModel[EventPublic],
 )
-async def list_portal_track_events(
+def list_portal_track_events(
     track_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,

@@ -1,4 +1,6 @@
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import sentry_sdk
 from fastapi import FastAPI, Request, status
@@ -14,9 +16,11 @@ from starlette.middleware.gzip import GZipMiddleware
 
 import app.models  # noqa: F401 - Register all models with SQLAlchemy
 from app.api.router import api_router
+from app.core.concurrency import configure_threadpool
 from app.core.config import Environment, settings
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.rate_limit import RateLimitExceeded
+from app.core.request_limit import ConcurrencyLimitMiddleware
 from app.utils.checkout_preview import CHECKOUT_PREVIEW_TOKEN_HEADER
 
 configure_logging()
@@ -42,9 +46,17 @@ if settings.SENTRY_DSN and settings.ENVIRONMENT == Environment.PRODUCTION:
         ],
     )
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    configure_threadpool()
+    yield
+
+
 application = FastAPI(
     title=settings.PROJECT_NAME,
     generate_unique_id_function=custom_generate_unique_id,
+    lifespan=lifespan,
 )
 
 
@@ -196,13 +208,22 @@ application.add_middleware(
     compresslevel=6,
 )
 
+# Admits MAX_CONCURRENT_REQUESTS requests at a time, so queued requests hold
+# no thread or database connection (see app.core.request_limit). Inside the
+# request-context middleware so access logs include time spent queued.
+application.add_middleware(
+    ConcurrencyLimitMiddleware,  # type: ignore[arg-type]
+    limit=settings.MAX_CONCURRENT_REQUESTS,
+    exempt_paths=frozenset({"/health-check"}),
+)
+
 # Outermost middleware: assigns a request_id, binds it to all logs in the
 # request, and emits one structured access line per request.
 application.add_middleware(RequestContextMiddleware)  # type: ignore[arg-type]
 
 
 @application.get("/health-check", tags=["utils"], include_in_schema=False)
-async def health_check():
+def health_check():
     from sqlmodel import Session, text
 
     from app.core.db import engine

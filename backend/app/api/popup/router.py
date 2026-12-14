@@ -40,6 +40,7 @@ from app.api.translation.service import (
     get_translations_for_entity,
     parse_accept_language,
 )
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     CurrentCheckInOperatorJwtOnly,
     CurrentHuman,
@@ -74,7 +75,7 @@ def _default_flow_or_404(db, popup_id: uuid.UUID):
 
 
 @router.get("/check-in/list", response_model=ListModel[PopupCheckInPublic])
-async def list_check_in_popups(
+def list_check_in_popups(
     db: TenantSession,
     _: CurrentCheckInOperatorJwtOnly,
     search: str | None = None,
@@ -92,7 +93,7 @@ async def list_check_in_popups(
 
 
 @router.get("/check-in/{popup_id}", response_model=PopupCheckInPublic)
-async def get_check_in_popup(
+def get_check_in_popup(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentCheckInOperatorJwtOnly,
@@ -108,7 +109,7 @@ async def get_check_in_popup(
 
 
 @router.get("", response_model=ListModel[PopupAdmin])
-async def list_popups(
+def list_popups(
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
     search: str | None = None,
@@ -159,7 +160,7 @@ def _with_flow_kinds(db, popups: list, models: list) -> list:
 
 
 @router.get("/public/list", response_model=list[PopupPublic])
-async def list_public_popups(
+def list_public_popups(
     session: SessionDep,
     x_tenant_id: Annotated[uuid.UUID, Header(alias="X-Tenant-Id")],
 ) -> list[PopupPublic]:
@@ -173,7 +174,7 @@ async def list_public_popups(
 
 
 @router.get("/{popup_id}", response_model=PopupAdmin)
-async def get_popup(
+def get_popup(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
@@ -190,7 +191,7 @@ async def get_popup(
 
 
 @router.get("/{popup_id}/home", response_model=PopupHomeAdmin)
-async def get_popup_home(
+def get_popup_home(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
@@ -219,7 +220,7 @@ async def get_popup_home(
 
 
 @router.patch("/{popup_id}/home", response_model=PopupHomeAdmin)
-async def update_popup_home(
+def update_popup_home(
     popup_id: uuid.UUID,
     popup_in: PopupHomeUpdate,
     db: TenantSession,
@@ -289,7 +290,7 @@ async def update_popup_home(
     "/{popup_id}/checkout-preview-token",
     response_model=CheckoutPreviewTokenPublic,
 )
-async def create_checkout_preview_token(
+def create_checkout_preview_token(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentOperatorJwtOnly,
@@ -314,7 +315,7 @@ async def create_checkout_preview_token(
 
 
 @router.post("", response_model=PopupAdmin, status_code=status.HTTP_201_CREATED)
-async def create_popup(
+def create_popup(
     popup_in: PopupCreate,
     db: TenantSession,
     current_user: CurrentOperatorJwtOnly,
@@ -349,7 +350,8 @@ async def create_popup(
 
     # A key SimpleFI rejects fails here, not at the first buyer's checkout.
     try:
-        _, simplefi_account = await resolve_saved_simplefi_account(
+        _, simplefi_account = run_async(
+            resolve_saved_simplefi_account,
             stored_key=None,
             new_key=popup_in.simplefi_api_key,
             key_in_request=True,
@@ -363,14 +365,16 @@ async def create_popup(
     _svc = ImageIngestionService()
     tenant_id = popup_in.tenant_id  # already resolved above
     if popup_in.image_url is not None:
-        popup_in.image_url = await _svc.ingest_url(popup_in.image_url, tenant_id)
+        popup_in.image_url = run_async(_svc.ingest_url, popup_in.image_url, tenant_id)
     if popup_in.icon_url is not None:
-        popup_in.icon_url = await _svc.ingest_url(popup_in.icon_url, tenant_id)
+        popup_in.icon_url = run_async(_svc.ingest_url, popup_in.icon_url, tenant_id)
     if popup_in.favicon_url is not None:
-        popup_in.favicon_url = await _svc.ingest_url(popup_in.favicon_url, tenant_id)
+        popup_in.favicon_url = run_async(
+            _svc.ingest_url, popup_in.favicon_url, tenant_id
+        )
     if popup_in.express_checkout_background is not None:
-        popup_in.express_checkout_background = await _svc.ingest_url(
-            popup_in.express_checkout_background, tenant_id
+        popup_in.express_checkout_background = run_async(
+            _svc.ingest_url, popup_in.express_checkout_background, tenant_id
         )
 
     try:
@@ -422,7 +426,7 @@ async def create_popup(
 
 
 @router.patch("/{popup_id}", response_model=PopupAdmin)
-async def update_popup(
+def update_popup(
     popup_id: uuid.UUID,
     popup_in: PopupUpdate,
     db: TenantSession,
@@ -472,7 +476,8 @@ async def update_popup(
         (
             simplefi_account_changed,
             simplefi_account,
-        ) = await resolve_saved_simplefi_account(
+        ) = run_async(
+            resolve_saved_simplefi_account,
             stored_key=popup.simplefi_api_key,
             new_key=popup_in.simplefi_api_key,
             key_in_request="simplefi_api_key" in fields_set,
@@ -513,16 +518,20 @@ async def update_popup(
     # Pattern B (async hook). Fail-open: any per-URL failure keeps the original URL.
     _svc = ImageIngestionService()
     if popup_in.image_url is not None:
-        popup_in.image_url = await _svc.ingest_url(popup_in.image_url, popup.tenant_id)
+        popup_in.image_url = run_async(
+            _svc.ingest_url, popup_in.image_url, popup.tenant_id
+        )
     if popup_in.icon_url is not None:
-        popup_in.icon_url = await _svc.ingest_url(popup_in.icon_url, popup.tenant_id)
+        popup_in.icon_url = run_async(
+            _svc.ingest_url, popup_in.icon_url, popup.tenant_id
+        )
     if popup_in.favicon_url is not None:
-        popup_in.favicon_url = await _svc.ingest_url(
-            popup_in.favicon_url, popup.tenant_id
+        popup_in.favicon_url = run_async(
+            _svc.ingest_url, popup_in.favicon_url, popup.tenant_id
         )
     if popup_in.express_checkout_background is not None:
-        popup_in.express_checkout_background = await _svc.ingest_url(
-            popup_in.express_checkout_background, popup.tenant_id
+        popup_in.express_checkout_background = run_async(
+            _svc.ingest_url, popup_in.express_checkout_background, popup.tenant_id
         )
 
     try:
@@ -573,7 +582,7 @@ async def update_popup(
 
 
 @router.delete("/{popup_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_popup(
+def delete_popup(
     popup_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentOperatorJwtOnly,
@@ -643,7 +652,7 @@ async def delete_popup(
 
 
 @router.get("/portal/list", response_model=list[PopupPublic])
-async def list_portal_popups(
+def list_portal_popups(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -694,7 +703,7 @@ async def list_portal_popups(
     response_model=PopupHomePublic,
     responses={status.HTTP_304_NOT_MODIFIED: {"description": "Not modified"}},
 )
-async def get_portal_popup_home(
+def get_portal_popup_home(
     slug: str,
     response: Response,
     db: HumanTenantSession,
@@ -727,7 +736,7 @@ async def get_portal_popup_home(
 
 
 @router.get("/portal/{slug}", response_model=PopupPublic)
-async def get_portal_popup(
+def get_portal_popup(
     slug: str,
     db: HumanTenantSession,
     current_human: CurrentHuman,

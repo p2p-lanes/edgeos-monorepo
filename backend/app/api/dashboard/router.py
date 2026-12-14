@@ -39,7 +39,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
 @router.get("/stats", response_model=DashboardStats)
-async def get_dashboard_stats(
+def get_dashboard_stats(
     db: TenantSession,
     _: CurrentOperator,
     popup_id: uuid.UUID = Query(..., description="Popup ID to get stats for"),
@@ -53,7 +53,7 @@ async def get_dashboard_stats(
 
 
 @router.get("/enriched", response_model=EnrichedDashboardStats)
-async def get_enriched_dashboard(
+def get_enriched_dashboard(
     db: TenantSession,
     _: CurrentOperator,
     popup_id: uuid.UUID = Query(..., description="Popup ID to get stats for"),

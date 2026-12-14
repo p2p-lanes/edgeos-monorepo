@@ -19,6 +19,7 @@ from app.api.popup.guards import (
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.tenant.utils import get_portal_url
+from app.core.concurrency import run_async
 from app.core.dependencies.users import CurrentHuman, HumanTenantSession
 from app.services.email import get_email_service
 from app.services.email.templates import EventHostMessageContext
@@ -59,7 +60,7 @@ def list_event_messages(
 
 
 @router.post("/portal/events/{event_id}", response_model=EventMessagePublic)
-async def send_event_message(
+def send_event_message(
     event_id: uuid.UUID,
     body: EventMessageCreate,
     db: HumanTenantSession,
@@ -122,7 +123,8 @@ async def send_event_message(
     service = get_email_service()
     for recipient in recipients:
         try:
-            sent = await service.send_event_host_message(
+            sent = run_async(
+                service.send_event_host_message,
                 to=recipient.email,
                 subject=f"Message from your host: {event.title}",
                 context=EventHostMessageContext(

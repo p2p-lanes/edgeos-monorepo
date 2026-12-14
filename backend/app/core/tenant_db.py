@@ -120,11 +120,12 @@ class TenantConnectionManager:
         connection_string = self._build_connection_string(db_username, db_password)
         engine = create_engine(
             connection_string,
-            pool_size=5,
-            max_overflow=10,  # Allow burst connections beyond pool_size
+            # Sized against MAX_CONCURRENT_REQUESTS; see the budget in config.
+            pool_size=settings.TENANT_DB_POOL_SIZE,
+            max_overflow=settings.TENANT_DB_MAX_OVERFLOW,
             pool_pre_ping=True,
             pool_recycle=3600,  # Recycle connections after 1 hour
-            pool_timeout=30,  # Wait max 30s for a connection from pool
+            pool_timeout=settings.DB_POOL_TIMEOUT_SECONDS,
         )
 
         @event.listens_for(engine, "checkout")

@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server"
+import { resetTenantLookupCache } from "./lib/tenant-lookup"
 import { proxy } from "./proxy"
 
 // ---------------------------------------------------------------------------
@@ -40,6 +41,11 @@ vi.mock("next/server", async (importOriginal) => {
         url,
         opts,
       })),
+      redirect: vi.fn((url: URL, status?: number) => ({
+        type: "redirect",
+        url,
+        status,
+      })),
     },
   }
 })
@@ -50,6 +56,7 @@ vi.mock("next/server", async (importOriginal) => {
 
 beforeEach(() => {
   mockFetch.mockReset()
+  resetTenantLookupCache()
 })
 
 // ---------------------------------------------------------------------------
@@ -240,6 +247,164 @@ describe("non-custom-domain request", () => {
   it("returns next() immediately without calling the API", async () => {
     const req = makeRequest("https://festival.myapp.com/", "festival.myapp.com")
     await proxy(req)
+
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tenant lookup caching
+// ---------------------------------------------------------------------------
+
+describe("tenant lookup caching", () => {
+  it("resolves the same host through the backend once across requests", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: "tenant-1",
+        slug: "festival",
+        landing_mode: "portal",
+        active_popup_slug: null,
+      }),
+    })
+
+    for (const path of ["/", "/portal", "/portal/festival?_rsc=abc"]) {
+      await proxy(
+        makeRequest(
+          `https://tickets.example.com${path}`,
+          "tickets.example.com",
+        ),
+      )
+    }
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(String(mockFetch.mock.calls[0]?.[0])).toMatch(
+      /\/tenants\/public\/by-domain\/tickets\.example\.com$/,
+    )
+  })
+
+  it("caches a not-found host briefly and passes through", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: async () => ({}),
+    })
+
+    const first = (await proxy(
+      makeRequest("https://tickets.example.com/", "tickets.example.com"),
+    )) as unknown as { type: string; opts?: unknown }
+    await proxy(
+      makeRequest("https://tickets.example.com/", "tickets.example.com"),
+    )
+
+    expect(first.type).toBe("next")
+    expect(first.opts).toBeUndefined()
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("passes through without caching when the backend fails", async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError("fetch failed"))
+    const failed = (await proxy(
+      makeRequest("https://tickets.example.com/", "tickets.example.com"),
+    )) as unknown as { type: string }
+    expect(failed.type).toBe("next")
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: "tenant-1",
+        slug: "festival",
+        landing_mode: "portal",
+        active_popup_slug: null,
+      }),
+    })
+    const recovered = (await proxy(
+      makeRequest("https://tickets.example.com/", "tickets.example.com"),
+    )) as unknown as { type: string; opts?: { request: { headers: Headers } } }
+    expect(recovered.opts?.request.headers.get("x-tenant-slug")).toBe(
+      "festival",
+    )
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Popup checkout alias
+// ---------------------------------------------------------------------------
+
+describe("popup checkout alias", () => {
+  function routeFetch(primaryStatus: number) {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes("/primary")) {
+        return {
+          ok: primaryStatus === 200,
+          status: primaryStatus,
+          json: async () => ({ flow_slug: "main-store" }),
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: "tenant-1",
+          slug: "festival",
+          landing_mode: "portal",
+          active_popup_slug: null,
+        }),
+      }
+    })
+  }
+
+  it("answers /checkout/{popupSlug} with a 307 to the primary flow", async () => {
+    routeFetch(200)
+    const result = (await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/checkout/summer-fest?lang=es",
+        "festival.edgeos.world",
+      ),
+    )) as unknown as { type: string; status: number; url: URL }
+
+    expect(result.type).toBe("redirect")
+    expect(result.status).toBe(307)
+    expect(result.url.toString()).toBe(
+      "https://festival.edgeos.world/checkout/summer-fest/main-store?lang=es",
+    )
+    const primaryCall = mockFetch.mock.calls.find(([url]) =>
+      String(url).includes("/primary"),
+    )
+    expect(String(primaryCall?.[0])).toMatch(
+      /\/api\/v1\/checkout\/summer-fest\/primary$/,
+    )
+    expect(primaryCall?.[1]?.headers?.["X-Tenant-Id"]).toBe("tenant-1")
+  })
+
+  it("falls through to the page when there is no primary flow", async () => {
+    routeFetch(404)
+    const result = (await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/checkout/summer-fest",
+        "festival.edgeos.world",
+      ),
+    )) as unknown as { type: string }
+
+    expect(result.type).toBe("next")
+  })
+
+  it("does no lookup on other paths", async () => {
+    await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/portal/summer-fest",
+        "festival.edgeos.world",
+      ),
+    )
+    await proxy(
+      makeRequest(
+        "https://festival.edgeos.world/checkout/summer-fest/main-store",
+        "festival.edgeos.world",
+      ),
+    )
 
     expect(mockFetch).not.toHaveBeenCalled()
   })

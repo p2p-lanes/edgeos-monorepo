@@ -61,7 +61,7 @@ JwtOnly = Annotated[None, Depends(_require_jwt)]
 
 
 @router.post("", response_model=AdminApiKeyCreated, status_code=status.HTTP_201_CREATED)
-async def create_admin_api_key(
+def create_admin_api_key(
     payload: AdminApiKeyCreate,
     db: TenantSession,
     current_user: CurrentAdmin,
@@ -127,7 +127,7 @@ async def create_admin_api_key(
 
 
 @router.get("", response_model=list[AdminApiKeyPublic])
-async def list_admin_api_keys(
+def list_admin_api_keys(
     db: TenantSession,
     current_user: CurrentAdmin,
     _: JwtOnly,
@@ -146,7 +146,7 @@ async def list_admin_api_keys(
 
 
 @router.get("/{key_id}", response_model=AdminApiKeyPublic)
-async def get_admin_api_key(
+def get_admin_api_key(
     key_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentAdmin,
@@ -172,7 +172,7 @@ async def get_admin_api_key(
 
 
 @router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_admin_api_key(
+def revoke_admin_api_key(
     key_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentAdmin,

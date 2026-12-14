@@ -110,7 +110,7 @@ def _build_self_check_in_ticket(
 
 
 @router.get("/my/{popup_slug}/options", response_model=SelfCheckInOptions)
-async def get_my_check_in_options(
+def get_my_check_in_options(
     popup_slug: str,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -150,7 +150,7 @@ async def get_my_check_in_options(
 
 
 @router.post("/my/{popup_slug}", response_model=SelfCheckInResult)
-async def confirm_my_check_in(
+def confirm_my_check_in(
     popup_slug: str,
     request: SelfCheckInRequest,
     db: HumanTenantSession,
@@ -317,7 +317,7 @@ def _buyer_identity(
 
 
 @router.get("", response_model=ListModel[CheckInListItem])
-async def list_check_ins(
+def list_check_ins(
     db: TenantSession,
     current_user: CurrentCheckInOperator,
     attendee_product_id: uuid.UUID | None = None,

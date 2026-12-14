@@ -59,7 +59,7 @@ HumanCanManageApiKeys = Annotated[None, Depends(_require_human_can_manage_api_ke
     summary="List your API keys",
     dependencies=[needs("portal:api_keys:manage")],
 )
-async def list_api_keys(
+def list_api_keys(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     _: JwtOnly,
@@ -76,7 +76,7 @@ async def list_api_keys(
     summary="Create an API key",
     dependencies=[needs("portal:api_keys:manage")],
 )
-async def create_api_key(
+def create_api_key(
     payload: ApiKeyCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -168,7 +168,7 @@ async def create_api_key(
     summary="Revoke an API key",
     dependencies=[needs("portal:api_keys:manage")],
 )
-async def revoke_api_key(
+def revoke_api_key(
     key_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,

@@ -33,6 +33,7 @@ from app.api.tenant.models import Tenants
 from app.api.tenant.schemas import TenantCreate
 from app.api.trial.models import PendingTrials
 from app.api.user.models import Users
+from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.logging import recipient_ref
 from app.core.redis import (
@@ -93,7 +94,7 @@ def _has_pending_trial(session: Session, email: str) -> bool:
     return expiration > datetime.now(UTC)
 
 
-async def start_trial(
+def start_trial(
     session: Session,
     *,
     gathering_name: str,
@@ -149,7 +150,8 @@ async def start_trial(
     # Same email format as the passwordless login flows; tenant_id=None so
     # delivery uses the global SMTP fallback.
     email_service = get_email_service()
-    success = await email_service.send_login_code_user(
+    success = run_async(
+        email_service.send_login_code_user,
         to=email,
         subject=f"Your Verification Code - {settings.PROJECT_NAME}",
         context=LoginCodeUserContext(
@@ -333,7 +335,7 @@ def provision_trial(
     return tenant, user, popup
 
 
-async def verify_trial(
+def verify_trial(
     session: Session,
     *,
     email: str,
@@ -371,7 +373,8 @@ async def verify_trial(
     # Welcome email with the onboarding checklist — best-effort: a delivery
     # failure must not fail the provisioning response.
     email_service = get_email_service()
-    sent = await email_service.send_trial_welcome(
+    sent = run_async(
+        email_service.send_trial_welcome,
         to=email,
         subject=f"Welcome to {settings.PROJECT_NAME} - your trial has started",
         context=TrialWelcomeContext(
