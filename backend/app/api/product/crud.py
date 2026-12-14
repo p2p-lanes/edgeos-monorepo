@@ -134,14 +134,16 @@ class ProductsCRUD(BaseCRUD[Products, ProductCreate, ProductUpdate]):
     ) -> tuple[list[Products], int]:
         """Find live products, excluding those of ended (read-only) popups.
 
+        Ended is ``app.api.popup.status.is_popup_ended``.
+
         Mirrors :meth:`find` (filters, search, sorting) with an extra join
         that hides products belonging to ended popups.
         """
-        from sqlalchemy import or_
+        from sqlalchemy import not_, or_
         from sqlmodel import func
 
         from app.api.popup.models import Popups
-        from app.api.popup.schemas import PopupStatus
+        from app.api.popup.status import popup_ended_clause
 
         statement = (
             select(Products)
@@ -150,7 +152,8 @@ class ProductsCRUD(BaseCRUD[Products, ProductCreate, ProductUpdate]):
                 col(Products.deleted_at).is_(None),
                 # Accommodation shadow products are never listed (see find()).
                 col(Products.managed_by).is_(None),
-                Popups.status != PopupStatus.ended,
+                # Stored as ended, or active and past its last day.
+                not_(popup_ended_clause()),
             )
         )
         for field, value in filters.items():

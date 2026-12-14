@@ -1,7 +1,13 @@
-"""Entrypoint for the popup ended-transition job.
+"""Entrypoint for the optional popup ended-transition job.
 
-Designed to be invoked by an external scheduler (k8s CronJob, EventBridge
-Schedule -> ECS RunTask, systemd timer, plain crontab).
+Optional: nothing depends on it running. A popup counts as ended as soon as
+its last day is over in its own timezone, computed at read time (see
+``app.api.popup.status``). This job only persists that derived value as
+``status = ended`` for reporting and data consumers that read the column
+directly. It is not scheduled in any environment.
+
+If you do schedule it (k8s CronJob, EventBridge Schedule -> ECS RunTask,
+systemd timer, plain crontab), any interval works.
 
 Usage:
     uv run python -m app.jobs.popup_ended_transition
@@ -9,8 +15,6 @@ Usage:
 Exit codes:
     0 — run completed (possibly a no-op when no popup is due)
     1 — run completed but at least one popup failed; check logs
-
-Recommended interval: hourly.
 """
 
 import sys

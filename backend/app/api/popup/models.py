@@ -6,7 +6,7 @@ from sqlalchemy import ForeignKey, Integer, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlmodel import Column, DateTime, Field, Relationship, SQLModel, func
 
-from app.api.popup.schemas import PopupBase
+from app.api.popup.schemas import PopupBase, PopupStatus
 
 if TYPE_CHECKING:
     from app.api.application.models import Applications
@@ -76,6 +76,17 @@ class Popups(PopupBase, table=True):
     # directly when sale_type == "direct" — application is optional).
     attendees: list["Attendees"] = Relationship(back_populates="popup")
     payments: list["Payments"] = Relationship(back_populates="popup")
+
+    @property
+    def effective_status(self) -> PopupStatus:
+        """``status`` with ``active`` read as ``ended`` after the last day.
+
+        Derived at read time (see ``app.api.popup.status``) and never stored,
+        so response schemas can expose it next to the stored ``status``.
+        """
+        from app.api.popup.status import effective_popup_status
+
+        return effective_popup_status(self)
 
 
 class PopupHomePages(SQLModel, table=True):

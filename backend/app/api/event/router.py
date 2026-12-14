@@ -988,9 +988,12 @@ def list_public_calendar(
     from app.api.event_settings.crud import event_settings_crud
     from app.api.popup.crud import popups_crud
     from app.api.popup.schemas import PopupStatus
+    from app.api.popup.status import is_popup_ended
     from app.api.track.models import Tracks
 
     popup = popups_crud.get_by_slug(db, popup_slug)
+    # Draft and archived popups stay hidden; a date-ended active popup is
+    # still active underneath, so it keeps its public calendar in recap mode.
     if (
         not popup
         or popup.tenant_id != tenant.id
@@ -1082,7 +1085,7 @@ def list_public_calendar(
             popup_name=popup.name,
             popup_start_date=popup.start_date,
             popup_end_date=popup.end_date,
-            popup_ended=popup.status == PopupStatus.ended,
+            popup_ended=is_popup_ended(popup, timezone=timezone),
             placeholder_url=placeholder_url,
         ),
         paging=Paging(offset=skip, limit=limit, total=total),
@@ -1204,10 +1207,11 @@ async def public_calendar_ics(
     RRULE so the subscription stays in sync.
     """
     from app.api.popup.crud import popups_crud
-    from app.api.popup.schemas import PopupStatus
+    from app.api.popup.status import is_popup_open
 
     popup = popups_crud.get(db, popup_id)
-    if not popup or popup.status != PopupStatus.active:
+    # Active and not past its last day, like the stored status used to say.
+    if not popup or not is_popup_open(popup):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Popup not found"
         )

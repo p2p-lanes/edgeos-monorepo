@@ -20,7 +20,7 @@ from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
 from app.api.popup.models import Popups
-from app.api.popup.schemas import PopupStatus
+from app.api.popup.status import is_popup_open, popup_open_clause
 from app.api.sales_flow.crud import sales_flows_crud
 from app.api.sales_flow.models import SalesFlows
 from app.api.sales_flow.schemas import (
@@ -83,7 +83,8 @@ def resolve_flow(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This way in is closed",
         )
-    if popup.status != PopupStatus.active.value:
+    # Active and not past its last day.
+    if not is_popup_open(popup):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Popup is not active",
@@ -132,7 +133,8 @@ def resolve_active_direct_flow(
         .join(SalesFlows, SalesFlows.popup_id == Popups.id)
         .where(
             Popups.tenant_id == tenant_id,
-            Popups.status == PopupStatus.active,
+            # Active and not past its last day.
+            popup_open_clause(),
             Popups.sale_type == SaleType.direct,
             SalesFlows.is_default == True,  # noqa: E712
         )
