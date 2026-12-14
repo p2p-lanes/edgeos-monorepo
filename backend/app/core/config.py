@@ -71,12 +71,15 @@ class Settings(BaseSettings):
     #   and email logging), so each pool must reach 2 x limit, plus room for
     #   the health check and fire-and-forget webhook bookkeeping.
     # _check_concurrency_budget enforces both, so the pools cannot run dry.
-    # The limit is low on purpose: on one CPU, more threads running many small
-    # queries contend for the GIL. Query-heavy endpoints lost 15% of their
-    # throughput at 5 and over half at 8, while 2 to 4 matched or beat
-    # serving one request at a time. 3 leaves slots free while a request
-    # waits on SimpleFI or SMTP.
-    MAX_CONCURRENT_REQUESTS: int = Field(default=3, ge=1)
+    # The default is 1: in a CPU-limited container (docker `cpus`), threads
+    # that run Python on more than one core contend for the GIL and burn the
+    # CPU quota. Measured on a 1-CPU container, limits of 2 and 3 cut the
+    # throughput of query-heavy endpoints by 40-45% and of a mixed load by
+    # about 45%, while 1 matched or beat the previous behaviour with no pool
+    # timeouts. Scale with uvicorn workers (processes) instead, and raise the
+    # limit only where measurements on that host show a gain, e.g. when
+    # requests mostly wait on the network rather than run Python.
+    MAX_CONCURRENT_REQUESTS: int = Field(default=1, ge=1)
     THREADPOOL_MAX_WORKERS: int = Field(default=8, ge=1)
     DB_POOL_SIZE: int = Field(default=5, ge=1)
     DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
