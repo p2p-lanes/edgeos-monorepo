@@ -1,9 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
-import { AlertTriangle, Check, CheckCircle2, Copy, Loader2 } from "lucide-react"
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { ApiError, SimplefiService } from "@/client"
-import { Button } from "@/components/ui/button"
-import { useCopyToClipboard } from "@/hooks/useCopyToClipboard"
 import { normalizeSimpleFiApiKey } from "@/lib/simplefi"
 import { cn } from "@/lib/utils"
 
@@ -13,7 +11,6 @@ export interface SavedSimpleFiAccount {
   /** The stored API key, when the form loads it. Sales flows never do. */
   apiKey?: string | null
   merchantName?: string | null
-  webhookPublicKey?: string | null
 }
 
 interface SimpleFiAccountStatusProps {
@@ -40,9 +37,9 @@ function lookupErrorMessage(error: unknown): string {
 }
 
 /**
- * Which SimpleFi merchant an API key pays out to, and the public key its
- * notifications are signed with. Both come from SimpleFi: the saved ones
- * from the last save, a key being typed from a lookup.
+ * Which SimpleFi merchant an API key pays out to, so the organizer can tell
+ * they pasted the right key. It comes from SimpleFi: the saved one from the
+ * last save, a key being typed from a lookup.
  */
 export function SimpleFiAccountStatus({
   draftApiKey,
@@ -77,7 +74,6 @@ export function SimpleFiAccountStatus({
     return (
       <AccountDetails
         merchantName={saved.merchantName as string}
-        webhookPublicKey={saved.webhookPublicKey ?? null}
         className={className}
       />
     )
@@ -113,7 +109,6 @@ export function SimpleFiAccountStatus({
     return (
       <AccountDetails
         merchantName={lookup.data.merchant_name}
-        webhookPublicKey={lookup.data.webhook_public_key}
         className={className}
       />
     )
@@ -123,47 +118,16 @@ export function SimpleFiAccountStatus({
 
 function AccountDetails({
   merchantName,
-  webhookPublicKey,
   className,
 }: {
   merchantName: string
-  webhookPublicKey: string | null
   className?: string
 }) {
-  const [copiedText, copy] = useCopyToClipboard()
-  const copied = webhookPublicKey !== null && copiedText === webhookPublicKey
-
   return (
-    <div className={cn("flex flex-col gap-0.5 text-xs", className)}>
-      <p className="flex items-center gap-1">
-        <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-500" />
-        <span className="text-muted-foreground">SimpleFi account:</span>
-        <span className="font-medium">{merchantName}</span>
-      </p>
-      {webhookPublicKey && (
-        <p className="flex items-center gap-1 text-muted-foreground">
-          <span className="shrink-0">Webhook public key:</span>
-          <code
-            className="max-w-40 truncate font-mono"
-            title={webhookPublicKey}
-          >
-            {webhookPublicKey}
-          </code>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => copy(webhookPublicKey)}
-            aria-label="Copy webhook public key"
-          >
-            {copied ? (
-              <Check className="h-3 w-3" />
-            ) : (
-              <Copy className="h-3 w-3" />
-            )}
-          </Button>
-        </p>
-      )}
-    </div>
+    <p className={cn("flex items-center gap-1 text-xs", className)}>
+      <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-500" />
+      <span className="text-muted-foreground">SimpleFi account:</span>
+      <span className="font-medium">{merchantName}</span>
+    </p>
   )
 }

@@ -999,7 +999,7 @@ export function PopupForm({
                   <InlineRow
                     icon={<Key className="h-4 w-4 text-muted-foreground" />}
                     label="SimpleFi"
-                    description="Payment integration API key. Paste with or without the Bearer prefix. The account it belongs to and its webhook public key are fetched from SimpleFi."
+                    description="Payment integration API key. Paste with or without the Bearer prefix. The SimpleFi account it belongs to is shown once SimpleFi confirms it."
                   >
                     <div className="flex w-full max-w-xs flex-col gap-1">
                       <PasswordInput
@@ -1015,8 +1015,6 @@ export function PopupForm({
                         saved={{
                           apiKey: defaultValues?.simplefi_api_key ?? null,
                           merchantName: defaultValues?.simplefi_merchant_name,
-                          webhookPublicKey:
-                            defaultValues?.simplefi_webhook_public_key,
                         }}
                       />
                     </div>
