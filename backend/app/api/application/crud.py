@@ -2058,6 +2058,7 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 session,
                 application.popup_id,
                 is_express_checkout=is_express_checkout,
+                sales_flow_id=application.sales_flow_id,
             )
             resolved_custom = {
                 k: v for k, v in stored_custom.items() if k not in rendered
