@@ -20,6 +20,7 @@ from app.core.concurrency import configure_threadpool
 from app.core.config import Environment, settings
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.rate_limit import RateLimitExceeded
+from app.core.request_limit import ConcurrencyLimitMiddleware
 from app.utils.checkout_preview import CHECKOUT_PREVIEW_TOKEN_HEADER
 
 configure_logging()
@@ -205,6 +206,15 @@ application.add_middleware(
     GZipMiddleware,  # type: ignore[arg-type]
     minimum_size=1000,
     compresslevel=6,
+)
+
+# Admits MAX_CONCURRENT_REQUESTS requests at a time, so queued requests hold
+# no thread or database connection (see app.core.request_limit). Inside the
+# request-context middleware so access logs include time spent queued.
+application.add_middleware(
+    ConcurrencyLimitMiddleware,  # type: ignore[arg-type]
+    limit=settings.MAX_CONCURRENT_REQUESTS,
+    exempt_paths=frozenset({"/health-check"}),
 )
 
 # Outermost middleware: assigns a request_id, binds it to all logs in the

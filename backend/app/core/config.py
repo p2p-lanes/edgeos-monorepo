@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     # (2 x (20 main + 20 tenant)), inside max_connections=100. Lower them when
     # running more workers. Overflow connections are closed on release, so
     # pool_size should cover the usual concurrency to avoid reconnecting.
+    # Requests admitted at once; the rest queue before routing, holding no
+    # thread or connection (app.core.request_limit). Each request can hold two
+    # connections on one engine, so keep 2 x this + 2 within each pool.
+    MAX_CONCURRENT_REQUESTS: int = Field(default=8, ge=1)
     THREADPOOL_MAX_WORKERS: int = Field(default=20, ge=1)
     DB_POOL_SIZE: int = Field(default=10, ge=1)
     DB_MAX_OVERFLOW: int = Field(default=10, ge=0)
