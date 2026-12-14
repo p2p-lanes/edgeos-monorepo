@@ -13,6 +13,8 @@ Scenarios:
   the flow's configuration) is not required, matching the form schema.
 - Without a flow the popup-wide behaviour is unchanged, for callers that
   have none.
+- Joining through a group is judged against the group's flow, the one the
+  application is stamped with, not the popup's default flow.
 """
 
 import uuid
@@ -23,6 +25,7 @@ from sqlmodel import Session
 from app.api.base_field_config.models import BaseFieldConfigs
 from app.api.form_field.crud import form_fields_crud
 from app.api.form_section.models import FormSections
+from app.api.group.models import Groups
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
 from app.api.sales_flow.models import SalesFlows
@@ -267,3 +270,60 @@ class TestPortalSubmissionIsFlowScoped:
 
         assert resp.status_code == 400, resp.text
         assert any("Telegram A" in error for error in resp.json()["detail"]["errors"])
+
+
+class TestGroupSubmissionUsesTheGroupsFlow:
+    """A group decides the flow its members apply through, so its form is
+    the one their submission must satisfy."""
+
+    def test_required_field_of_the_groups_flow_blocks(
+        self,
+        client: TestClient,
+        db: Session,
+        tenant_a: Tenants,
+        admin_token_tenant_a: str,
+    ) -> None:
+        resp = client.post(
+            "/api/v1/popups",
+            headers=_headers(admin_token_tenant_a),
+            json={"name": f"Base Scope Group {uuid.uuid4().hex[:8]}"},
+        )
+        assert resp.status_code == 201, resp.text
+        popup_id = uuid.UUID(resp.json()["id"])
+
+        group_flow = _make_flow(db, popup_id, tenant_a.id)
+        _make_required_base_field(
+            db, group_flow, field_name="telegram", label="Telegram G"
+        )
+        group = Groups(
+            tenant_id=tenant_a.id,
+            popup_id=popup_id,
+            sales_flow_id=group_flow.id,
+            name="Group G",
+            slug=f"group-{uuid.uuid4().hex[:8]}",
+        )
+        db.add(group)
+        human = Humans(
+            tenant_id=tenant_a.id,
+            email=f"base-scope-{uuid.uuid4().hex[:8]}@test.com",
+            first_name="Pat",
+            last_name="Doe",
+        )
+        db.add(human)
+        db.commit()
+        token = create_access_token(subject=human.id, token_type="human")
+
+        resp = client.post(
+            "/api/v1/applications/my",
+            headers=_headers(token),
+            json={
+                "popup_id": str(popup_id),
+                "first_name": "Pat",
+                "last_name": "Doe",
+                "status": "in review",
+                "group_id": str(group.id),
+            },
+        )
+
+        assert resp.status_code == 400, resp.text
+        assert any("Telegram G" in error for error in resp.json()["detail"]["errors"])

@@ -596,6 +596,29 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
             )
         return flow.id
 
+    def resolve_form_flow_id(
+        self,
+        session: Session,
+        popup_id: uuid.UUID,
+        requested_flow_id: uuid.UUID | None,
+        group: Any | None,
+    ) -> uuid.UUID | None:
+        """The flow whose form a new application is validated against.
+
+        Same answer as the flow it gets stamped with: a group of this popup
+        decides the flow for the people who join through it, so a request
+        that names no flow (or the group's own) is judged against the
+        group's form, not the popup's default one. A request naming a
+        different flow is rejected later, where the flow is stamped.
+        """
+        if (
+            group is not None
+            and group.popup_id == popup_id
+            and requested_flow_id in (None, group.sales_flow_id)
+        ):
+            return group.sales_flow_id
+        return self.resolve_target_flow_id(session, popup_id, requested_flow_id)
+
     def resolve_creation_flow_id(
         self, session: Session, popup_id: uuid.UUID
     ) -> uuid.UUID:
@@ -1420,8 +1443,8 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 skip_required=is_draft,
                 is_express_checkout=is_express_checkout,
                 # The same flow this application will be stamped with.
-                sales_flow_id=self.resolve_target_flow_id(
-                    session, app_data.popup_id, effective_flow_id
+                sales_flow_id=self.resolve_form_flow_id(
+                    session, app_data.popup_id, effective_flow_id, _group
                 ),
             )
             if not is_valid:
@@ -1446,8 +1469,8 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 app_data.model_dump(),
                 human,
                 is_express_checkout=is_express_checkout,
-                sales_flow_id=self.resolve_target_flow_id(
-                    session, app_data.popup_id, effective_flow_id
+                sales_flow_id=self.resolve_form_flow_id(
+                    session, app_data.popup_id, effective_flow_id, _group
                 ),
             )
             if not is_valid:
@@ -1751,10 +1774,11 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 # The same flow this application will be stamped with, so it
                 # is judged against the form it was shown and not against
                 # every flow's questions at once.
-                sales_flow_id=self.resolve_target_flow_id(
+                sales_flow_id=self.resolve_form_flow_id(
                     session,
                     app_data.popup_id,
                     getattr(app_data, "sales_flow_id", None),
+                    _admin_group,
                 ),
             )
             if not is_valid:
@@ -1795,10 +1819,11 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
                 app_data.model_dump(),
                 human,
                 is_express_checkout=is_express_checkout,
-                sales_flow_id=self.resolve_target_flow_id(
+                sales_flow_id=self.resolve_form_flow_id(
                     session,
                     app_data.popup_id,
                     getattr(app_data, "sales_flow_id", None),
+                    _admin_group,
                 ),
             )
             if not is_valid:
