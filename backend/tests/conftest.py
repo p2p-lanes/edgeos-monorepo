@@ -2,6 +2,7 @@ import uuid
 from collections.abc import Generator
 from unittest.mock import patch
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -25,6 +26,53 @@ from app.core.security import (
 from app.core.tenant_db import ensure_tenant_credentials, tenant_connection_manager
 from app.main import application
 from tests._flow_helpers import seed_default_steps
+from tests._simplefi import FakeSimpleFI
+
+
+@pytest.fixture(autouse=True)
+def simplefi(monkeypatch: pytest.MonkeyPatch) -> FakeSimpleFI:
+    """Route every SimpleFI HTTP call to an in-memory fake, never the network.
+
+    Tests that patch ``get_simplefi_client`` or a client method keep working;
+    anything they leave unpatched reaches this fake instead of SimpleFI.
+    Retries do not wait, so a failing call costs no wall-clock time.
+    """
+    from tenacity import wait_none
+
+    from app.services.simplefi import client as simplefi_client
+
+    fake = FakeSimpleFI()
+
+    def _http_client(self: simplefi_client.SimpleFIClient) -> httpx.Client:
+        return simplefi_client.httpx.Client(
+            timeout=self.timeout, transport=fake.transport()
+        )
+
+    monkeypatch.setattr(simplefi_client.SimpleFIClient, "_http_client", _http_client)
+    monkeypatch.setattr(
+        simplefi_client.SimpleFIClient._make_request.retry, "wait", wait_none()
+    )
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def sent_emails(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, dict]]:
+    """Capture outgoing SMTP messages instead of opening a connection.
+
+    Without this, every email went to whatever SMTP the environment or a
+    tenant row named: a local Mailpit, or a test host that never answers.
+    Each entry is ``(message, smtp_kwargs)``. Tests that patch
+    ``aiosmtplib.send`` themselves still take precedence.
+    """
+    import aiosmtplib
+
+    sent: list[tuple[object, dict]] = []
+
+    async def _send(message: object, **kwargs: object) -> None:
+        sent.append((message, kwargs))
+
+    monkeypatch.setattr(aiosmtplib, "send", _send)
+    return sent
 
 
 @pytest.fixture(autouse=True)
@@ -696,3 +744,16 @@ def _scrub_patron_state(db: Session) -> Generator[None, None, None]:
         .values(is_enabled=False)
     )
     db.commit()
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Run the DB invariant audit last, after every other test wrote its rows.
+
+    Pytest runs a folder's own files before its subfolders, so a file name
+    cannot put this module after ``api/``, ``core/`` and the rest. Under
+    pytest-xdist each worker has its own database; the audit runs last on
+    whichever worker takes it and checks the rows that worker's tests wrote.
+    """
+    audit = [item for item in items if item.path.name == "test_db_invariants.py"]
+    if audit:
+        items[:] = [item for item in items if item not in audit] + audit

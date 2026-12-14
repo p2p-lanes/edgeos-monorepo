@@ -1,7 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { PaymentsService } from "@/client"
+import { createQueryWrapper } from "@/test/query"
 import { usePaymentVerification } from "./usePaymentVerification"
 
 vi.mock("@/client", () => ({
@@ -10,22 +9,6 @@ vi.mock("@/client", () => ({
     getMyPaymentStatus: vi.fn(),
   },
 }))
-
-function createWrapper(): ({ children }: { children: ReactNode }) => ReactNode {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  })
-
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    )
-  }
-}
 
 async function flushPromises(): Promise<void> {
   await act(async () => {
@@ -50,7 +33,7 @@ describe("usePaymentVerification", () => {
           enabled: false,
         }),
       {
-        wrapper: createWrapper(),
+        wrapper: createQueryWrapper(),
       },
     )
 
@@ -76,7 +59,7 @@ describe("usePaymentVerification", () => {
           enabled: true,
         }),
       {
-        wrapper: createWrapper(),
+        wrapper: createQueryWrapper(),
       },
     )
 
@@ -105,7 +88,7 @@ describe("usePaymentVerification", () => {
         }),
       {
         initialProps: { paymentId: "payment-1" },
-        wrapper: createWrapper(),
+        wrapper: createQueryWrapper(),
       },
     )
 

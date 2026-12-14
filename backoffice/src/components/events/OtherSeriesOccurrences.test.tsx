@@ -227,7 +227,7 @@ describe("other series occurrences", () => {
     )
     await screen.findByRole("heading", { name: FIRST })
     expect(screen.queryByRole("heading", { name: FOURTH })).toBeNull()
-    expect(mocks.summary.mock.calls.at(-1)?.[0].eventId).toBe("master")
+    expect(mocks.summary.mock.lastCall?.[0].eventId).toBe("master")
   })
 
   it("loads all API pages instead of silently truncating the roster", async () => {

@@ -12,10 +12,9 @@
  * So this test asserts the routing itself, per flow, for both calls.
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { TestQueryProvider } from "@/test/query"
 
 const listCheckoutAccommodations = vi.fn()
 const listPortalAccommodations = vi.fn()
@@ -93,13 +92,6 @@ const OFFER = {
   currency: "USD",
 }
 
-function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-}
-
 function renderStep() {
   return render(
     <VariantAccommodationBooking
@@ -107,7 +99,7 @@ function renderStep() {
       stepType="housing"
       templateConfig={null}
     />,
-    { wrapper },
+    { wrapper: TestQueryProvider },
   )
 }
 

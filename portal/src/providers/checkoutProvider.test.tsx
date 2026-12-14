@@ -14,6 +14,7 @@ import {
   type TicketingStepPublic,
 } from "@/client"
 import { getProductStrategy } from "@/strategies/ProductStrategies"
+import { makeBareProduct, makeStep } from "@/test/factories"
 import type { AttendeePassState } from "@/types/Attendee"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 import type { ProductsPass } from "@/types/Products"
@@ -144,57 +145,15 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: "en" } }),
 }))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: vi.fn(),
-    replace: vi.fn(),
-    refresh: vi.fn(),
-    back: vi.fn(),
-    forward: vi.fn(),
-    prefetch: vi.fn(),
-  }),
-  useParams: () => ({}),
-  useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/",
-}))
-
-function makeStep(
-  overrides: Partial<TicketingStepPublic> & { step_type: string },
-): TicketingStepPublic {
+vi.mock("next/navigation", async () => {
+  const { createRouterMock } = await import("@/test/navigation")
   return {
-    id: overrides.id ?? overrides.step_type,
-    popup_id: "popup-id",
-    tenant_id: "tenant-id",
-    step_type: overrides.step_type,
-    title: overrides.step_type,
-    description: null,
-    order: 0,
-    is_enabled: overrides.is_enabled ?? true,
-    protected: false,
-    product_category: overrides.product_category ?? null,
-    template: overrides.template ?? null,
-    template_config: overrides.template_config ?? null,
-    watermark: null,
-    show_title: true,
-    show_watermark: true,
-  } as TicketingStepPublic
-}
-
-function makeProduct(
-  overrides: Partial<ProductsPass> & { id: string; category: string },
-): ProductsPass {
-  const { id, category, ...rest } = overrides
-  return {
-    name: id,
-    is_active: true,
-    price: 10,
-    compare_price: null,
-    max_quantity: null,
-    ...rest,
-    id,
-    category,
-  } as unknown as ProductsPass
-}
+    useRouter: () => createRouterMock(),
+    useParams: () => ({}),
+    useSearchParams: () => new URLSearchParams(),
+    usePathname: () => "/",
+  }
+})
 
 function makeWrapper(
   steps: TicketingStepPublic[],
@@ -293,7 +252,7 @@ describe("checkoutProvider override loading", () => {
     queryState.authenticated = true
     queryState.loading = true
     const products = nonempty
-      ? [makeProduct({ id: "p1", category: "ticket" })]
+      ? [makeBareProduct({ id: "p1", category: "ticket" })]
       : []
     const props: Partial<ComponentProps<typeof CheckoutProvider>> = {
       salesFlowId: "flow-1",
@@ -582,7 +541,7 @@ describe("checkoutProvider — step-aware product wiring", () => {
         template: "merch-image",
       }),
     ]
-    const products = [makeProduct({ id: "p1", category: "other" })]
+    const products = [makeBareProduct({ id: "p1", category: "other" })]
 
     const { result } = renderHook(() => useCheckout(), {
       wrapper: makeWrapper(steps, products),
@@ -602,8 +561,8 @@ describe("checkoutProvider — step-aware product wiring", () => {
       template: "merch-image",
     })
     const products = [
-      makeProduct({ id: "p1", category: "merch" }),
-      makeProduct({ id: "p2", category: "housing" }),
+      makeBareProduct({ id: "p1", category: "merch" }),
+      makeBareProduct({ id: "p2", category: "housing" }),
     ]
 
     const { result } = renderHook(() => useCheckout(), {
@@ -627,7 +586,7 @@ describe("checkoutProvider — step-aware product wiring", () => {
         template: "merch-image",
       }),
     ]
-    const products = [makeProduct({ id: "p1", category: "other" })]
+    const products = [makeBareProduct({ id: "p1", category: "other" })]
 
     const { result } = renderHook(() => useCheckout(), {
       wrapper: makeWrapper(steps, products),
@@ -659,8 +618,8 @@ describe("checkoutProvider — public checkout flow propagation", () => {
 
 describe("checkoutProvider — entry-link coupons", () => {
   const products = [
-    makeProduct({ id: "p1", category: "merch" }),
-    makeProduct({ id: "excluded", category: "merch", discountable: false }),
+    makeBareProduct({ id: "p1", category: "merch" }),
+    makeBareProduct({ id: "excluded", category: "merch", discountable: false }),
   ]
 
   beforeEach(() => localStorage.clear())
@@ -936,7 +895,7 @@ describe("checkoutProvider — preview mode", () => {
     makeStep({ id: "s1", step_type: "tickets" }),
     makeStep({ id: "s2", step_type: "confirm" }),
   ]
-  const products = [makeProduct({ id: "p1", category: "ticket" })]
+  const products = [makeBareProduct({ id: "p1", category: "ticket" })]
 
   it("makes submitPayment inert without touching the purchase endpoint", async () => {
     const purchase = vi
@@ -996,7 +955,7 @@ describe("GA4 purchase journey", () => {
     const gtag = vi.fn()
     ;(window as Window & { gtag?: unknown }).gtag = gtag
     cityState.current = { id: "popup", slug: "summit", currency: "USD" }
-    const product = makeProduct({
+    const product = makeBareProduct({
       id: "ticket",
       category: "ticket",
       duration_type: "day",
@@ -1043,7 +1002,7 @@ describe("GA4 purchase journey", () => {
     const gtag = vi.fn()
     ;(window as Window & { gtag?: unknown }).gtag = gtag
     cityState.current = { id: "popup", slug: "summit", currency: "USD" }
-    const product = makeProduct({
+    const product = makeBareProduct({
       id: "ticket",
       category: "ticket",
       duration_type: "day",
@@ -1079,7 +1038,7 @@ describe("GA4 purchase journey", () => {
     const gtag = vi.fn()
     ;(window as Window & { gtag?: unknown }).gtag = gtag
     cityState.current = { id: "popup", slug: "summit", currency: "USD" }
-    const product = makeProduct({ id: "ticket", category: "ticket" })
+    const product = makeBareProduct({ id: "ticket", category: "ticket" })
     const hook = renderHook(() => useCheckout(), {
       wrapper: makeWrapper([], [product], { submitMode }),
     })
@@ -1093,7 +1052,7 @@ describe("GA4 purchase journey", () => {
     const gtag = vi.fn()
     ;(window as Window & { gtag?: unknown }).gtag = gtag
     cityState.current = { id: "popup", slug: "summit", currency: "USD" }
-    const product = makeProduct({ id: "ticket", category: "ticket" })
+    const product = makeBareProduct({ id: "ticket", category: "ticket" })
     const hook = renderHook(() => useCheckout(), {
       wrapper: makeWrapper([], [product], { previewMode: true }),
     })
@@ -1113,7 +1072,7 @@ describe("GA4 purchase journey", () => {
     const gtag = vi.fn()
     ;(window as Window & { gtag?: unknown }).gtag = gtag
     cityState.current = { id: "popup", slug: "summit", currency: "USD" }
-    const product = makeProduct({ id: "ticket", category: "ticket" })
+    const product = makeBareProduct({ id: "ticket", category: "ticket" })
     const Base = makeWrapper([], [product])
     const hook = renderHook(() => useCheckout(), {
       wrapper: ({ children }) => (
@@ -1157,7 +1116,7 @@ describe("tracked selection strategy preservation", () => {
     true,
   ])("preserves owned day quantities and removals editing=%s", (editing) => {
     passState.editing = editing
-    const p = makeProduct({
+    const p = makeBareProduct({
       id: "day",
       category: "ticket",
       duration_type: "day",
@@ -1216,28 +1175,28 @@ describe("tracked selection strategy preservation", () => {
   })
   it("preserves visibility-scoped auto-promotion and untouched outside section", () => {
     const products = [
-      makeProduct({
+      makeBareProduct({
         id: "w1",
         category: "ticket",
         duration_type: "week",
         selected: true,
         max_per_order: 1,
       }),
-      makeProduct({
+      makeBareProduct({
         id: "w2",
         category: "ticket",
         duration_type: "week",
         selected: false,
         max_per_order: 1,
       }),
-      makeProduct({
+      makeBareProduct({
         id: "m",
         category: "ticket",
         duration_type: "month",
         selected: false,
         max_per_order: 1,
       }),
-      makeProduct({
+      makeBareProduct({
         id: "outside",
         category: "ticket",
         duration_type: "full",
@@ -1303,7 +1262,7 @@ describe("tracked selection strategy preservation", () => {
   it("retries catalog view at a real action when gtag becomes available", () => {
     cityState.current = { id: "popup", slug: "summit", currency: "USD" }
     delete (window as Window & { gtag?: unknown }).gtag
-    const p = makeProduct({ id: "ticket", category: "ticket" })
+    const p = makeBareProduct({ id: "ticket", category: "ticket" })
     const h = renderHook(() => useCheckout(), { wrapper: makeWrapper([], [p]) })
     const ga = vi.fn()
     ;(window as Window & { gtag?: unknown }).gtag = ga

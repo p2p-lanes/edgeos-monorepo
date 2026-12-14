@@ -5,12 +5,11 @@ each should return zero rows. They catch data shapes that individual
 unit tests miss: inconsistent override links, orphaned state-machine
 rows, weekly-hours duplicates, and so on.
 
-File name prefix ``zz_`` is intentional: pytest collects alphabetically
-by default, so this module runs *after* every other test file. By then
-the session-scoped test DB has accumulated rows from the full suite,
-which is when the audit is most informative — any violation left
-behind by an upstream test (e.g. forgetting to set ``check_time`` on a
-``checked_in`` participant) surfaces here.
+``conftest.py`` moves this module to the end of the run. By then the
+session-scoped test DB has accumulated rows from the full suite, which is
+when the audit is most informative — any violation left behind by an
+upstream test (e.g. forgetting to set ``check_time`` on a ``checked_in``
+participant) surfaces here. Run alone, it only audits its own empty data.
 """
 
 from __future__ import annotations

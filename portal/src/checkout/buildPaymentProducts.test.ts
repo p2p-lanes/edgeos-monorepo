@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { CHECKOUT_MODE } from "@/checkout/popupCheckoutPolicy"
 import { buildPaymentProducts } from "@/hooks/checkout/buildPaymentProducts"
+import { makeAttendee, makeProduct } from "@/test/factories"
 import type { AttendeePassState } from "@/types/Attendee"
 import type {
   CheckoutRecipientDraft,
@@ -9,44 +10,11 @@ import type {
 } from "@/types/checkout"
 import type { ProductsPass } from "@/types/Products"
 
-function createProduct(overrides: Partial<ProductsPass>): ProductsPass {
-  return {
-    id: overrides.id ?? "product-1",
-    tenant_id: overrides.tenant_id ?? "tenant-1",
-    name: overrides.name ?? "Product",
-    slug: overrides.slug ?? "product",
-    popup_id: overrides.popup_id ?? "popup-1",
-    attendee_category_id: overrides.attendee_category_id ?? null,
-    category: overrides.category ?? "ticket",
-    duration_type: overrides.duration_type ?? "week",
-    is_active: overrides.is_active ?? true,
-    price: overrides.price ?? 100,
-    original_price: overrides.original_price,
-    quantity: overrides.quantity,
-    original_quantity: overrides.original_quantity,
-    selected: overrides.selected,
-    purchased: overrides.purchased,
-    max_per_order: overrides.max_per_order ?? 1,
-    compare_price: overrides.compare_price ?? null,
-  } as ProductsPass
-}
-
 function createAttendee(products: ProductsPass[]): AttendeePassState {
-  return {
-    id: "attendee-1",
-    tenant_id: "tenant-1",
-    popup_id: "popup-1",
-    human_id: "human-1",
-    application_id: null,
+  return makeAttendee("attendee-1", products, {
     name: "Main",
-    category: "main",
     email: "main@example.com",
-    gender: null,
-    poap_url: null,
-    created_at: null,
-    updated_at: null,
-    products,
-  }
+  })
 }
 
 function buildProducts(
@@ -70,14 +38,14 @@ describe("buildPaymentProducts", () => {
     "edit",
     "month-upgrade",
   ])("does not resubmit owned extras during %s replacement", (mode) => {
-    const oldPass = createProduct({
+    const oldPass = makeProduct({
       id: "old-week",
       duration_type: "week",
       purchased: true,
       quantity: 1,
     })
     oldPass.edit = true
-    const newPass = createProduct({
+    const newPass = makeProduct({
       id: "new-full",
       duration_type: "full",
       selected: true,
@@ -86,13 +54,13 @@ describe("buildPaymentProducts", () => {
     const attendee = createAttendee([
       oldPass,
       newPass,
-      createProduct({
+      makeProduct({
         id: "owned-room",
         category: "housing",
         purchased: true,
         quantity: 0,
       }),
-      createProduct({
+      makeProduct({
         id: "owned-shirt",
         category: "merch",
         purchased: true,
@@ -120,13 +88,13 @@ describe("buildPaymentProducts", () => {
   })
 
   it("keeps simple_quantity payloads linear and disables month upgrades", () => {
-    const purchasedWeek = createProduct({
+    const purchasedWeek = makeProduct({
       id: "week-owned",
       duration_type: "week",
       purchased: true,
       quantity: 1,
     })
-    const selectedMonth = createProduct({
+    const selectedMonth = makeProduct({
       id: "month-new",
       duration_type: "month",
       selected: true,
@@ -167,13 +135,13 @@ describe("buildPaymentProducts", () => {
   })
 
   it("keeps pass_system month upgrades enabled for upgraded attendee passes", () => {
-    const purchasedWeek = createProduct({
+    const purchasedWeek = makeProduct({
       id: "week-owned",
       duration_type: "week",
       purchased: true,
       quantity: 1,
     })
-    const selectedMonth = createProduct({
+    const selectedMonth = makeProduct({
       id: "month-new",
       duration_type: "month",
       selected: true,
@@ -214,13 +182,13 @@ describe("buildPaymentProducts", () => {
   })
 
   it("disables month upgrade detection when edit_passes_enabled is false", () => {
-    const purchasedWeek = createProduct({
+    const purchasedWeek = makeProduct({
       id: "week-owned",
       duration_type: "week",
       purchased: true,
       quantity: 1,
     })
-    const selectedMonth = createProduct({
+    const selectedMonth = makeProduct({
       id: "month-new",
       duration_type: "month",
       selected: true,
@@ -287,7 +255,7 @@ describe("buildPaymentProducts recipient payloads", () => {
     recipient: CheckoutRecipientDraft,
     productOverrides: Partial<ProductsPass> = {},
   ): SelectedPassItem {
-    const product = createProduct({ id: productId, ...productOverrides })
+    const product = makeProduct({ id: productId, ...productOverrides })
     const attendee = { ...createAttendee([product]), id: attendeeId, recipient }
     return {
       productId,
@@ -304,7 +272,7 @@ describe("buildPaymentProducts recipient payloads", () => {
     0, 1, 3,
   ])("does not resubmit owned passes with quantity %i when spending account credit", (quantity) => {
     const selected = recipientPass("new-ticket", "attendee-1", linkedRecipient)
-    const owned = createProduct({
+    const owned = makeProduct({
       id: "owned-ticket",
       purchased: true,
       quantity,
@@ -378,7 +346,7 @@ describe("buildPaymentProducts recipient payloads", () => {
       selected: true,
       quantity: 1,
     })
-    const replaced = createProduct({
+    const replaced = makeProduct({
       id: "replaced-week",
       duration_type: "week",
       purchased: true,
@@ -492,7 +460,7 @@ describe("buildPaymentProducts recipient payloads", () => {
   })
 
   it("keeps legacy attendee-linked pass lines during rollout", () => {
-    const product = createProduct({ id: "legacy-ticket" })
+    const product = makeProduct({ id: "legacy-ticket" })
     const attendee = { ...createAttendee([product]), id: "legacy-attendee" }
 
     const result = buildPaymentProducts({
@@ -575,7 +543,7 @@ describe("buildPaymentProducts recipient payloads", () => {
 // ---------------------------------------------------------------------------
 
 function makePatronProduct(id = "patron-prod"): ProductsPass {
-  return createProduct({
+  return makeProduct({
     id,
     category: "patreon",
     price: 0,
@@ -603,9 +571,9 @@ describe("buildPaymentProducts — patron path", () => {
       selectedPasses: [
         {
           productId: "ticket-1",
-          product: createProduct({ id: "ticket-1" }),
+          product: makeProduct({ id: "ticket-1" }),
           attendeeId: "attendee-1",
-          attendee: createAttendee([createProduct({ id: "ticket-1" })]),
+          attendee: createAttendee([makeProduct({ id: "ticket-1" })]),
           quantity: 1,
           price: 100,
         },
@@ -648,9 +616,9 @@ describe("buildPaymentProducts — patron path", () => {
       selectedPasses: [
         {
           productId: "ticket-1",
-          product: createProduct({ id: "ticket-1" }),
+          product: makeProduct({ id: "ticket-1" }),
           attendeeId: "attendee-1",
-          attendee: createAttendee([createProduct({ id: "ticket-1" })]),
+          attendee: createAttendee([makeProduct({ id: "ticket-1" })]),
           quantity: 1,
           price: 100,
         },
@@ -662,7 +630,7 @@ describe("buildPaymentProducts — patron path", () => {
         "merch-step": [
           {
             productId: "merch-1",
-            product: createProduct({ id: "merch-1", category: "merch" }),
+            product: makeProduct({ id: "merch-1", category: "merch" }),
             quantity: 2,
             price: 50,
             stepType: "merch-step",
@@ -712,8 +680,8 @@ describe("buildPaymentProducts — patron path", () => {
 
 describe("X.2 S-PAY-C: pass_system 2 attendees — tickets use per-attendee attendee_id", () => {
   it("each ticket entry carries its own attendeeId", () => {
-    const ticketA = createProduct({ id: "ticket-a", category: "ticket" })
-    const ticketB = createProduct({ id: "ticket-b", category: "ticket" })
+    const ticketA = makeProduct({ id: "ticket-a", category: "ticket" })
+    const ticketB = makeProduct({ id: "ticket-b", category: "ticket" })
 
     const attendeeA = { ...createAttendee([ticketA]), id: "attendee-a" }
     const attendeeB = { ...createAttendee([ticketB]), id: "attendee-b" }
@@ -759,11 +727,11 @@ describe("X.2 S-PAY-C: pass_system 2 attendees — tickets use per-attendee atte
   })
 
   it("prefers attendee-scoped passes over duplicate legacy dynamic items", () => {
-    const spouseTicket = createProduct({
+    const spouseTicket = makeProduct({
       id: "spouse-ticket",
       category: "ticket",
     })
-    const kidTicket = createProduct({ id: "kid-ticket", category: "ticket" })
+    const kidTicket = makeProduct({ id: "kid-ticket", category: "ticket" })
     const main = { ...createAttendee([]), id: "main" }
     const spouse = { ...createAttendee([spouseTicket]), id: "spouse" }
     const kid = { ...createAttendee([kidTicket]), id: "kid" }
@@ -835,7 +803,7 @@ describe("X.2 S-PAY-C: pass_system 2 attendees — tickets use per-attendee atte
 
 describe("X.3 S-PAY-A/B: side products and meal plans", () => {
   it("emits merch without borrowing the selected attendee identity", () => {
-    const ticket = createProduct({ id: "ticket-1", category: "ticket" })
+    const ticket = makeProduct({ id: "ticket-1", category: "ticket" })
     const attendeeA = { ...createAttendee([ticket]), id: "attendee-a" }
 
     const result = buildPaymentProducts({
@@ -854,7 +822,7 @@ describe("X.3 S-PAY-A/B: side products and meal plans", () => {
       merch: [
         {
           productId: "merch-1",
-          product: createProduct({ id: "merch-1", category: "merch" }),
+          product: makeProduct({ id: "merch-1", category: "merch" }),
           quantity: 2,
           unitPrice: 30,
           totalPrice: 60,
@@ -878,7 +846,7 @@ describe("X.3 S-PAY-A/B: side products and meal plans", () => {
     const result = buildProducts({
       housing: {
         productId: "housing-1",
-        product: createProduct({ id: "housing-1" }),
+        product: makeProduct({ id: "housing-1" }),
         checkIn: "2026-09-01",
         checkOut: "2026-09-04",
         nights: 3,
@@ -890,7 +858,7 @@ describe("X.3 S-PAY-A/B: side products and meal plans", () => {
       merch: [
         {
           productId: "merch-1",
-          product: createProduct({ id: "merch-1" }),
+          product: makeProduct({ id: "merch-1" }),
           quantity: 2,
           unitPrice: 30,
           totalPrice: 60,
@@ -901,7 +869,7 @@ describe("X.3 S-PAY-A/B: side products and meal plans", () => {
         extras: [
           {
             productId: "dynamic-1",
-            product: createProduct({ id: "dynamic-1" }),
+            product: makeProduct({ id: "dynamic-1" }),
             quantity: 4,
             price: 20,
             stepType: "extras",
@@ -935,7 +903,7 @@ describe("X.3 S-PAY-A/B: side products and meal plans", () => {
       selectedMealPlans: [
         {
           productId: "meal-weekly-1",
-          product: createProduct({ id: "meal-weekly-1", category: "meal" }),
+          product: makeProduct({ id: "meal-weekly-1", category: "meal" }),
           attendeeId: "attendee-b",
           dailyChoices: { mon: "vegan" },
           dietaryRestriction: "vegan",
@@ -978,7 +946,7 @@ describe("X.3 S-PAY-A/B: side products and meal plans", () => {
       selectedMealPlans: [
         {
           productId: "recipient-meal",
-          product: createProduct({
+          product: makeProduct({
             id: "recipient-meal",
             category: "meal_plan",
           }),

@@ -10,10 +10,38 @@ Scenarios align 1:1 with spec sdd/tenant-patch-no-op-guards (Revision 2).
 
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.api.tenant.models import Tenants
+
+_RESTORED_FIELDS = (
+    "name",
+    "slug",
+    "custom_domain",
+    "custom_domain_active",
+    "sender_email",
+    "sender_name",
+    "image_url",
+    "icon_url",
+    "logo_url",
+)
+
+
+@pytest.fixture(autouse=True)
+def _restore_tenant_a(db: Session, tenant_a: Tenants):
+    """tenant_a is shared by the whole run: put back what these tests change."""
+    db.refresh(tenant_a)
+    saved = {field: getattr(tenant_a, field) for field in _RESTORED_FIELDS}
+    yield
+    db.rollback()
+    db.refresh(tenant_a)
+    for field, value in saved.items():
+        setattr(tenant_a, field, value)
+    db.add(tenant_a)
+    db.commit()
+
 
 # ---------------------------------------------------------------------------
 # Helpers

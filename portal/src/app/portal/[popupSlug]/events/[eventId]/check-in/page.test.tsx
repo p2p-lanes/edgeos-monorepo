@@ -1,8 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { screen, waitFor } from "@testing-library/react"
 import { createElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { renderWithQueryClient } from "@/test/query"
 import EventCheckInPage from "./page"
 
 const checkIn = vi.fn()
@@ -84,12 +83,7 @@ const RESULT = {
 }
 
 function renderPage() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client: queryClient }, children)
-  return render(createElement(EventCheckInPage), { wrapper })
+  return renderWithQueryClient(createElement(EventCheckInPage))
 }
 
 function rejectWith(status: number, detail: unknown) {

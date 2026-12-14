@@ -15,6 +15,10 @@ from tests.api.application_review.test_pending_reviews import (
     _make_review,
 )
 
+# Enough rows that a per-row query would show up as a count that grows with
+# the page size; more only slows the test down.
+ROWS = 20
+
 
 @pytest.mark.parametrize("branch", ["unfiltered", "popup", "human"])
 def test_application_list_batches_relationships(
@@ -23,7 +27,7 @@ def test_application_list_batches_relationships(
     admin = _make_admin(db, tenant_a)
     popup = _make_popup(db, tenant_a)
     applications = []
-    for index in range(100):
+    for index in range(ROWS):
         # Human listings need multiple flows to respect application uniqueness.
         target = _make_popup(db, tenant_a) if branch == "human" else popup
         application = _make_application(db, tenant_a, target)
@@ -63,7 +67,7 @@ def test_application_list_batches_relationships(
 
     event.listen(Session, "do_orm_execute", record_lazy_load)
     try:
-        for limit in (1, 100):
+        for limit in (1, ROWS):
             relationship_queries.clear()
             response = client.get(
                 "/api/v1/applications",
@@ -76,7 +80,7 @@ def test_application_list_batches_relationships(
             assert len(payload["results"]) == limit
             assert payload["paging"]["offset"] == 0
             assert payload["paging"]["limit"] == limit
-            assert payload["paging"]["total"] >= 100
+            assert payload["paging"]["total"] >= ROWS
             if first_row is None:
                 first_row = payload["results"][0]
                 total = payload["paging"]["total"]

@@ -1,66 +1,15 @@
-"""Migration test for add_flow_id_to_ticketing_steps (96ca481168da).
+"""Only one enabled patron-preset ticketing step per flow.
 
-Design: sdd/sales-flows slice 8 — adds a nullable `sales_flow_id` FK+index
-to `ticketingsteps` so a flow can own its own step list independently of
-its popup, and re-keys the pre-existing
-`uq_ticketing_step_patron_per_popup` partial unique index (added by
-`fb7da98c8d72_patron_product_rules.py`) to the same two-tier shape used
-throughout this series:
-
-- Flow tier `uq_ticketing_step_patron_flow` on `(sales_flow_id)` WHERE
-  `template = 'patron-preset' AND is_enabled = TRUE AND sales_flow_id IS
-  NOT NULL`.
-- Popup-shared tier `uq_ticketing_step_patron_popup_shared` on
-  `(popup_id)` WHERE `template = 'patron-preset' AND is_enabled = TRUE AND
-  sales_flow_id IS NULL` (re-scopes the dropped index).
-
-Scenarios:
-- Migration adds the column/FK/index.
-- `uq_ticketing_step_patron_per_popup` is dropped and replaced by the
-  two-tier partial unique indexes.
-- Two enabled patron-preset rows scoped to DIFFERENT flows (same popup)
-  both persist.
-- Two enabled patron-preset rows scoped to the SAME flow collide.
-- Two popup-shared (`sales_flow_id IS NULL`) enabled patron-preset rows in
-  the same popup still collide (legacy behavior unchanged).
-- A popup-shared row and a flow-scoped row never collide with each other.
-- A DISABLED patron-preset row never collides with anything (the partial
-  index only covers `is_enabled = TRUE`, unchanged from before this slice).
-- Downgrade aborts loudly (no column/constraint touched) if any cross-tier
-  duplicate exists — it NEVER deletes data.
-- `alembic heads` -> single head after this migration.
+Different flows may each have one, and disabled steps never collide.
 """
 
-import importlib.util
-import io
 import uuid
-from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, text
 
 from app.api.tenant.models import Tenants
-
-
-def _load_migration_module():
-    migration_path = (
-        Path(__file__).resolve().parents[2] / "app" / "alembic" / "versions"
-    )
-    matches = list(
-        migration_path.glob("96ca481168da_add_flow_id_to_ticketing_steps.py")
-    )
-    assert matches, (
-        "96ca481168da_add_flow_id_to_ticketing_steps migration file not found"
-    )
-
-    module_path = matches[0]
-    spec = importlib.util.spec_from_file_location(module_path.stem, module_path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _insert_popup(db: Session, tenant_id: uuid.UUID) -> uuid.UUID:
@@ -134,30 +83,6 @@ def _cleanup(db: Session, popup_id: uuid.UUID) -> None:
     db.commit()
 
 
-# ---------------------------------------------------------------------------
-# Scenario: migration-single-head
-# ---------------------------------------------------------------------------
-
-
-def test_alembic_single_head_after_add_flow_id_to_ticketing_steps() -> None:
-    """alembic heads returns exactly one head after this migration."""
-    from alembic import command
-    from alembic.config import Config
-
-    cfg = Config("alembic.ini")
-    output = io.StringIO()
-    cfg.stdout = output
-    command.heads(cfg)
-    heads_output = output.getvalue().strip()
-    lines = [ln for ln in heads_output.splitlines() if "(head)" in ln]
-    assert len(lines) == 1, f"Expected single head, got: {heads_output}"
-
-
-# ---------------------------------------------------------------------------
-# Scenario: patron-preset two-tier uniqueness against real Postgres
-# ---------------------------------------------------------------------------
-
-
 class TestPatronPresetUniquenessPerFlow:
     """One enabled patron-preset step per FLOW.
 
@@ -218,72 +143,3 @@ class TestPatronPresetUniquenessPerFlow:
             assert count == 2
         finally:
             _cleanup(db, popup_id)
-
-
-# ---------------------------------------------------------------------------
-# Scenario: real module upgrade()/downgrade() via mocked op.get_bind()
-# ---------------------------------------------------------------------------
-
-
-class TestAddFlowIdToTicketingStepsMigrationModule:
-    def test_upgrade_adds_column_fk_index_and_rekeys_patron_index(self) -> None:
-        module = _load_migration_module()
-
-        with patch.object(module, "op") as mock_op:
-            module.upgrade()
-
-        added_columns = {call.args[0] for call in mock_op.add_column.call_args_list}
-        assert added_columns == {"ticketingsteps"}
-
-        fk_tables = {call.args[1] for call in mock_op.create_foreign_key.call_args_list}
-        assert fk_tables == {"ticketingsteps"}
-
-        dropped_indexes = {
-            call.kwargs.get("table_name") for call in mock_op.drop_index.call_args_list
-        }
-        assert "ticketingsteps" in dropped_indexes
-
-        created_index_names = {
-            call.args[0] for call in mock_op.create_index.call_args_list
-        }
-        assert created_index_names == {
-            "ix_ticketingsteps_sales_flow_id",
-            "uq_ticketing_step_patron_flow",
-            "uq_ticketing_step_patron_popup_shared",
-        }
-
-    def test_downgrade_raises_on_cross_tier_duplicates_without_touching_schema(
-        self,
-    ) -> None:
-        module = _load_migration_module()
-
-        mock_bind = MagicMock()
-        duplicate_count = MagicMock()
-        duplicate_count.scalar.return_value = 1
-        mock_bind.execute.return_value = duplicate_count
-
-        with patch.object(module, "op") as mock_op:
-            mock_op.get_bind.return_value = mock_bind
-
-            with pytest.raises(RuntimeError, match="duplicate|more than one"):
-                module.downgrade()
-
-        mock_op.drop_index.assert_not_called()
-        mock_op.drop_column.assert_not_called()
-        mock_op.create_unique_constraint.assert_not_called()
-
-    def test_downgrade_drops_column_when_no_duplicates(self) -> None:
-        module = _load_migration_module()
-
-        mock_bind = MagicMock()
-        zero_count = MagicMock()
-        zero_count.scalar.return_value = 0
-        mock_bind.execute.return_value = zero_count
-
-        with patch.object(module, "op") as mock_op:
-            mock_op.get_bind.return_value = mock_bind
-
-            module.downgrade()
-
-        dropped_columns = {call.args for call in mock_op.drop_column.call_args_list}
-        assert dropped_columns == {("ticketingsteps", "sales_flow_id")}

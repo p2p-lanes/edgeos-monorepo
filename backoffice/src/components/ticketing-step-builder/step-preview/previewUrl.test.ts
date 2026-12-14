@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import type { TenantPublic } from "@/client"
 import {
@@ -55,11 +55,21 @@ describe("resolvePreviewTarget", () => {
     )
   })
 
-  it("builds a subdomain URL from the configured portal domain", () => {
-    const target = resolvePreviewTarget(tenant(), "my-event", "main")
+  it("builds a subdomain URL from the configured portal domain", async () => {
+    // The portal domain is read once at import, so load a fresh copy of the
+    // module with the variable set instead of relying on a local .env.
+    vi.stubEnv("VITE_PORTAL_DOMAIN", "dev.edgeos.world")
+    vi.resetModules()
+    try {
+      const fresh = await import("./previewUrl")
+      const target = fresh.resolvePreviewTarget(tenant(), "my-event", "main")
 
-    // VITE_PORTAL_DOMAIN comes from backoffice/.env in this environment.
-    expect(target.url).toContain("/checkout/my-event/preview")
+      expect(target.url).toBe(
+        "https://demo.dev.edgeos.world/checkout/my-event/preview?flow=main",
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it("points at the env var when no portal host can be derived", () => {

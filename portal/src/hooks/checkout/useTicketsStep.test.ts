@@ -1,5 +1,6 @@
 import { renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { makeProduct as baseProduct, makeAttendee } from "@/test/factories"
 import type { AttendeePassState } from "@/types/Attendee"
 import type { SelectedDynamicItem } from "@/types/checkout"
 import type { ProductsPass } from "@/types/Products"
@@ -78,57 +79,6 @@ vi.mock("@/providers/cityProvider", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeProduct(
-  id: string,
-  overrides: Partial<ProductsPass> = {},
-): ProductsPass {
-  return {
-    id,
-    name: id,
-    slug: id,
-    popup_id: "popup-1",
-    tenant_id: "tenant-1",
-    attendee_category_id: null,
-    category: "ticket",
-    duration_type: overrides.duration_type ?? "week",
-    is_active: true,
-    price: 100,
-    original_price: 100,
-    quantity: overrides.quantity ?? 1,
-    selected: overrides.selected ?? false,
-    purchased: overrides.purchased ?? false,
-    edit: overrides.edit ?? false,
-    max_per_order: overrides.max_per_order ?? 1,
-    compare_price: null,
-    disabled: overrides.disabled ?? false,
-    ...overrides,
-  } as ProductsPass
-}
-
-function makeAttendee(
-  id: string,
-  products: ProductsPass[],
-  overrides: Partial<AttendeePassState> = {},
-): AttendeePassState {
-  return {
-    id,
-    tenant_id: "tenant-1",
-    popup_id: "popup-1",
-    human_id: "human-1",
-    application_id: null,
-    name: id,
-    category: "main",
-    category_id: null,
-    email: `${id}@example.com`,
-    gender: null,
-    poap_url: null,
-    created_at: null,
-    updated_at: null,
-    products,
-    ...overrides,
-  }
-}
-
 const templateConfig = {
   sections: [
     {
@@ -146,6 +96,24 @@ const templateConfig = {
 // ---------------------------------------------------------------------------
 
 const { useTicketsStep } = await import("./useTicketsStep")
+
+function makeProduct(
+  id: string,
+  overrides: Partial<ProductsPass> = {},
+): ProductsPass {
+  return baseProduct({
+    id,
+    name: id,
+    slug: id,
+    original_price: 100,
+    quantity: 1,
+    selected: false,
+    purchased: false,
+    edit: false,
+    disabled: false,
+    ...overrides,
+  })
+}
 
 // ---------------------------------------------------------------------------
 // S1-A: Exclusivity — selecting month disables week for that attendee only

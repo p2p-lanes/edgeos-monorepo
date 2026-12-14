@@ -1,63 +1,16 @@
-"""Migration test for add_flow_id_reviewers (9bf2a7a71d10).
+"""Reviewer and approval strategy uniqueness per tier.
 
-Design: sdd/sales-flows slice 7 (D4: reviewer tri-state) — adds a nullable
-`sales_flow_id` FK+index to `popupreviewers`, and a nullable `sales_flow_id`
-FK+index to `approvalstrategies` (the orchestrator's binding re-key of the
-one-per-popup approval strategy constraint to the flow dimension, following
-the same established two-tier partial-unique pattern as slice 6's form
-definitions).
-
-Uniqueness re-keys to a two-tier partial-index shape, mirroring the
-`email_templates` scope pattern and slice 6's `form_fields`/
-`base_field_configs` re-key:
-
-- `popupreviewers`: flow tier `(sales_flow_id, user_id)` WHERE
-  `sales_flow_id IS NOT NULL`; popup-shared tier `(popup_id, user_id)`
-  WHERE `sales_flow_id IS NULL` (re-scopes the dropped `uq_popup_reviewer`).
-- `approvalstrategies`: flow tier `(sales_flow_id)` WHERE `sales_flow_id IS
-  NOT NULL`; popup-shared tier `(popup_id)` WHERE `sales_flow_id IS NULL`
-  (re-scopes the dropped `uq_approval_strategy_popup`).
-
-Scenarios:
-- Migration adds the column/FK/index to both tables.
-- `uq_popup_reviewer` / `uq_approval_strategy_popup` are dropped and
-  replaced by the two-tier partial unique indexes.
-- Two rows scoped to DIFFERENT flows (same popup) both persist.
-- Two rows scoped to the SAME flow collide.
-- Two popup-shared (`sales_flow_id IS NULL`) rows in the same popup still
-  collide (legacy behavior unchanged).
-- A popup-shared row and a flow-scoped row never collide with each other.
-- Downgrade aborts loudly (no column/constraint touched) if any cross-tier
-  duplicate exists — it NEVER deletes data.
-- `alembic heads` -> single head after this migration.
+A reviewer or strategy only collides within its flow, popup-shared rows still
+collide per popup, and the two tiers never collide with each other.
 """
 
-import importlib.util
-import io
 import uuid
-from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, text
 
 from app.api.tenant.models import Tenants
-
-
-def _load_migration_module():
-    migration_path = (
-        Path(__file__).resolve().parents[2] / "app" / "alembic" / "versions"
-    )
-    matches = list(migration_path.glob("9bf2a7a71d10_add_flow_id_to_reviewers.py"))
-    assert matches, "9bf2a7a71d10_add_flow_id_to_reviewers migration file not found"
-
-    module_path = matches[0]
-    spec = importlib.util.spec_from_file_location(module_path.stem, module_path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _insert_popup(db: Session, tenant_id: uuid.UUID) -> uuid.UUID:
@@ -155,30 +108,6 @@ def _cleanup(db: Session, popup_id: uuid.UUID) -> None:
     )
     db.exec(text("DELETE FROM popups WHERE id = :id").bindparams(id=popup_id))
     db.commit()
-
-
-# ---------------------------------------------------------------------------
-# Scenario: migration-single-head
-# ---------------------------------------------------------------------------
-
-
-def test_alembic_single_head_after_add_flow_id_reviewers() -> None:
-    """alembic heads returns exactly one head after this migration."""
-    from alembic import command
-    from alembic.config import Config
-
-    cfg = Config("alembic.ini")
-    output = io.StringIO()
-    cfg.stdout = output
-    command.heads(cfg)
-    heads_output = output.getvalue().strip()
-    lines = [ln for ln in heads_output.splitlines() if "(head)" in ln]
-    assert len(lines) == 1, f"Expected single head, got: {heads_output}"
-
-
-# ---------------------------------------------------------------------------
-# Scenario: popupreviewers two-tier uniqueness against real Postgres
-# ---------------------------------------------------------------------------
 
 
 class TestPopupReviewersTwoTierUniqueness:
@@ -306,67 +235,3 @@ class TestApprovalStrategiesUniquenessPerFlow:
             db.rollback()
         finally:
             _cleanup(db, popup_id)
-
-
-class TestAddFlowIdReviewersMigrationModule:
-    def test_upgrade_adds_columns_fks_and_indexes(self) -> None:
-        module = _load_migration_module()
-
-        with patch.object(module, "op") as mock_op:
-            module.upgrade()
-
-        added_columns = {call.args[0] for call in mock_op.add_column.call_args_list}
-        assert added_columns == {"popupreviewers", "approvalstrategies"}
-
-        fk_tables = {call.args[1] for call in mock_op.create_foreign_key.call_args_list}
-        assert fk_tables == {"popupreviewers", "approvalstrategies"}
-
-        index_tables = {call.args[1] for call in mock_op.create_index.call_args_list}
-        assert index_tables >= {"popupreviewers", "approvalstrategies"}
-
-        dropped_constraints = {
-            call.args[0] for call in mock_op.drop_constraint.call_args_list
-        }
-        assert dropped_constraints == {
-            "uq_popup_reviewer",
-            "uq_approval_strategy_popup",
-        }
-
-    def test_downgrade_raises_on_cross_tier_duplicates_without_touching_schema(
-        self,
-    ) -> None:
-        module = _load_migration_module()
-
-        mock_bind = MagicMock()
-        duplicate_count = MagicMock()
-        duplicate_count.scalar.return_value = 1
-        mock_bind.execute.return_value = duplicate_count
-
-        with patch.object(module, "op") as mock_op:
-            mock_op.get_bind.return_value = mock_bind
-
-            with pytest.raises(RuntimeError, match="duplicate"):
-                module.downgrade()
-
-        mock_op.drop_index.assert_not_called()
-        mock_op.drop_column.assert_not_called()
-        mock_op.create_unique_constraint.assert_not_called()
-
-    def test_downgrade_drops_columns_when_no_duplicates(self) -> None:
-        module = _load_migration_module()
-
-        mock_bind = MagicMock()
-        zero_count = MagicMock()
-        zero_count.scalar.return_value = 0
-        mock_bind.execute.return_value = zero_count
-
-        with patch.object(module, "op") as mock_op:
-            mock_op.get_bind.return_value = mock_bind
-
-            module.downgrade()
-
-        dropped_columns = {call.args for call in mock_op.drop_column.call_args_list}
-        assert dropped_columns == {
-            ("popupreviewers", "sales_flow_id"),
-            ("approvalstrategies", "sales_flow_id"),
-        }

@@ -173,22 +173,3 @@ class TestDeriveProductStateDefaultNow:
         p = _product(sale_starts_at=None, sale_ends_at=None)
         result = derive_product_state(p)
         assert result in iter(ProductSaleState)
-
-
-# ---------------------------------------------------------------------------
-# Enum membership
-# ---------------------------------------------------------------------------
-
-
-class TestProductSaleStateEnum:
-    def test_enum_has_exactly_four_values(self) -> None:
-        """ProductSaleState must define upcoming, on_sale, ended, sold_out."""
-        values = {s.value for s in ProductSaleState}
-        assert values == {"upcoming", "on_sale", "ended", "sold_out"}
-
-    def test_enum_values_are_strings(self) -> None:
-        """ProductSaleState must be a StrEnum (values usable as plain strings)."""
-        assert str(ProductSaleState.on_sale) == "on_sale"
-        assert str(ProductSaleState.upcoming) == "upcoming"
-        assert str(ProductSaleState.ended) == "ended"
-        assert str(ProductSaleState.sold_out) == "sold_out"

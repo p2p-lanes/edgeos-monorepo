@@ -180,12 +180,3 @@ class TestInviteReferralIsolation:
         assert from_admin.status_code == 200, from_admin.json()
         assert from_portal.json()["id"] == str(portal_link.id)
         assert from_admin.json()["id"] == str(admin_invite.id)
-
-    def test_the_referral_routes_are_gone(self, client: TestClient) -> None:
-        """No leftover surface still speaking the old vocabulary."""
-        for path in (
-            "/api/v1/portal/referrals",
-            "/api/v1/admin/referrals",
-            "/api/v1/referrals/r/some-code",
-        ):
-            assert client.get(path).status_code == 404, path

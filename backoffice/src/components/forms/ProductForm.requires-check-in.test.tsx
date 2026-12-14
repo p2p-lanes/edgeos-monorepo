@@ -100,7 +100,7 @@ describe("ProductForm — requires_check_in for all categories", () => {
     ] as Awaited<ReturnType<typeof ProductsService.listProductCategories>>)
     mockListProducts.mockResolvedValue({
       results: [],
-      paging: { total: 0 },
+      paging: { offset: 0, limit: 100, total: 0 },
     } as Awaited<ReturnType<typeof ProductsService.listProducts>>)
   })
 
@@ -118,20 +118,19 @@ describe("ProductForm — requires_check_in for all categories", () => {
     render(
       <ProductForm
         onSuccess={vi.fn()}
-        defaultValues={
-          {
-            id: "p1",
-            name: "My Merch",
-            price: 20,
-            category: "merch",
-            slug: "my-merch",
-            is_active: true,
-            exclusive: false,
-            popup_id: "popup-1",
-            insurance_eligible: false,
-            requires_check_in: false,
-          } as Parameters<typeof ProductForm>[0]["defaultValues"]
-        }
+        defaultValues={{
+          id: "p1",
+          tenant_id: "tenant-1",
+          name: "My Merch",
+          price: "20",
+          category: "merch",
+          slug: "my-merch",
+          is_active: true,
+          exclusive: false,
+          popup_id: "popup-1",
+          insurance_eligible: false,
+          requires_check_in: false,
+        }}
       />,
       { wrapper: makeWrapper() },
     )
@@ -147,20 +146,19 @@ describe("ProductForm — requires_check_in for all categories", () => {
     render(
       <ProductForm
         onSuccess={vi.fn()}
-        defaultValues={
-          {
-            id: "p2",
-            name: "My Housing",
-            price: 30,
-            category: "housing",
-            slug: "my-housing",
-            is_active: true,
-            exclusive: false,
-            popup_id: "popup-1",
-            insurance_eligible: false,
-            requires_check_in: false,
-          } as Parameters<typeof ProductForm>[0]["defaultValues"]
-        }
+        defaultValues={{
+          id: "p2",
+          tenant_id: "tenant-1",
+          name: "My Housing",
+          price: "30",
+          category: "housing",
+          slug: "my-housing",
+          is_active: true,
+          exclusive: false,
+          popup_id: "popup-1",
+          insurance_eligible: false,
+          requires_check_in: false,
+        }}
       />,
       { wrapper: makeWrapper() },
     )
