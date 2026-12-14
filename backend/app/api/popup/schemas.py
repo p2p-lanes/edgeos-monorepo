@@ -19,6 +19,7 @@ from app.api.shared.enums import (
     derive_checkout_mode,
 )
 from app.core.config import settings
+from app.services.simplefi.signature import SimpleFiWebhookPublicKey
 from app.utils.calendar_date import CalendarDate
 from app.utils.utils import slugify
 
@@ -296,6 +297,7 @@ class PopupBase(SQLModel):
     blog_url: str | None = None
     twitter_url: str | None = None
     simplefi_api_key: str | None = None
+    simplefi_webhook_public_key: str | None = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None,
         ge=-99,
@@ -522,6 +524,7 @@ class PopupCreate(SQLModel):
     blog_url: str | None = None
     twitter_url: str | None = None
     simplefi_api_key: str | None = None
+    simplefi_webhook_public_key: SimpleFiWebhookPublicKey = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None, ge=-99, le=100, max_digits=5, decimal_places=2
     )
@@ -665,6 +668,7 @@ class PopupUpdate(SQLModel):
     blog_url: str | None = None
     twitter_url: str | None = None
     simplefi_api_key: str | None = None
+    simplefi_webhook_public_key: SimpleFiWebhookPublicKey = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None, ge=-99, le=100, max_digits=5, decimal_places=2
     )

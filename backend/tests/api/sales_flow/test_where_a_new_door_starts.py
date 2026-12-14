@@ -635,12 +635,16 @@ class TestWhatEachKindOfFlowOffers:
     def test_it_matches_what_seeding_uses(
         self, client: TestClient, admin_token_tenant_a: str
     ) -> None:
-        """Include seeded settings plus the flow-only payment credential."""
+        """Include seeded settings plus the flow-only SimpleFI account settings."""
         from app.api.sales_flow.schemas import fields_for
 
         settings = self._ask(client, admin_token_tenant_a)
         for flow_type, names in settings.items():
-            assert names == [*fields_for(flow_type), "simplefi_api_key"]
+            assert names == [
+                *fields_for(flow_type),
+                "simplefi_api_key",
+                "simplefi_webhook_public_key",
+            ]
 
     def test_a_flow_nobody_applies_to_is_not_asked_about_applications(
         self, client: TestClient, admin_token_tenant_a: str

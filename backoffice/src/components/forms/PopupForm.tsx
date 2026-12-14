@@ -61,6 +61,7 @@ import { PopupThirdPartyApps } from "@/components/forms/PopupThirdPartyApps"
 import { applicationReviewVisibility } from "@/components/forms/popupApplicationReviewVisibility"
 import { getMissingLaunchFields } from "@/components/forms/popupLaunchChecklist"
 import { ReviewersManager } from "@/components/forms/ReviewersManager"
+import { SimpleFiWebhookPublicKeyInput } from "@/components/forms/SimpleFiWebhookPublicKeyInput"
 import { TranslationManager } from "@/components/translations/TranslationManager"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -92,7 +93,10 @@ import {
   UnsavedChangesDialog,
   useDirtyBlocker,
 } from "@/hooks/useUnsavedChanges"
-import { normalizeSimpleFiApiKey } from "@/lib/simplefi"
+import {
+  normalizeSimpleFiApiKey,
+  SIMPLEFI_WEBHOOK_PUBLIC_KEY_LABEL,
+} from "@/lib/simplefi"
 import { createErrorHandler } from "@/utils"
 
 interface PopupFormProps {
@@ -304,6 +308,8 @@ export function PopupForm({
       twitter_url: defaultValues?.twitter_url ?? "",
       terms_and_conditions_url: defaultValues?.terms_and_conditions_url ?? "",
       simplefi_api_key: defaultValues?.simplefi_api_key ?? "",
+      simplefi_webhook_public_key:
+        defaultValues?.simplefi_webhook_public_key ?? "",
       simplefi_card_adjustment_pct:
         defaultValues?.simplefi_card_adjustment_pct == null
           ? ""
@@ -374,6 +380,8 @@ export function PopupForm({
         terms_and_conditions_url: value.terms_and_conditions_url || null,
         simplefi_api_key:
           normalizeSimpleFiApiKey(value.simplefi_api_key) || null,
+        simplefi_webhook_public_key:
+          value.simplefi_webhook_public_key.trim() || null,
         simplefi_card_adjustment_pct:
           value.simplefi_card_adjustment_pct === ""
             ? null
@@ -1000,6 +1008,29 @@ export function PopupForm({
                       disabled={readOnly}
                       className="max-w-xs text-sm"
                     />
+                  </InlineRow>
+                )}
+              </form.Field>
+              <form.Field name="simplefi_webhook_public_key">
+                {(field) => (
+                  <InlineRow
+                    icon={<Key className="h-4 w-4 text-muted-foreground" />}
+                    label={SIMPLEFI_WEBHOOK_PUBLIC_KEY_LABEL}
+                    description="Verifies that payment notifications really come from SimpleFi. Copy it from My account → API in the SimpleFi backoffice, for the same account as the API key."
+                  >
+                    <form.Subscribe
+                      selector={(state) => state.values.simplefi_api_key}
+                    >
+                      {(apiKey) => (
+                        <SimpleFiWebhookPublicKeyInput
+                          id="simplefi_webhook_public_key"
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                          disabled={readOnly}
+                          hasApiKey={normalizeSimpleFiApiKey(apiKey) !== ""}
+                        />
+                      )}
+                    </form.Subscribe>
                   </InlineRow>
                 )}
               </form.Field>
