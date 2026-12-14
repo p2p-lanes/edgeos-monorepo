@@ -489,7 +489,10 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         return len(errors) == 0, errors
 
     def get_express_checkout_section_keys(
-        self, session: Session, popup_id: uuid.UUID
+        self,
+        session: Session,
+        popup_id: uuid.UUID,
+        sales_flow_id: uuid.UUID | None = None,
     ) -> set[str]:
         """Section keys the portal /groups Express Checkout mini-form renders.
 
@@ -500,7 +503,11 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         from app.api.base_field_config.crud import base_field_configs_crud
 
         section_keys: set[str] = set()
-        base_configs = base_field_configs_crud.find_by_popup(session, popup_id)
+        base_configs = (
+            base_field_configs_crud.find_by_flow(session, sales_flow_id)
+            if sales_flow_id is not None
+            else base_field_configs_crud.find_by_popup(session, popup_id)
+        )
         for config in base_configs:
             definition = BASE_FIELD_DEFINITIONS.get(config.field_name)
             if not definition:
@@ -514,6 +521,7 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         session: Session,
         popup_id: uuid.UUID,
         is_express_checkout: bool = False,
+        sales_flow_id: uuid.UUID | None = None,
     ) -> set[str]:
         """Names of custom fields the portal form currently renders.
 
@@ -524,19 +532,28 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         fields) are never part of a portal payload, so update paths must
         preserve them instead of treating their absence as a cleared value.
 
-        Deliberately popup-scoped (not flow-aware) — untouched by
-        sdd/sales-flows slice 6, same as ``find_by_popup``.
+        With a flow, only that flow's form decides which omitted answers
+        were cleared. A visible sibling field with the same name must not
+        erase a hidden answer in this form. Omission retains legacy scope.
         """
         from app.api.form_section.crud import form_sections_crud
 
-        fields, _ = self.find_by_popup(session, popup_id, skip=0, limit=1000)
-        sections, _ = form_sections_crud.find_by_popup(session, popup_id, limit=None)
+        if sales_flow_id is not None:
+            fields, _ = self.find_by_flow(session, sales_flow_id, skip=0, limit=1000)
+            sections, _ = form_sections_crud.find_by_flow(
+                session, sales_flow_id, limit=None
+            )
+        else:
+            fields, _ = self.find_by_popup(session, popup_id, skip=0, limit=1000)
+            sections, _ = form_sections_crud.find_by_popup(
+                session, popup_id, limit=None
+            )
         hidden_section_ids = {s.id for s in sections if s.hidden}
 
         express_section_keys: set[str] | None = None
         if is_express_checkout:
             express_section_keys = self.get_express_checkout_section_keys(
-                session, popup_id
+                session, popup_id, sales_flow_id=sales_flow_id
             )
 
         names: set[str] = set()
