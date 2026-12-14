@@ -1190,13 +1190,14 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
             evaluate_gate_quote,
             resolve_checkout_flow,
         )
-        from app.api.popup.schemas import PopupStatus
+        from app.api.popup.status import is_popup_open
         from app.api.sales_flow.resolver import build_effective_config
         from app.api.sales_flow.schemas import SalesFlowType
         from app.api.tenant.utils import get_portal_url
         from app.services.simplefi import get_simplefi_client
 
-        if popup.status != PopupStatus.active.value:
+        # Active and not past its last day.
+        if not is_popup_open(popup):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Popup is not active",

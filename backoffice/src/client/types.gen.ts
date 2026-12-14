@@ -5392,6 +5392,7 @@ export type PopupAdmin = {
     abandoned_application_repeat_days?: (number | null);
     abandoned_application_max_count?: (number | null);
     id: string;
+    effective_status?: (PopupStatus | null);
     takes_applications?: boolean;
     sells_directly?: boolean;
 };
@@ -5531,6 +5532,7 @@ export type PopupPublic = {
     location?: (string | null);
     slug: string;
     status?: PopupStatus;
+    effective_status?: (PopupStatus | null);
     sale_type?: SaleType;
     checkout_mode?: CheckoutMode;
     takes_applications?: boolean;

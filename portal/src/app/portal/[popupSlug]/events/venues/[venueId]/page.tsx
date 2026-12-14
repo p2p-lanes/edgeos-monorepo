@@ -14,7 +14,6 @@ import Image from "next/image"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { useTranslation } from "react-i18next"
-
 import {
   type EventVenuePublic,
   EventVenuesService,
@@ -24,6 +23,7 @@ import { LucideIcon } from "@/components/LucideIcon"
 import { Pill } from "@/components/ui/pill"
 import { VenueHoursPreview } from "@/components/VenueHoursPreview"
 import { imageOptimization } from "@/lib/image-optimization"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import { CoverImage } from "../../lib/CoverImage"
 
@@ -69,7 +69,7 @@ export default function PortalVenueDetailPage() {
     venue != null &&
     currentHuman != null &&
     venue.owner_id === currentHuman.id &&
-    city?.status !== "ended"
+    !isPopupEnded(city)
 
   if (isLoading) {
     return (

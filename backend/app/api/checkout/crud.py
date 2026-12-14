@@ -24,7 +24,8 @@ from app.api.form_field.models import FormFields
 from app.api.form_section.crud import form_sections_crud
 from app.api.form_section.models import FormSections
 from app.api.popup.models import Popups
-from app.api.popup.schemas import PopupPublic, PopupStatus
+from app.api.popup.schemas import PopupPublic
+from app.api.popup.status import is_popup_open, popup_open_clause
 from app.api.product.models import Products
 from app.api.sales_flow.eligibility import (
     assert_application_flow_eligible,
@@ -71,7 +72,8 @@ def resolve_active_direct_popup_slug(db: Session, tenant_id: uuid.UUID) -> str |
         .join(SalesFlows, SalesFlows.popup_id == Popups.id)  # type: ignore[arg-type]
         .where(
             Popups.tenant_id == tenant_id,
-            Popups.status == PopupStatus.active,
+            # Active and not past its last day.
+            popup_open_clause(),
             SalesFlows.is_default == True,  # noqa: E712
             SalesFlows.type == SalesFlowType.direct.value,
         )
@@ -117,7 +119,8 @@ def get_open_ticketing_popup(
     if preview:
         return popup
 
-    if popup.status != PopupStatus.active.value:
+    # Active and not past its last day: a gathering that is over sells nothing.
+    if not is_popup_open(popup):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Popup is not active",

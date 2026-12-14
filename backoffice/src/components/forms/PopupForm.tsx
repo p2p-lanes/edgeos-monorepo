@@ -93,6 +93,7 @@ import {
   UnsavedChangesDialog,
   useDirtyBlocker,
 } from "@/hooks/useUnsavedChanges"
+import { isEndedByDate } from "@/lib/popupStatus"
 import {
   normalizeSimpleFiApiKey,
   SIMPLEFI_WEBHOOK_PUBLIC_KEY_LABEL,
@@ -626,6 +627,13 @@ export function PopupForm({
                         ))}
                       </SelectContent>
                     </Select>
+                    {defaultValues &&
+                      isEndedByDate(defaultValues) &&
+                      field.state.value === "active" && (
+                        <span className="text-xs text-muted-foreground">
+                          Ended in the portal: past its last day
+                        </span>
+                      )}
                   </div>
                 )}
               </form.Field>

@@ -25578,6 +25578,16 @@ export const PopupAdminSchema = {
             format: 'uuid',
             title: 'Id'
         },
+        effective_status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PopupStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
         takes_applications: {
             type: 'boolean',
             title: 'Takes Applications',
@@ -26548,6 +26558,16 @@ export const PopupPublicSchema = {
         status: {
             '$ref': '#/components/schemas/PopupStatus',
             default: 'draft'
+        },
+        effective_status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PopupStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
         },
         sale_type: {
             '$ref': '#/components/schemas/SaleType',

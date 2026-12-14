@@ -7,6 +7,7 @@ import { useApplicationsQuery } from "@/hooks/useGetApplications"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { useParticipationQuery } from "@/hooks/useParticipationQuery"
 import { hasAcceptedPopupParticipation } from "@/lib/popup-participation"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
 
@@ -21,7 +22,7 @@ export default function EventsLayout({
   const { getApplicationsForPopup, participation } = useApplication()
   const city = getCity()
   const popupId = city?.id ? String(city.id) : null
-  const isEnded = city?.status === "ended"
+  const isEnded = isPopupEnded(city)
   const endedAccess = useHumanPopupAccess(isEnded ? popupId : null)
 
   // Keep the route gate aligned with sidebar visibility. The backend access

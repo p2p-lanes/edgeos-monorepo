@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 from app.api.application.crud import applications_crud
 from app.api.popup.models import PopupHomePages, Popups
 from app.api.popup.schemas import PopupStatus
+from app.api.popup.status import is_popup_ended
 
 
 def get_accessible_home(
@@ -18,8 +19,9 @@ def get_accessible_home(
     ).first()
     if not popup or popup.status not in (PopupStatus.active, PopupStatus.ended):
         raise HTTPException(status_code=404, detail="Home page not found")
+    # Ended (stored, or active past its last day) homes stay for participants.
     if (
-        popup.status == PopupStatus.ended
+        is_popup_ended(popup)
         and not applications_crud.resolve_popup_access(db, human_id, popup.id).allowed
     ):
         raise HTTPException(status_code=404, detail="Home page not found")

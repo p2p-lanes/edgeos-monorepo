@@ -11,6 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { useCart, useClearCart } from "@/hooks/useCartApi"
+import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
 
@@ -20,7 +21,7 @@ const CartBadge = () => {
   const city = getCity()
   // Ended popups are read-only (the backend rejects cart writes), so a
   // leftover cart could be neither checked out nor cleared: don't show it.
-  const cityId = city?.id && city.status !== "ended" ? String(city.id) : null
+  const cityId = city?.id && !isPopupEnded(city) ? String(city.id) : null
   const { data: cart } = useCart(cityId)
   const { mutate: clearCart, isPending } = useClearCart(cityId)
   const [confirming, setConfirming] = useState(false)

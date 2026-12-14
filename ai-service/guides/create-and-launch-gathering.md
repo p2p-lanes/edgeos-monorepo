@@ -42,5 +42,6 @@ Save with "Save Changes".
 
 **Gotchas:**
 - "Show in portal" and the status are independent.
+- A gathering ends on its own after its last day ("End Date", read in the gathering's timezone): the portal turns read-only and shared group, invite and referral links stop working. The list's "Status" column then shows "ended" while "General" still says "Active". Setting the status to "Ended" ends it early.
 - "Main way in" only exists on create. Later, how people get in is decided per sales flow.
 - Fees, installments, coupons, scholarships and reminders are configured on each sales flow, not on the gathering.

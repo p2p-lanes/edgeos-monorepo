@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     id: string
     slug: string
     status: string
+    effective_status?: string
     takes_applications: boolean
     custom_home_enabled: boolean
   } | null,
@@ -103,6 +104,27 @@ describe("useResources", () => {
       { name: "sidebar.home", path: "/portal/summit" },
       { name: "sidebar.application", path: "/portal/summit/overview" },
     ])
+  })
+
+  it("treats an active popup past its last day as ended", () => {
+    mocks.city = {
+      id: "popup-1",
+      slug: "summit",
+      status: "active",
+      effective_status: "ended",
+      takes_applications: false,
+      custom_home_enabled: false,
+    }
+    mocks.directFlows = [
+      { id: "direct-1", slug: "merch-store", name: "Merch Store" },
+    ]
+
+    const { result } = renderHook(() => useResources())
+    const paths = result.current.resources.map((resource) => resource.path)
+
+    expect(paths).not.toContain("/portal/summit/shop/merch-store")
+    expect(paths).not.toContain("/portal/summit/shop")
+    expect(paths).toContain("/portal/summit/orders")
   })
 
   it("removes flow links from an ended direct-sale popup while retaining Payments", () => {
