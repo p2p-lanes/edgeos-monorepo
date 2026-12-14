@@ -10,7 +10,8 @@ human token. `identity_mode.anonymous` stays reserved (unimplemented).
 """
 
 import uuid
-from typing import TYPE_CHECKING
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import exists as sa_exists
@@ -23,24 +24,53 @@ if TYPE_CHECKING:
     from app.api.sales_flow.models import SalesFlows
 
 
+def _owned_ticket_conditions(human_id: uuid.UUID) -> list[Any]:
+    """Conditions on ``Attendees``/``AttendeeProducts`` for an active
+    allocated ticket unit owned by ``human_id``. Shared by the single-popup
+    and the batched check so the rule cannot drift between them."""
+    from app.api.attendee.models import AttendeeProducts, Attendees
+
+    return [
+        AttendeeProducts.attendee_id == Attendees.id,
+        Attendees.human_id == human_id,
+        AttendeeProducts.attendee_id.is_not(None),  # type: ignore[union-attr]
+        AttendeeProducts.revoked_at.is_(None),  # type: ignore[union-attr]
+        AttendeeProducts.product_category_snapshot == "ticket",
+    ]
+
+
 def has_popup_products(
     session: Session, human_id: uuid.UUID, popup_id: uuid.UUID
 ) -> bool:
     """Whether the human owns an active allocated ticket unit."""
-    from app.api.attendee.models import AttendeeProducts, Attendees
+    from app.api.attendee.models import Attendees
 
     product_exists = select(
         sa_exists()
-        .where(AttendeeProducts.attendee_id == Attendees.id)
-        .where(
-            Attendees.human_id == human_id,
-            Attendees.popup_id == popup_id,
-            AttendeeProducts.attendee_id.is_not(None),
-            AttendeeProducts.revoked_at.is_(None),
-            AttendeeProducts.product_category_snapshot == "ticket",
-        )
+        .where(*_owned_ticket_conditions(human_id))
+        .where(Attendees.popup_id == popup_id)
     )
     return session.exec(product_exists).one()
+
+
+def popups_with_products(
+    session: Session, human_id: uuid.UUID, popup_ids: Iterable[uuid.UUID]
+) -> set[uuid.UUID]:
+    """``has_popup_products`` for many popups in one query: the ids of those
+    where the human owns an active allocated ticket unit."""
+    from app.api.attendee.models import AttendeeProducts, Attendees
+
+    ids = list(set(popup_ids))
+    if not ids:
+        return set()
+    statement = (
+        select(Attendees.popup_id)
+        .select_from(Attendees, AttendeeProducts)
+        .where(*_owned_ticket_conditions(human_id))
+        .where(Attendees.popup_id.in_(ids))  # type: ignore[attr-defined]
+        .distinct()
+    )
+    return set(session.exec(statement).all())
 
 
 def has_approved_payment(

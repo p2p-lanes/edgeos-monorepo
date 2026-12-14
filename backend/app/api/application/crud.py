@@ -380,6 +380,52 @@ def _scholarship_status_for_request(scholarship_request: bool) -> str | None:
     return ScholarshipStatus.PENDING.value if scholarship_request else None
 
 
+def _human_popup_application_priority() -> list[Any]:
+    """Which of a human's applications in a popup speaks for them there:
+    accepted first, then the most recently submitted (NULLs last), then id."""
+    accepted_first = case(
+        (Applications.status == ApplicationStatus.ACCEPTED.value, 0), else_=1
+    )
+    return [
+        accepted_first,
+        nullslast(desc(Applications.submitted_at)),
+        desc(Applications.id),
+    ]
+
+
+def _popup_access(
+    application_status: str | None, has_products: bool
+) -> PopupAccessResponse:
+    """The popup access ladder, given the status of the application that
+    speaks for the human (``get_by_human_popup``) and whether they own an
+    active ticket there (``has_popup_products``). Positive grants first, then
+    the application's denial. ``has_products`` is not read when the
+    application is accepted."""
+    if application_status == ApplicationStatus.ACCEPTED.value:
+        return PopupAccessResponse(
+            allowed=True,
+            source="application",
+            application_status="accepted",
+        )
+    if has_products:
+        return PopupAccessResponse(allowed=True, source="attendee")
+    if application_status in (ApplicationStatus.IN_REVIEW.value, "submitted"):
+        return PopupAccessResponse(
+            allowed=False,
+            application_status="in review"
+            if application_status == ApplicationStatus.IN_REVIEW.value
+            else "submitted",
+            reason="application_pending",
+        )
+    if application_status == ApplicationStatus.REJECTED.value:
+        return PopupAccessResponse(
+            allowed=False,
+            application_status="rejected",
+            reason="application_rejected",
+        )
+    return PopupAccessResponse(allowed=False, reason="no_access")
+
+
 class RedFlaggedHumanError(Exception):
     """Raised when attempting to accept an application from a red-flagged human."""
 
@@ -510,22 +556,40 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
         the same row.
         """
 
-        accepted_first = case(
-            (Applications.status == ApplicationStatus.ACCEPTED.value, 0), else_=1
-        )
         statement = (
             select(Applications)
             .where(
                 Applications.human_id == human_id,
                 Applications.popup_id == popup_id,
             )
-            .order_by(
-                accepted_first,
-                nullslast(desc(Applications.submitted_at)),
-                desc(Applications.id),
-            )
+            .order_by(*_human_popup_application_priority())
         )
         return session.exec(statement).first()
+
+    def statuses_by_human_popups(
+        self,
+        session: Session,
+        human_id: uuid.UUID,
+        popup_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, str]:
+        """``get_by_human_popup(...).status`` for many popups in one query.
+
+        Picks the same row per popup with the same priority (``DISTINCT ON``
+        the popup). Popups where the human has no application are absent.
+        """
+        ids = list(set(popup_ids))
+        if not ids:
+            return {}
+        statement = (
+            select(Applications.popup_id, Applications.status)
+            .where(
+                Applications.human_id == human_id,
+                col(Applications.popup_id).in_(ids),
+            )
+            .order_by(col(Applications.popup_id), *_human_popup_application_priority())
+            .distinct(col(Applications.popup_id))
+        )
+        return dict(session.exec(statement).all())
 
     def get_by_human_primary_flow(
         self, session: Session, human_id: uuid.UUID, popup_id: uuid.UUID
@@ -2437,43 +2501,40 @@ class ApplicationsCRUD(BaseCRUD[Applications, ApplicationCreate, ApplicationUpda
         from app.api.sales_flow.eligibility import has_popup_products
 
         application = self.get_by_human_popup(session, human_id, popup_id)
-
-        if application is not None and (
-            application.status == ApplicationStatus.ACCEPTED.value
-        ):
-            return PopupAccessResponse(
-                allowed=True,
-                source="application",
-                application_status="accepted",
-            )
-
-        if has_popup_products(session, human_id, popup_id):
-            return PopupAccessResponse(
-                allowed=True,
-                source="attendee",
-            )
-
-        if application is not None:
-            app_status = application.status
-            if app_status in (ApplicationStatus.IN_REVIEW.value, "submitted"):
-                return PopupAccessResponse(
-                    allowed=False,
-                    application_status="in review"
-                    if app_status == ApplicationStatus.IN_REVIEW.value
-                    else "submitted",
-                    reason="application_pending",
-                )
-            if app_status == ApplicationStatus.REJECTED.value:
-                return PopupAccessResponse(
-                    allowed=False,
-                    application_status="rejected",
-                    reason="application_rejected",
-                )
-
-        return PopupAccessResponse(
-            allowed=False,
-            reason="no_access",
+        app_status = application.status if application is not None else None
+        # An accepted application decides on its own; skip the ticket query.
+        has_products = app_status != ApplicationStatus.ACCEPTED.value and (
+            has_popup_products(session, human_id, popup_id)
         )
+        return _popup_access(app_status, has_products)
+
+    def resolve_popups_access(
+        self,
+        session: Session,
+        human_id: uuid.UUID,
+        popup_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, PopupAccessResponse]:
+        """``resolve_popup_access`` for many popups in two queries.
+
+        Same ladder (``_popup_access``) over the same inputs, fetched for
+        every popup at once: the status of the application
+        ``get_by_human_popup`` would pick, and ``has_popup_products``.
+        """
+        from app.api.sales_flow.eligibility import popups_with_products
+
+        if not popup_ids:
+            return {}
+        statuses = self.statuses_by_human_popups(session, human_id, popup_ids)
+        undecided = [
+            pid
+            for pid in popup_ids
+            if statuses.get(pid) != ApplicationStatus.ACCEPTED.value
+        ]
+        with_products = popups_with_products(session, human_id, undecided)
+        return {
+            pid: _popup_access(statuses.get(pid), pid in with_products)
+            for pid in popup_ids
+        }
 
     def resolve_upsale_catalog(
         self,

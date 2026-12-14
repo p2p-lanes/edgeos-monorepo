@@ -21,13 +21,15 @@ Two forms of the same rule live here and are tested against each other:
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, literal, not_, or_, select
+from sqlalchemy import String, and_, any_, case, literal, not_, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import object_session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.api.popup.schemas import PopupStatus
-from app.utils.calendar_date import has_gathering_ended, today_in
+from app.utils.calendar_date import gathering_zone, has_gathering_ended, today_in
 
 if TYPE_CHECKING:
     from app.api.popup.models import Popups
@@ -145,15 +147,29 @@ def _known_timezones() -> tuple[str, ...]:
     return tuple(sorted(available_timezones()))
 
 
+@cache
+def _known_zones() -> tuple[tuple[str, ZoneInfo], ...]:
+    """Every known timezone with its loaded zone, kept for the process.
+
+    ``ZoneInfo`` only keeps a handful of zones strongly referenced, so asking
+    for all ~600 of them on every query re-read each one from disk. Holding
+    them here costs about 2 MB once.
+    """
+    return tuple((name, gathering_zone(name)) for name in _known_timezones())
+
+
 def _timezones_by_local_day(now: datetime) -> dict[date, list[str]]:
     """Every timezone this server knows, grouped by its current calendar day.
 
-    Computed with ``today_in``, the same function ``has_gathering_ended``
-    uses, so SQL and Python agree on what day it is in each timezone.
+    Computes ``today_in`` (the function ``has_gathering_ended`` uses) with
+    each zone already loaded, so SQL and Python agree on what day it is in
+    each timezone.
     """
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
     groups: dict[date, list[str]] = {}
-    for name in _known_timezones():
-        groups.setdefault(today_in(name, now), []).append(name)
+    for name, zone in _known_zones():
+        groups.setdefault(now.astimezone(zone).date(), []).append(name)
     return groups
 
 
@@ -187,8 +203,11 @@ def popup_past_last_day_clause(now: datetime | None = None) -> ColumnElement[boo
     now = _utc_now(now)
     utc_today = today_in(None, now)
     timezone = _popup_timezone_column()
+    # Each group of names is one array parameter (``= ANY(...)``) rather than
+    # an ``IN`` list of ~300 parameters: the statement text stays the same
+    # from call to call, so it is small to send and parse and is cached.
     whens = [
-        (timezone.in_(names), literal(day))
+        (timezone == any_(literal(names, ARRAY(String))), literal(day))
         for day, names in sorted(_timezones_by_local_day(now).items())
         if day != utc_today
     ]

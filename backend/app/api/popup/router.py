@@ -669,11 +669,10 @@ def list_portal_popups(
 
     active_popups = crud.list_portal_popups(db, ended=False, limit=100)
     ended_popups = crud.list_portal_popups(db, ended=True, limit=100)
-    participated_ended = [
-        p
-        for p in ended_popups
-        if applications_crud.resolve_popup_access(db, current_human.id, p.id).allowed
-    ]
+    access = applications_crud.resolve_popups_access(
+        db, current_human.id, [p.id for p in ended_popups]
+    )
+    participated_ended = [p for p in ended_popups if access[p.id].allowed]
     popups = list(active_popups) + participated_ended
 
     # Popup-scoped API keys only ever see their own popup.
