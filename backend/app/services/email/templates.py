@@ -1748,6 +1748,12 @@ class PreservingUndefined(Undefined):
     def __int__(self) -> int:
         return 0
 
+    # For "{:.2f}".format(value) / "{:%Y-%m-%d}".format(value) — str.format
+    # calls __format__ with the spec. A placeholder has no number or date to
+    # format, so keep it as-is instead of raising TypeError.
+    def __format__(self, format_spec: str) -> str:
+        return str(self)
+
 
 def flatten_template(template_type: EmailTemplateType) -> str:
     """Resolve template inheritance into a self-contained HTML document.
