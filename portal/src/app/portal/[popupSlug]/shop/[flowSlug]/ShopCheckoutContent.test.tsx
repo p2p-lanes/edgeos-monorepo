@@ -368,6 +368,30 @@ describe("ShopCheckoutContent", () => {
   })
 
   it.each([
+    "in review",
+    "rejected",
+  ])("keeps a ticket holder whose own application is %s out of the primary flow checkout", (status) => {
+    mocks.application = [
+      { id: "application-1", slug: "attendee", name: "Attendee" },
+    ]
+    mocks.approvedApplicationFlowId = "application-1"
+    mocks.applicationStatus = status
+    mocks.primaryFlowSlug = "attendee"
+    mocks.popupAccess = { state: "allowed", source: "attendee" }
+
+    render(
+      <ShopCheckoutContent
+        popupId="popup-1"
+        popupSlug="summer-camp"
+        flowSlug="attendee"
+      />,
+    )
+
+    expect(screen.getByText("shop.approval_required_title")).toBeTruthy()
+    expect(screen.queryByText(/^application-checkout:/)).toBeNull()
+  })
+
+  it.each([
     "direct",
     "upsale",
   ] as const)("mounts a known canonical %s flow before unrelated catalogs settle", (kind) => {

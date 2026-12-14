@@ -313,6 +313,8 @@
     "success": "¡Registro exitoso!",
     "application_pending_title": "Aplicación en revisión",
     "application_pending_description": "Tu aplicación fue enviada. Un organizador debe aprobarla antes de que puedas seleccionar productos.",
+    "application_blocked_title": "Aplicación no activa",
+    "application_blocked_description": "Tu aplicación no fue aceptada o fue retirada, así que no puedes seleccionar productos con ella. Contacta a los organizadores si crees que es un error.",
     "loading_passes": "Cargando tus pases...",
     "send_code": "Enviar código",
     "verify_code": "Verificar código",

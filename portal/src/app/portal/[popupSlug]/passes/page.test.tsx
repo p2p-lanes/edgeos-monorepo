@@ -553,6 +553,44 @@ describe("Passes page", () => {
     expect(push).toHaveBeenCalledWith("/portal/festival/shop/attendee")
   })
 
+  it("does not open the primary flow to a ticket holder whose own application is in review", () => {
+    mocks.access = { state: "allowed", source: "attendee" }
+    mocks.applications = [
+      {
+        id: "application-1",
+        sales_flow_id: attendeeFlow.id,
+        status: "in review",
+      },
+    ]
+    mocks.applicationFlows = [attendeeFlow]
+    mocks.primaryFlowSlug = attendeeFlow.slug
+    mocks.attendeePasses = [
+      {
+        id: "granted-attendee-in-review",
+        application_id: null,
+        products: [{ id: "product-1", purchased: true }],
+        ticket_entries: [
+          {
+            id: "granted-ticket-in-review",
+            attendee_id: "granted-attendee-in-review",
+            product_id: "product-1",
+            payment_id: null,
+            check_in_code: "GRANTEDQR",
+            product_name: "Backoffice-granted ticket",
+          },
+        ],
+      },
+    ]
+
+    render(<HomePasses />)
+
+    expect(screen.getByText("Backoffice-granted ticket")).toBeTruthy()
+    expect(
+      screen.queryByRole("button", { name: "Buy passes flow-attendee" }),
+    ).toBeNull()
+    expect(push).not.toHaveBeenCalledWith("/portal/festival/shop/attendee")
+  })
+
   it("offers the sole eligible direct flow for unassigned tickets", () => {
     mocks.directFlows = [directFlow]
     mocks.attendeePasses.push({
