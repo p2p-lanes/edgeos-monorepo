@@ -1,18 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
+import type { TenantPublic } from "./client"
+import { lookupTenantByDomain } from "./lib/tenant-lookup"
 import { resolveHostname } from "./lib/tenant-resolution"
-
-if (!process.env.NEXT_PUBLIC_API_URL) {
-  throw new Error("NEXT_PUBLIC_API_URL is not configured")
-}
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL
-
-interface TenantByDomainResponse {
-  id: string
-  slug: string
-  landing_mode: "portal" | "checkout"
-  active_popup_slug: string | null
-}
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const host = request.headers.get("host") ?? ""
@@ -23,31 +12,20 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next()
   }
 
-  // Custom domain path: resolve tenant via backend.
-  // Strip port — domain identity is the hostname only (port is infrastructure).
-  const domain = host.split(":")[0] ?? host
-
-  let tenantData: TenantByDomainResponse | null = null
+  // Custom domain path: resolve tenant via backend. The lookup is cached in
+  // memory per normalized host (see lib/tenant-lookup), so navigations and
+  // RSC prefetches don't each cost a backend round trip.
+  let tenantData: TenantPublic | null = null
 
   try {
-    const res = await fetch(
-      `${API_URL}/api/v1/tenants/public/by-domain/${encodeURIComponent(domain)}`,
-      // No Next.js cache — backend Redis is the single cache layer.
-      { cache: "no-store" },
-    )
-
-    if (!res.ok) {
-      // Pass through — TenantProvider renders "Site not available" page.
-      return NextResponse.next()
-    }
-
-    tenantData = await res.json()
+    tenantData = await lookupTenantByDomain(host)
   } catch {
     // Backend unreachable — pass through, TenantProvider handles the error state.
     return NextResponse.next()
   }
 
   if (!tenantData) {
+    // Pass through — TenantProvider renders "Site not available" page.
     return NextResponse.next()
   }
 
@@ -56,7 +34,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   requestHeaders.set("x-tenant-id", tenantData.id)
   requestHeaders.set("x-tenant-slug", tenantData.slug)
   requestHeaders.set("x-custom-domain", "true")
-  requestHeaders.set("x-landing-mode", tenantData.landing_mode)
+  requestHeaders.set("x-landing-mode", tenantData.landing_mode ?? "portal")
   if (tenantData.active_popup_slug != null) {
     requestHeaders.set("x-active-popup-slug", tenantData.active_popup_slug)
   }
