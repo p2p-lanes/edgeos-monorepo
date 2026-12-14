@@ -29,9 +29,10 @@ import { CheckoutProvider } from "@/providers/checkoutProvider"
 import { useCityProvider } from "@/providers/cityProvider"
 import PassesProvider from "@/providers/passesProvider"
 import useCheckoutState from "../hooks/useCheckoutState"
-import type {
-  CheckoutApplicationValues,
-  DefaultCheckoutFormData,
+import {
+  type CheckoutApplicationValues,
+  checkoutStateForApplicationStatus,
+  type DefaultCheckoutFormData,
 } from "../types"
 import CheckoutLoginGate from "./CheckoutLoginGate"
 import {
@@ -237,7 +238,7 @@ export const PopupCheckoutContent = ({
     // Include "accepted" so an application auto-accepted by a prior invite still
     // picks up the group discount. Limited to statuses the backend allows
     // updating (draft/pending_fee/in review/accepted); rejected/withdrawn fall
-    // through and stay gated at payment. Skip when already on this group.
+    // through to the blocked screen. Skip when already on this group.
     const joinableStatuses = ["draft", "pending_fee", "in review", "accepted"]
     if (
       groupId &&
@@ -248,7 +249,12 @@ export const PopupCheckoutContent = ({
       return
     }
 
-    setCheckoutState("passes")
+    // Referral and invite links never change an existing application, so its
+    // own status decides: only an accepted one can buy, whatever the link's
+    // approval policy says.
+    setCheckoutState(
+      checkoutStateForApplicationStatus(existingApplication.status),
+    )
   }, [
     takesApplications,
     existingApplication,
@@ -363,7 +369,23 @@ export const PopupCheckoutContent = ({
     )
   }
 
-  if (requiresManualApproval && existingApplication?.status === "in review") {
+  // The passes step can only pay for an accepted application. Gate on the
+  // state the checkout settled on and, as a backstop, on the application the
+  // passes step would actually use.
+  const applicationGate =
+    checkoutState === "application_pending" ||
+    checkoutState === "application_blocked"
+      ? checkoutState
+      : requiresManualApproval && existingApplication?.status === "in review"
+        ? "application_pending"
+        : takesApplications && checkoutState === "passes" && existingApplication
+          ? checkoutStateForApplicationStatus(existingApplication.status)
+          : null
+
+  if (
+    applicationGate === "application_pending" ||
+    applicationGate === "application_blocked"
+  ) {
     return (
       <div
         className={`min-h-screen w-full px-6 py-8 flex items-center justify-center ${background.className}`}
@@ -371,10 +393,10 @@ export const PopupCheckoutContent = ({
       >
         <div className="max-w-md rounded-2xl bg-card p-8 text-center shadow-sm">
           <h1 className="text-2xl font-bold text-foreground">
-            {t("checkout.application_pending_title")}
+            {t(`checkout.${applicationGate}_title`)}
           </h1>
           <p className="mt-3 text-sm text-muted-foreground">
-            {t("checkout.application_pending_description")}
+            {t(`checkout.${applicationGate}_description`)}
           </p>
           <div className="mt-8 flex justify-center">
             <Button onClick={() => router.push(`/portal/${popup.slug}`)}>
