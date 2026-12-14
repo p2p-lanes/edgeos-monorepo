@@ -173,6 +173,16 @@ def step_offer(
         )
     ).first()
 
+    return offer_from_step(step)
+
+
+def offer_from_step(step: TicketingSteps | None) -> AccommodationStepOffer:
+    """Parse an already loaded accommodation step into its offer.
+
+    ``None`` (no enabled step) offers nothing. Split from ``step_offer`` so a
+    caller that already holds a flow's steps reads the same offer without
+    querying again.
+    """
     if step is None:
         return AccommodationStepOffer(enabled=False, property_ids=[])
 

@@ -715,7 +715,7 @@ async def list_cross_popup_targets(
 
     from app.api.invite.models import Invites
     from app.api.popup.models import Popups
-    from app.api.popup.schemas import PopupStatus
+    from app.api.popup.status import popup_open_clause
 
     source = _tenant_popup_or_404(db, source_popup_id, current_human.tenant_id)
     if current_human.red_flag:
@@ -728,7 +728,8 @@ async def list_cross_popup_targets(
         select(Popups)
         .where(
             Popups.tenant_id == current_human.tenant_id,
-            Popups.status == PopupStatus.active.value,
+            # Active and not past its last day.
+            popup_open_clause(),
             Popups.id != source.id,
         )
         .order_by(

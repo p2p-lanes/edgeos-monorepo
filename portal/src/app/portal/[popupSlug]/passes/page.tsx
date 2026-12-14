@@ -15,6 +15,7 @@ import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
 import { usePortalSalesFlows } from "@/hooks/usePortalSalesFlows"
 import { usePortalUpsaleFlows } from "@/hooks/usePortalUpsaleFlows"
+import { isPopupEnded } from "@/lib/popup-status"
 import {
   getEligiblePortalFlows,
   groupPassesBySalesFlow,
@@ -63,12 +64,25 @@ export default function HomePasses() {
         : [],
     ),
   )
+  // A ticket opens the primary flow only when the human has no application
+  // of their own on it (or it is accepted): checkout would otherwise pay with
+  // an application that payment refuses.
+  const primaryApplicationFlowId =
+    applicationFlows.find((flow) => flow.slug === primaryFlowSlug)?.id ?? null
+  const primaryFlowApplication = primaryApplicationFlowId
+    ? applications.find(
+        (application) => application.sales_flow_id === primaryApplicationFlowId,
+      )
+    : undefined
+  const ticketOpensPrimaryFlow =
+    hasTicketAccess &&
+    (!primaryFlowApplication || primaryFlowApplication.status === "accepted")
   const eligibleFlows = getEligiblePortalFlows({
     application: applicationFlows,
     direct: directFlows,
     upsale: upsaleFlows,
     approvedApplicationFlowIds,
-    primaryFlowSlug: hasTicketAccess ? primaryFlowSlug : null,
+    primaryFlowSlug: ticketOpensPrimaryFlow ? primaryFlowSlug : null,
   })
   const eligibleFlowIds = new Set(eligibleFlows.map((flow) => flow.id))
   const eligibleApplicationFlows = applicationFlows.filter((flow) =>
@@ -289,7 +303,7 @@ export default function HomePasses() {
               inlineCta={passSections.length > 1}
               footerSpacer={otherProducts.length === 0}
               onSwitchToBuy={section.onSwitchToBuy}
-              readOnly={city.status === "ended"}
+              readOnly={isPopupEnded(city)}
               salesFlowId={section.salesFlowId}
               sectionTitle={passSections.length > 1 ? section.title : undefined}
             />

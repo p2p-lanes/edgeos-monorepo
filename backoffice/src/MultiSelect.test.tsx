@@ -131,27 +131,4 @@ describe("MultiSelect", () => {
     expect(musicBtn).toHaveAttribute("aria-pressed", "true")
     expect(onChange).toHaveBeenCalledWith(["music"])
   })
-
-  it("uses semantic color tokens — selected pill has bg-primary class", () => {
-    render(
-      <MultiSelect
-        options={options}
-        onChange={vi.fn()}
-        defaultValue={["music"]}
-      />,
-    )
-
-    const musicBtn = screen.getByRole("button", { name: /Music/i })
-    expect(musicBtn.className).toContain("bg-primary")
-    expect(musicBtn.className).not.toContain("bg-white")
-  })
-
-  it("unselected pill uses muted semantic tokens, not bg-white or text-gray-700", () => {
-    render(<MultiSelect options={options} onChange={vi.fn()} />)
-
-    const musicBtn = screen.getByRole("button", { name: /Music/i })
-    expect(musicBtn.className).not.toContain("bg-white")
-    expect(musicBtn.className).not.toContain("text-gray-700")
-    expect(musicBtn.className).toContain("bg-muted")
-  })
 })

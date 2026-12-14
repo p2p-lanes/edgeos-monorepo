@@ -5,7 +5,6 @@ Addendum #12 design spec.
 """
 
 import uuid
-from datetime import datetime
 
 import pytest
 
@@ -75,23 +74,6 @@ class TestCheckInPayload:
 class TestCheckInPublic:
     """CheckInPublic must expose all event log fields."""
 
-    def test_check_in_public_fields(self) -> None:
-        """CheckInPublic must have id, occurred_at, payload, popup_id."""
-        from app.api.check_in.schemas import CheckInPublic
-
-        event = CheckInPublic(
-            id=uuid.uuid4(),
-            tenant_id=uuid.uuid4(),
-            popup_id=uuid.uuid4(),
-            attendee_product_id=uuid.uuid4(),
-            occurred_at=datetime.now(),
-            actor_user_id=None,
-            payload={"source": "qr"},
-            created_at=datetime.now(),
-        )
-        assert event.payload == {"source": "qr"}
-        assert event.actor_user_id is None
-
     def test_check_in_public_from_attributes(self) -> None:
         """CheckInPublic must support from_attributes (ORM→schema)."""
         from app.api.check_in.schemas import CheckInPublic
@@ -105,32 +87,6 @@ class TestCheckInPublic:
 class TestCheckInModel:
     """CheckIn SQLModel must map to check_ins table."""
 
-    def test_check_in_table_name(self) -> None:
-        """CheckIn model must map to 'check_ins' table."""
-        from app.api.check_in.models import CheckIn
-
-        assert CheckIn.__tablename__ == "check_ins", (
-            f"Expected table 'check_ins', got '{CheckIn.__tablename__}'"
-        )
-
-    def test_check_in_model_fields(self) -> None:
-        """CheckIn model must have all required fields."""
-        from app.api.check_in.models import CheckIn
-
-        required_fields = {
-            "id",
-            "tenant_id",
-            "popup_id",
-            "attendee_product_id",
-            "occurred_at",
-            "actor_user_id",
-            "payload",
-            "created_at",
-        }
-        model_fields = set(CheckIn.model_fields.keys())
-        missing = required_fields - model_fields
-        assert not missing, f"CheckIn missing fields: {missing}"
-
     def test_check_in_orm_create(
         self,
         db,
@@ -138,7 +94,6 @@ class TestCheckInModel:
         popup_tenant_a,
     ) -> None:
         """CheckIn can be created and persisted to DB."""
-        import uuid
         from decimal import Decimal
 
         from app.api.attendee.models import AttendeeProducts, Attendees

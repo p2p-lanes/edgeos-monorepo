@@ -55,6 +55,7 @@ const application: ApplicationPublic = {
   tenant_id: "tenant-1",
   popup_id: "popup-1",
   human_id: "human-1",
+  sales_flow_id: "flow-1",
   status: "in review",
   human: {
     id: "human-1",

@@ -27,6 +27,7 @@ from app.api.popup.schemas import (
     PopupUpdate,
     validate_popup_date_range,
 )
+from app.api.popup.status import is_popup_ended
 from app.api.sales_flow.crud import default_flow_name
 from app.api.shared.enums import LandingMode, UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
@@ -124,6 +125,16 @@ async def list_popups(
     )
 
 
+def _with_timezones(db, popups: list, models: list[PopupPublic]) -> list:
+    """Stamp each portal popup with its timezone, in one query for the page."""
+    from app.api.event_settings.crud import event_settings_crud
+
+    timezones = event_settings_crud.get_popup_timezones(db, [p.id for p in popups])
+    for popup, model in zip(popups, models, strict=True):
+        model.timezone = timezones.get(popup.id, "UTC")
+    return models
+
+
 def _with_flow_kinds(db, popups: list, models: list) -> list:
     """Stamp each serialized popup with what its doors do.
 
@@ -146,12 +157,13 @@ async def list_public_popups(
     session: SessionDep,
     x_tenant_id: Annotated[uuid.UUID, Header(alias="X-Tenant-Id")],
 ) -> list[PopupPublic]:
-    """List active popups for a tenant (public, no auth required). Used by checkout flow."""
-    tenant_id = x_tenant_id
-    popups, _ = crud.find(session, status=PopupStatus.active, tenant_id=tenant_id)
-    return _with_flow_kinds(
-        session, popups, [PopupPublic.model_validate(p) for p in popups]
-    )
+    """List open popups for a tenant (public, no auth required). Used by checkout flow.
+
+    Open means active and not past its last day (``is_popup_open``).
+    """
+    popups = crud.list_open_popups(session, tenant_id=x_tenant_id)
+    models = [PopupPublic.model_validate(p) for p in popups]
+    return _with_flow_kinds(session, popups, _with_timezones(session, popups, models))
 
 
 @router.get("/{popup_id}", response_model=PopupAdmin)
@@ -599,18 +611,15 @@ async def list_portal_popups(
 ) -> list[PopupPublic]:
     """List popups visible to the current human in the Portal.
 
-    Active popups are visible to everyone in the tenant. Ended popups (recap
-    mode) are visible only to humans who participated, resolved via the same
-    access ladder used by the passes/events gates.
+    Open popups are visible to everyone in the tenant. Ended popups (recap
+    mode: stored as ended, or active and past their last day) are visible only
+    to humans who participated, resolved via the same access ladder used by
+    the passes/events gates.
     """
     from app.api.application.crud import applications_crud  # noqa: PLC0415
 
-    active_popups, _ = crud.find(
-        db, status=PopupStatus.active, visible_in_portal=True, limit=100
-    )
-    ended_popups, _ = crud.find(
-        db, status=PopupStatus.ended, visible_in_portal=True, limit=100
-    )
+    active_popups = crud.list_portal_popups(db, ended=False, limit=100)
+    ended_popups = crud.list_portal_popups(db, ended=True, limit=100)
     participated_ended = [
         p
         for p in ended_popups
@@ -624,9 +633,8 @@ async def list_portal_popups(
 
     lang = parse_accept_language(accept_language)
     if lang is None:
-        return _with_flow_kinds(
-            db, popups, [PopupPublic.model_validate(p) for p in popups]
-        )
+        models = [PopupPublic.model_validate(p) for p in popups]
+        return _with_flow_kinds(db, popups, _with_timezones(db, popups, models))
 
     popup_ids = [p.id for p in popups]
     translations_map = get_translations_bulk(db, "popup", popup_ids, lang)
@@ -638,7 +646,7 @@ async def list_portal_popups(
             data, translations_map.get(p.id), TRANSLATABLE_FIELDS["popup"]
         )
         results.append(PopupPublic.model_validate(data))
-    return _with_flow_kinds(db, popups, results)
+    return _with_flow_kinds(db, popups, _with_timezones(db, popups, results))
 
 
 @router.get(
@@ -698,7 +706,7 @@ async def get_portal_popup(
         )
     ensure_api_key_popup(token_payload, popup.id)
 
-    if popup.status == PopupStatus.ended:
+    if is_popup_ended(popup):
         access = applications_crud.resolve_popup_access(db, current_human.id, popup.id)
         if not access.allowed:
             raise HTTPException(
@@ -718,4 +726,4 @@ async def get_portal_popup(
 
     # Stamped after the overlay, so a round trip through model_dump cannot
     # quietly reset the flags to their defaults.
-    return _with_flow_kinds(db, [popup], [model])[0]
+    return _with_flow_kinds(db, [popup], _with_timezones(db, [popup], [model]))[0]

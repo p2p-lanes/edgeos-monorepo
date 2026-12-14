@@ -1,9 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { createElement } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { SalesFlowsService } from "@/client"
+import { TestQueryProvider } from "@/test/query"
 import { usePortalSalesFlows } from "./usePortalSalesFlows"
 
 vi.mock("@/client", () => ({
@@ -18,17 +16,10 @@ vi.mock("@/client", () => ({
   },
 }))
 
-function wrapper({ children }: { children: ReactNode }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return createElement(QueryClientProvider, { client: queryClient }, children)
-}
-
 describe("usePortalSalesFlows", () => {
   it("fetches portal-listed application flows for the popup", async () => {
     const { result } = renderHook(() => usePortalSalesFlows("popup-1"), {
-      wrapper,
+      wrapper: TestQueryProvider,
     })
 
     await waitFor(() => {
@@ -42,7 +33,7 @@ describe("usePortalSalesFlows", () => {
 
   it("is disabled when popupId is undefined", () => {
     const { result } = renderHook(() => usePortalSalesFlows(undefined), {
-      wrapper,
+      wrapper: TestQueryProvider,
     })
 
     expect(result.current.fetchStatus).toBe("idle")

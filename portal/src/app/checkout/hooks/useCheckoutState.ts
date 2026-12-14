@@ -17,6 +17,7 @@ import type { ApplicationFormSchema } from "@/types/form-schema"
 import {
   type CheckoutApplicationValues,
   type CheckoutState,
+  checkoutStateForApplicationStatus,
   type DefaultCheckoutFormData,
   filterCheckoutApplicationValues,
   toDefaultCheckoutFormData,
@@ -283,14 +284,22 @@ const useCheckoutState = ({
       queryClient.invalidateQueries({
         queryKey: queryKeys.attendees.byHumanPopup(popupId),
       })
-      setCheckoutState("passes")
+      // Direct sales have no application to gate on. An application only
+      // reaches the passes step once the backend has accepted it; otherwise
+      // payment would be refused.
+      setCheckoutState(
+        matchingApp
+          ? checkoutStateForApplicationStatus(matchingApp.status)
+          : "passes",
+      )
       setErrorMessage(null)
     },
     onError: async (error: unknown) => {
       const { isDuplicate, detailText } = readCheckoutSubmitError(error)
 
       // A 400/409 may mean this human already applied. Probe for that
-      // application: when it exists the flow just resumes at the passes step.
+      // application: when it exists the flow resumes where its status allows
+      // (passes only once accepted, otherwise the pending or blocked screen).
       if (
         saleType === "application" &&
         error instanceof ApiError &&
@@ -311,7 +320,9 @@ const useCheckoutState = ({
                 queryKeys.applications.mine(),
                 (current) => upsertCheckoutApplication(current, existingApp),
               )
-              setCheckoutState("passes")
+              setCheckoutState(
+                checkoutStateForApplicationStatus(existingApp.status),
+              )
               setErrorMessage(null)
               return
             }
@@ -360,7 +371,9 @@ const useCheckoutState = ({
       queryClient.invalidateQueries({
         queryKey: queryKeys.attendees.byHumanPopup(popupId),
       })
-      setCheckoutState("passes")
+      // An auto-approve group accepts the application on join; a manual one
+      // leaves it in review, which must not reach the passes step.
+      setCheckoutState(checkoutStateForApplicationStatus(application.status))
       setErrorMessage(null)
     },
     onError: (error: unknown) => {

@@ -33,6 +33,7 @@ def _make_popup(
     *,
     start_date: datetime | None,
     end_date: datetime | None,
+    timezone: str = "UTC",
 ) -> Popups:
     popup = Popups(
         name=f"Window Test {uuid.uuid4().hex[:6]}",
@@ -45,7 +46,7 @@ def _make_popup(
     db.commit()
     db.refresh(popup)
     # Enable portal event creation for this popup.
-    db.add(EventSettings(tenant_id=tenant.id, popup_id=popup.id))
+    db.add(EventSettings(tenant_id=tenant.id, popup_id=popup.id, timezone=timezone))
     db.commit()
     return popup
 
@@ -158,3 +159,58 @@ class TestPopupEndDateInclusive:
 
         assert resp.status_code == 400, resp.text
         assert "start" in resp.json()["detail"].lower()
+
+
+class TestPopupWindowInGatheringTimezone:
+    """Popup days are read in the gathering's timezone, not in UTC."""
+
+    def test_evening_event_on_last_local_day_is_accepted(
+        self, client: TestClient, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup(
+            db,
+            tenant_a,
+            start_date=datetime(2026, 6, 22, tzinfo=UTC),
+            end_date=datetime(2026, 6, 27, tzinfo=UTC),
+            timezone="America/Argentina/Buenos_Aires",
+        )
+        human = _make_human(db, tenant_a)
+
+        # 20:00-23:00 on June 27 in Buenos Aires ends at 02:00 UTC on the 28th.
+        resp = client.post(
+            "/api/v1/events/portal/events",
+            headers=_human_auth(human),
+            json=_event_payload(
+                popup,
+                start="2026-06-27T20:00:00-03:00",
+                end="2026-06-27T23:00:00-03:00",
+            ),
+        )
+
+        assert resp.status_code == 201, resp.text
+
+    def test_event_after_last_local_day_is_rejected(
+        self, client: TestClient, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup(
+            db,
+            tenant_a,
+            start_date=datetime(2026, 6, 22, tzinfo=UTC),
+            end_date=datetime(2026, 6, 27, tzinfo=UTC),
+            timezone="Asia/Tokyo",
+        )
+        human = _make_human(db, tenant_a)
+
+        # 00:30-02:00 on June 28 in Tokyo is still June 27 in UTC.
+        resp = client.post(
+            "/api/v1/events/portal/events",
+            headers=_human_auth(human),
+            json=_event_payload(
+                popup,
+                start="2026-06-28T00:30:00+09:00",
+                end="2026-06-28T02:00:00+09:00",
+            ),
+        )
+
+        assert resp.status_code == 400, resp.text
+        assert "end" in resp.json()["detail"].lower()

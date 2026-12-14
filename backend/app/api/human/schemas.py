@@ -246,6 +246,9 @@ class HumanProfileStatsPopup(BaseModel):
     popup_name: str
     start_date: date | None = None
     end_date: date | None = None
+    # The IANA timezone the gathering's calendar days are read in (UTC when
+    # its event settings set none).
+    timezone: str = "UTC"
     location: str | None = None
     image_url: str | None = None
     total_days: int

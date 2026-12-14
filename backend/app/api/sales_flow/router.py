@@ -11,7 +11,7 @@ from app.api.sales_flow import crud
 from app.api.sales_flow.application_defaults import seed_application_defaults
 from app.api.sales_flow.crud import START_FRESH
 from app.api.sales_flow.models import SalesFlows
-from app.api.sales_flow.readiness import flow_readiness
+from app.api.sales_flow.readiness import flows_readiness
 from app.api.sales_flow.resolver import build_checkout_config, resolve_flow
 from app.api.sales_flow.schemas import (
     EFFECTIVE_CONFIG_FIELDS,
@@ -231,7 +231,7 @@ async def list_sales_flow_readiness(
     flows, _total = crud.sales_flows_crud.find_by_popup(
         db, popup_id=popup_id, limit=100
     )
-    return [flow_readiness(db, flow) for flow in flows]
+    return flows_readiness(db, popup_id, flows)
 
 
 @router.get("/settings-by-type", response_model=FlowSettingsByType)
@@ -250,7 +250,11 @@ async def list_settings_by_type(
     """
     return FlowSettingsByType(
         settings={
-            flow_type.value: [*fields_for(flow_type.value), "simplefi_api_key"]
+            flow_type.value: [
+                *fields_for(flow_type.value),
+                "simplefi_api_key",
+                "simplefi_webhook_public_key",
+            ]
             for flow_type in SalesFlowType
         }
     )

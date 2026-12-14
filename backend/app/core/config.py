@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import quote
 
 from dotenv import load_dotenv
@@ -145,12 +145,27 @@ class Settings(BaseSettings):
 
         return urlparse(self.PORTAL_URL).hostname or ""
 
+    # Optional SIMPLEFI_API_URL env var, for pointing a local stack at another
+    # SimpleFI instance. Unset, the URL follows ENVIRONMENT.
+    SIMPLEFI_API_URL_OVERRIDE: str | None = Field(
+        default=None, validation_alias="SIMPLEFI_API_URL"
+    )
+
     @computed_field
     @property
     def SIMPLEFI_API_URL(self) -> str:
+        if self.SIMPLEFI_API_URL_OVERRIDE:
+            return self.SIMPLEFI_API_URL_OVERRIDE.rstrip("/")
         if self.ENVIRONMENT == Environment.PRODUCTION:
             return "https://api.simplefi.tech"
         return "https://apidev.simplefi.tech"
+
+    # What the SimpleFI webhook does with the X-SimpleFi-Signature header:
+    # "off" ignores it, "log" checks it and only logs the result, "enforce"
+    # rejects notifications that are not validly signed (v2, Ed25519) with
+    # the public key of the account that created the payment. Notifications are always
+    # confirmed against the SimpleFI API as well, whatever the mode.
+    SIMPLEFI_WEBHOOK_SIGNATURE: Literal["off", "log", "enforce"] = "log"
 
     # SimpleFi installment plans accept max_installments in [2, 12].
     # This is a global safety net; per-popup `installments_max` may set a lower cap.

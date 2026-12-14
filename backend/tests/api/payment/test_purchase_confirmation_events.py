@@ -27,14 +27,14 @@ from app.services.background_tasks import drain
 from app.services.simplefi.client import CancelOutcome
 from app.utils.encryption import encrypt
 from tests._simplefi import TEST_SIMPLEFI_MERCHANT_ID
+from tests.api.payment._pending_hold_helpers import (
+    make_human,
+    make_pending_payment,
+    make_popup,
+)
 from tests.api.payment.test_payment_idempotency import (
     _make_app_and_attendee,
     _make_free_product,
-)
-from tests.api.payment.test_pending_release_return import (
-    _make_human,
-    _make_pending_payment,
-    _make_popup,
 )
 
 
@@ -59,12 +59,14 @@ def approved_payment_request(payment_request_id: str) -> dict:
 
 @pytest.fixture
 def confirmed_purchase(client, db, test_engine, tenant_a, monkeypatch):
-    popup = _make_popup(db, tenant_a, slug_prefix="confirmation")
-    human = _make_human(db, tenant_a)
+    popup = make_popup(db, tenant_a, slug_prefix="confirmation")
+    human = make_human(db, tenant_a)
     application, attendee = _make_app_and_attendee(db, popup, human)
     product = _make_free_product(db, popup)
     product.price = Decimal("100")
-    payment = _make_pending_payment(db, tenant_a, popup, application_id=application.id)
+    payment = make_pending_payment(
+        db, tenant_a, popup, application_id=application.id, with_default_flow=True
+    )
     payment.buyer_human_id = human.id
     payment.buyer_snapshot = {
         "name": "Private Buyer",
@@ -293,7 +295,7 @@ def test_webhook_lookup_failure_does_not_undo_confirmation(
 def outbound_posts(confirmed_purchase, db, test_engine, tenant_b, monkeypatch):
     payment_id, *_ = confirmed_purchase
     payment = db.get(Payments, payment_id)
-    popup_elsewhere = _make_popup(db, payment.tenant, slug_prefix="unrelated")
+    popup_elsewhere = make_popup(db, payment.tenant, slug_prefix="unrelated")
     targets = [
         (payment.tenant_id, payment.popup_id, True, "popup"),
         (payment.tenant_id, None, True, "tenant"),

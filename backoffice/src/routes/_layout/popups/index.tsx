@@ -34,6 +34,7 @@ import {
   useTableSearchParams,
   validateTableSearch,
 } from "@/hooks/useTableSearchParams"
+import { isEndedByDate, popupEffectiveStatus } from "@/lib/popupStatus"
 import {
   getFlowCheckoutUrl,
   getPopupPortalUrl,
@@ -161,9 +162,18 @@ const columns: ColumnDef<PopupAdmin>[] = [
   {
     accessorKey: "status",
     header: ({ column }) => <SortableHeader label="Status" column={column} />,
+    // What the portal acts on: an active gathering past its last day is
+    // ended there, without anyone changing its status.
     cell: ({ row }) => (
-      <span className="capitalize text-muted-foreground">
-        {row.original.status}
+      <span
+        className="capitalize text-muted-foreground"
+        title={
+          isEndedByDate(row.original)
+            ? "Past its last day. Still Active in its settings."
+            : undefined
+        }
+      >
+        {popupEffectiveStatus(row.original)}
       </span>
     ),
   },

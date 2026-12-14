@@ -15,6 +15,7 @@ function step(
     id: "step-1",
     tenant_id: "tenant-1",
     popup_id: "popup-1",
+    sales_flow_id: "flow-1",
     step_type: "tickets",
     title: "Tickets",
     ...overrides,

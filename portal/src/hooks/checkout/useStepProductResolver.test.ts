@@ -1,53 +1,14 @@
 import { renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import type { TicketingStepPublic } from "@/client"
-import type { ProductsPass } from "@/types/Products"
+import { makeBareProduct, makeStep } from "@/test/factories"
 import { useStepProductResolver } from "./useStepProductResolver"
-
-function makeStep(
-  overrides: Partial<TicketingStepPublic> & { step_type: string },
-): TicketingStepPublic {
-  return {
-    id: overrides.id ?? overrides.step_type,
-    popup_id: "popup-id",
-    tenant_id: "tenant-id",
-    step_type: overrides.step_type,
-    title: overrides.step_type,
-    description: null,
-    order: 0,
-    is_enabled: true,
-    protected: false,
-    product_category: overrides.product_category ?? null,
-    template: overrides.template ?? null,
-    template_config: overrides.template_config ?? null,
-    watermark: null,
-    show_title: true,
-    show_watermark: true,
-  } as TicketingStepPublic
-}
-
-function makeProduct(
-  overrides: Partial<ProductsPass> & { id: string; category: string },
-): ProductsPass {
-  const { id, category, ...rest } = overrides
-  return {
-    name: id,
-    is_active: true,
-    price: 10,
-    compare_price: null,
-    max_quantity: null,
-    ...rest,
-    id,
-    category,
-  } as unknown as ProductsPass
-}
 
 describe("useStepProductResolver", () => {
   it("returns an empty map when configuredSteps is empty", () => {
     const { result } = renderHook(() =>
       useStepProductResolver(
         [],
-        [makeProduct({ id: "p1", category: "merch" })],
+        [makeBareProduct({ id: "p1", category: "merch" })],
       ),
     )
     expect(result.current.productsByStepId.size).toBe(0)
@@ -62,7 +23,7 @@ describe("useStepProductResolver", () => {
         template: "merch-image",
       }),
     ]
-    const products = [makeProduct({ id: "p1", category: "merch" })]
+    const products = [makeBareProduct({ id: "p1", category: "merch" })]
     const { result } = renderHook(() => useStepProductResolver(steps, products))
     expect(result.current.productsByStepId.get("step-null")).toEqual([])
   })
@@ -76,7 +37,7 @@ describe("useStepProductResolver", () => {
         template: "youtube-video",
       }),
     ]
-    const products = [makeProduct({ id: "p1", category: "merch" })]
+    const products = [makeBareProduct({ id: "p1", category: "merch" })]
     const { result } = renderHook(() => useStepProductResolver(steps, products))
     expect(result.current.productsByStepId.get("step-yt")).toEqual([])
   })
@@ -115,7 +76,7 @@ describe("useStepProductResolver", () => {
         product_category: null,
       }),
     ]
-    const products = [makeProduct({ id: "p1", category: "merch" })]
+    const products = [makeBareProduct({ id: "p1", category: "merch" })]
     const { result } = renderHook(() => useStepProductResolver(steps, products))
     expect(result.current.productsByStepId.get("step-confirm")).toEqual([])
   })
@@ -130,8 +91,8 @@ describe("useStepProductResolver", () => {
       }),
     ]
     const products = [
-      makeProduct({ id: "p1", category: "other" }),
-      makeProduct({ id: "p2", category: "merch" }),
+      makeBareProduct({ id: "p1", category: "other" }),
+      makeBareProduct({ id: "p2", category: "merch" }),
     ]
     const { result } = renderHook(() => useStepProductResolver(steps, products))
     const resolved = result.current.productsByStepId.get("step-other")
@@ -149,9 +110,9 @@ describe("useStepProductResolver", () => {
       }),
     ]
     const products = [
-      makeProduct({ id: "p1", category: "merch" }),
-      makeProduct({ id: "p2", category: "Merch" }),
-      makeProduct({ id: "p3", category: "housing" }),
+      makeBareProduct({ id: "p1", category: "merch" }),
+      makeBareProduct({ id: "p2", category: "Merch" }),
+      makeBareProduct({ id: "p3", category: "housing" }),
     ]
     const { result } = renderHook(() => useStepProductResolver(steps, products))
     const resolved = result.current.productsByStepId.get("step-merch")
@@ -176,7 +137,7 @@ describe("useStepProductResolver", () => {
         template: "merch-image",
       }),
     ]
-    const products = [makeProduct({ id: "p1", category: "merch" })]
+    const products = [makeBareProduct({ id: "p1", category: "merch" })]
     const { result } = renderHook(() => useStepProductResolver(steps, products))
     const resolved1 = result.current.productsByStepId.get("step-merch-1")
     const resolved2 = result.current.productsByStepId.get("step-merch-2")
@@ -196,8 +157,8 @@ describe("useStepProductResolver", () => {
       }),
     ]
     const products = [
-      makeProduct({ id: "p1", category: "merch", is_active: true }),
-      makeProduct({ id: "p2", category: "merch", is_active: false }),
+      makeBareProduct({ id: "p1", category: "merch", is_active: true }),
+      makeBareProduct({ id: "p2", category: "merch", is_active: false }),
     ]
     const { result } = renderHook(() => useStepProductResolver(steps, products))
     const resolved = result.current.productsByStepId.get("step-merch")
@@ -215,8 +176,8 @@ describe("useStepProductResolver", () => {
       },
     })
     const products = [
-      makeProduct({ id: "assigned", category: "ticket" }),
-      makeProduct({ id: "unassigned", category: "ticket" }),
+      makeBareProduct({ id: "assigned", category: "ticket" }),
+      makeBareProduct({ id: "unassigned", category: "ticket" }),
     ]
 
     const { result } = renderHook(() =>
@@ -246,8 +207,8 @@ describe("useStepProductResolver", () => {
       },
     })
     const products = [
-      makeProduct({ id: "week-one-product", category: "meal_plan" }),
-      makeProduct({ id: "unassigned-week", category: "meal_plan" }),
+      makeBareProduct({ id: "week-one-product", category: "meal_plan" }),
+      makeBareProduct({ id: "unassigned-week", category: "meal_plan" }),
     ]
 
     const { result } = renderHook(() =>
@@ -269,7 +230,7 @@ describe("useStepProductResolver", () => {
     const { result } = renderHook(() =>
       useStepProductResolver(
         [step],
-        [makeProduct({ id: "unassigned", category: "ticket" })],
+        [makeBareProduct({ id: "unassigned", category: "ticket" })],
       ),
     )
 

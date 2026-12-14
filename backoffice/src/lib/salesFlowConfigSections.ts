@@ -22,6 +22,7 @@ export interface ConfigFieldConfig {
 type FlowOnlyConfigKey =
   | "cross_popup_referrals_enabled"
   | "simplefi_api_key"
+  | "simplefi_webhook_public_key"
   | "simplefi_card_adjustment_pct"
   | "simplefi_crypto_adjustment_pct"
   | "simplefi_pay_in_full_adjustment_pct"
@@ -43,6 +44,13 @@ export const CONFIG_SECTIONS: {
         description:
           "Overrides the popup's SimpleFi account for purchases and payment operations through this flow. Paste with or without the Bearer prefix.",
         kind: "secret",
+      },
+      {
+        key: "simplefi_webhook_public_key",
+        label: "SimpleFi webhook public key",
+        description:
+          "Verifies that payment notifications really come from SimpleFi. Copy it from My account → API in the SimpleFi backoffice, for the same account as the API key. Only used when this flow has its own API key.",
+        kind: "public_key",
       },
     ],
   },

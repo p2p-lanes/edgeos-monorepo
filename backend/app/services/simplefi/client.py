@@ -104,6 +104,10 @@ class SimpleFIClient:
         self.base_url = settings.SIMPLEFI_API_URL
         self.timeout = 20.0
 
+    def _http_client(self) -> httpx.Client:
+        """HTTP client for one SimpleFI call; the single place tests intercept."""
+        return httpx.Client(timeout=self.timeout)
+
     @staticmethod
     def _build_tenant_portal_url(tenant_slug: str) -> str:
         """Build tenant-specific portal URL by prepending tenant slug as subdomain.
@@ -142,7 +146,7 @@ class SimpleFIClient:
         url = f"{self.base_url}{endpoint}"
         headers = {"Authorization": f"Bearer {self.api_key}"}
 
-        with httpx.Client(timeout=self.timeout) as client:
+        with self._http_client() as client:
             response = client.request(method, url, json=json, headers=headers)
             # Never log the response body: provider payloads can contain
             # personal data (buyer emails, names, card metadata).
@@ -410,7 +414,7 @@ class SimpleFIClient:
         """
         url = f"{self.base_url}{endpoint}"
         headers = {"Authorization": f"Bearer {self.api_key}"}
-        with httpx.Client(timeout=self.timeout) as client:
+        with self._http_client() as client:
             response = client.request(method, url, headers=headers)
         logger.info(
             "SimpleFI {} {} -> {}",

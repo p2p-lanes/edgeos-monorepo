@@ -66,15 +66,29 @@ def requires_provider_verification(event_type: object) -> bool:
     )
 
 
-def resolve_simplefi_api_key(db: Session, payment: Payments) -> str | None:
-    """API key of the merchant that created ``payment`` (sales flow, then popup)."""
+def resolve_simplefi_credentials(
+    db: Session, payment: Payments
+) -> tuple[str | None, str | None]:
+    """API key and webhook public key of the account that created ``payment``.
+
+    The sales flow's account wins when it has an API key, else the popup's.
+    The public key always comes from the same place as the API key: a flow
+    that only sets a public key still uses the popup's account, and its key.
+    """
     from app.api.sales_flow.models import SalesFlows
 
     flow = db.get(SalesFlows, payment.sales_flow_id) if payment.sales_flow_id else None
+    if flow is not None and flow.simplefi_api_key:
+        return flow.simplefi_api_key, flow.simplefi_webhook_public_key
     popup = payment.popup
-    return (flow.simplefi_api_key if flow else None) or (
-        popup.simplefi_api_key if popup else None
-    )
+    if popup is None:
+        return None, None
+    return popup.simplefi_api_key, popup.simplefi_webhook_public_key
+
+
+def resolve_simplefi_api_key(db: Session, payment: Payments) -> str | None:
+    """API key of the merchant that created ``payment`` (sales flow, then popup)."""
+    return resolve_simplefi_credentials(db, payment)[0]
 
 
 def api_key_merchant_id(api_key: str) -> str | None:

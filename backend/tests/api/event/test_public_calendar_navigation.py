@@ -86,7 +86,8 @@ def test_default_window_spans_popup(
     assert body["results"][-1]["start_time"].startswith(f"{year}-03-24")
     assert body["meta"]["popup_start_date"].startswith(f"{year}-03-01")
     assert body["meta"]["popup_end_date"].startswith(f"{year}-03-31")
-    assert body["meta"]["popup_ended"] == (status == PopupStatus.ended)
+    # Ended when stored as ended, or when active and past its last day.
+    assert body["meta"]["popup_ended"] == (status == PopupStatus.ended or year == 2020)
     assert body["paging"]["total"] == 6
 
 

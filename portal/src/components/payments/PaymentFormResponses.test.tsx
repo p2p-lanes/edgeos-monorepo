@@ -1,13 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PaymentsService } from "@/client"
+import { renderWithQueryClient } from "@/test/query"
 import { PaymentFormResponses } from "./PaymentFormResponses"
 
 vi.mock("@/client", () => ({
@@ -76,22 +70,14 @@ const original = {
   history: [],
 }
 function mount(inDialog = false, collapsible = false) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
-    <QueryClientProvider client={client}>
-      {inDialog ? (
-        <div role="dialog" aria-label="Purchase details">
-          <PaymentFormResponses
-            paymentId="payment-1"
-            collapsible={collapsible}
-          />
-        </div>
-      ) : (
+  return renderWithQueryClient(
+    inDialog ? (
+      <div role="dialog" aria-label="Purchase details">
         <PaymentFormResponses paymentId="payment-1" collapsible={collapsible} />
-      )}
-    </QueryClientProvider>,
+      </div>
+    ) : (
+      <PaymentFormResponses paymentId="payment-1" collapsible={collapsible} />
+    ),
   )
 }
 afterEach(cleanup)

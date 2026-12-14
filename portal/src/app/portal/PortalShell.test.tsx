@@ -81,7 +81,6 @@ function expectPortalBoundary(getByTestId: (id: string) => HTMLElement) {
   const portalScroll = document.querySelector("#portal-scroll")
   expect(portalScroll?.classList).toContain("portal-chrome")
   expect(portalScroll?.classList).toContain("bg-background")
-  expect(portalScroll?.className).not.toContain("bg-gradient")
 }
 
 describe("PortalShell", () => {

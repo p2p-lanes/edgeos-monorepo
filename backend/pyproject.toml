@@ -42,7 +42,14 @@ dev = [
     "types-passlib<2.0.0.0,>=1.7.7.20240106",
     "coverage<8.0.0,>=7.4.3",
     "testcontainers>=4.14.0",
+    "pytest-xdist>=3.6,<4",
 ]
+
+[tool.pytest.ini_options]
+# With pytest-xdist (-n), keep each file on one worker: tests in a file share
+# fixtures and sometimes build on each other's rows. Each worker starts its own
+# Postgres container, so workers never share data.
+addopts = "--dist loadfile"
 
 [build-system]
 requires = ["hatchling"]

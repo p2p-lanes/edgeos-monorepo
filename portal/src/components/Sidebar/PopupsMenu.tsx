@@ -13,6 +13,7 @@ import type { PopupPublic } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { formatGatheringDate } from "@/helpers/dates"
 import { imageOptimization } from "@/lib/image-optimization"
+import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
 import { DropdownMenuContent, DropdownMenuItem } from "./DropdownMenu"
@@ -135,7 +136,7 @@ const PopupsMenu = () => {
                 >
                   <span className="flex w-full items-center justify-between gap-2">
                     <span className="truncate">{popup.name}</span>
-                    {popup.status === "ended" && (
+                    {isPopupEnded(popup) && (
                       <Badge variant="secondary" className="shrink-0">
                         {t("recap.status_badge")}
                       </Badge>

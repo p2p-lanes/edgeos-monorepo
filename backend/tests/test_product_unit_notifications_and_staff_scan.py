@@ -46,6 +46,15 @@ def _headers(actor, token_type):
 
 
 def test_ownerless_buyer_notifications_and_order_projection(client, db, tenant_a):
+    # The dispatch job scans every popup in the shared database. Send what
+    # other tests left due first, so the counts below cover only this test
+    # whatever ran before it on this worker.
+    with (
+        patch(QR_TARGET, return_value="https://cdn.test/qr.png"),
+        patch(EMAIL_TARGET, return_value=_mock_email_service()),
+    ):
+        asyncio.run(dispatch_checkin_passes(db))
+
     popup = _make_popup(db, tenant_a, start_in_hours=1)
     application_flow_id(db, popup.id)
     buyer = _make_human(db, tenant_a)

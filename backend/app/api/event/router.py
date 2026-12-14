@@ -94,7 +94,7 @@ from app.services.event_itip import (
     gather_event_recipients as _gather_event_recipients,
 )
 from app.services.event_itip import send_event_itip as _send_event_itip
-from app.utils.calendar_date import start_of_day_utc
+from app.utils.calendar_date import end_of_day, start_of_day
 from app.utils.email import email_in
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -561,16 +561,17 @@ def _check_event_within_popup_window(
     *,
     start_time: datetime,
     end_time: datetime,
+    timezone: str | None = None,
 ) -> None:
     """Reject events that fall outside the popup's [start_date, end_date].
 
     Both popup bounds are optional — only enforced when set. Popup dates are
-    calendar days counted from midnight UTC; event times without tzinfo are
-    treated as UTC.
+    calendar days in the gathering's own timezone (``timezone``; UTC when it
+    has none); event times without tzinfo are treated as UTC.
 
     `end_date` is an inclusive calendar day, so events ending anywhere on
-    that day are accepted — i.e. the effective upper bound is
-    `end_date + 1 day`. Used by portal-facing endpoints; backoffice/admin
+    that local day are accepted — i.e. the effective upper bound is the start
+    of the next local day. Used by portal-facing endpoints; backoffice/admin
     paths are not restricted.
     """
     if popup is None:
@@ -583,7 +584,9 @@ def _check_event_within_popup_window(
             return dt.replace(tzinfo=UTC)
         return dt
 
-    if start_bound is not None and _aware(start_time) < start_of_day_utc(start_bound):
+    if start_bound is not None and _aware(start_time) < start_of_day(
+        start_bound, timezone
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -591,9 +594,7 @@ def _check_event_within_popup_window(
                 f"({start_bound.isoformat()})."
             ),
         )
-    if end_bound is not None and _aware(end_time) > start_of_day_utc(
-        end_bound
-    ) + timedelta(days=1):
+    if end_bound is not None and _aware(end_time) > end_of_day(end_bound, timezone):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -987,9 +988,12 @@ def list_public_calendar(
     from app.api.event_settings.crud import event_settings_crud
     from app.api.popup.crud import popups_crud
     from app.api.popup.schemas import PopupStatus
+    from app.api.popup.status import is_popup_ended
     from app.api.track.models import Tracks
 
     popup = popups_crud.get_by_slug(db, popup_slug)
+    # Draft and archived popups stay hidden; a date-ended active popup is
+    # still active underneath, so it keeps its public calendar in recap mode.
     if (
         not popup
         or popup.tenant_id != tenant.id
@@ -1081,7 +1085,7 @@ def list_public_calendar(
             popup_name=popup.name,
             popup_start_date=popup.start_date,
             popup_end_date=popup.end_date,
-            popup_ended=popup.status == PopupStatus.ended,
+            popup_ended=is_popup_ended(popup, timezone=timezone),
             placeholder_url=placeholder_url,
         ),
         paging=Paging(offset=skip, limit=limit, total=total),
@@ -1203,10 +1207,11 @@ async def public_calendar_ics(
     RRULE so the subscription stays in sync.
     """
     from app.api.popup.crud import popups_crud
-    from app.api.popup.schemas import PopupStatus
+    from app.api.popup.status import is_popup_open
 
     popup = popups_crud.get(db, popup_id)
-    if not popup or popup.status != PopupStatus.active:
+    # Active and not past its last day, like the stored status used to say.
+    if not popup or not is_popup_open(popup):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Popup not found"
         )
@@ -3828,7 +3833,10 @@ async def create_portal_event(
     popup = popups_crud.get(db, event_in.popup_id)
     ensure_popup_writable(popup)
     _check_event_within_popup_window(
-        popup, start_time=event_in.start_time, end_time=event_in.end_time
+        popup,
+        start_time=event_in.start_time,
+        end_time=event_in.end_time,
+        timezone=settings.timezone if settings else None,
     )
 
     # Portal events need a physical location: a venue or a custom location.
@@ -3977,6 +3985,7 @@ async def update_portal_event(
             detail="Event status can only be changed through approval or cancellation.",
         )
 
+    from app.api.event_settings.crud import event_settings_crud
     from app.api.popup.crud import popups_crud
 
     popup = popups_crud.get(db, event.popup_id)
@@ -4000,7 +4009,12 @@ async def update_portal_event(
         or event_in.end_time is not None
     )
     if event_in.start_time is not None or event_in.end_time is not None:
-        _check_event_within_popup_window(popup, start_time=new_start, end_time=new_end)
+        _check_event_within_popup_window(
+            popup,
+            start_time=new_start,
+            end_time=new_end,
+            timezone=event_settings_crud.get_popup_timezone(db, event.popup_id),
+        )
     if new_venue_id is not None and timing_or_venue_changed:
         _check_recurrence_conflicts(
             db,

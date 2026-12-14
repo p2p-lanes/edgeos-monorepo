@@ -1,10 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
-import { createElement, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ApplicationPortalPublic, PaymentPortalPublic } from "@/client"
 import { ApplicationsService, PaymentsService } from "@/client"
 import { trackGAApplicationFeePurchase } from "@/lib/google-analytics"
+import { TestQueryProvider } from "@/test/query"
 import { useFeePaymentConfirmation } from "./fee-payment-banner"
 
 vi.mock("@/client", () => ({
@@ -23,13 +22,6 @@ const application = {
   id: "app-1",
   status: "pending_fee",
 } as ApplicationPortalPublic
-
-function wrapper({ children }: { children: ReactNode }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return createElement(QueryClientProvider, { client: queryClient }, children)
-}
 
 describe("useFeePaymentConfirmation GA4", () => {
   beforeEach(() => {
@@ -54,7 +46,7 @@ describe("useFeePaymentConfirmation GA4", () => {
 
     const { result } = renderHook(
       () => useFeePaymentConfirmation(application, true),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
 
     await waitFor(() => expect(result.current.paymentConfirmed).toBe(true))
@@ -79,13 +71,15 @@ describe("useFeePaymentConfirmation GA4", () => {
 
     const { result, unmount } = renderHook(
       () => useFeePaymentConfirmation(application, true),
-      { wrapper },
+      { wrapper: TestQueryProvider },
     )
     await waitFor(() => expect(result.current.paymentConfirmed).toBe(true))
     expect(trackGAApplicationFeePurchase).not.toHaveBeenCalled()
     unmount()
 
-    renderHook(() => useFeePaymentConfirmation(application, false), { wrapper })
+    renderHook(() => useFeePaymentConfirmation(application, false), {
+      wrapper: TestQueryProvider,
+    })
     expect(trackGAApplicationFeePurchase).not.toHaveBeenCalled()
   })
 })

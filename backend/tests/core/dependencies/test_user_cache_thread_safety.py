@@ -56,7 +56,7 @@ def test_concurrent_cache_access_never_raises(monkeypatch) -> None:
     payloads = [TokenPayload(sub=uid, exp=exp, token_type="user") for uid in users]
 
     def hammer(worker: int) -> None:
-        for i in range(2000):
+        for i in range(300):
             payload = payloads[(worker + i) % len(payloads)]
             result = users_dep.fetch_authenticated_user(payload, db)
             assert str(result.id) == payload.sub

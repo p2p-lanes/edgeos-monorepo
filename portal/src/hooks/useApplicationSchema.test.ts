@@ -1,9 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { createElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { FormFieldsService } from "@/client"
+import { TestQueryProvider } from "@/test/query"
 import { useApplicationSchema } from "./useApplicationSchema"
 
 vi.mock("@/client", () => ({
@@ -16,13 +14,6 @@ vi.mock("@/client", () => ({
   },
 }))
 
-function wrapper({ children }: { children: ReactNode }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return createElement(QueryClientProvider, { client: queryClient }, children)
-}
-
 describe("useApplicationSchema", () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -31,7 +22,9 @@ describe("useApplicationSchema", () => {
       FormFieldsService.getPortalApplicationSchema,
     )
 
-    renderHook(() => useApplicationSchema("popup-1"), { wrapper })
+    renderHook(() => useApplicationSchema("popup-1"), {
+      wrapper: TestQueryProvider,
+    })
 
     await waitFor(() => {
       expect(getPortalApplicationSchema).toHaveBeenCalledWith({
@@ -45,7 +38,9 @@ describe("useApplicationSchema", () => {
       FormFieldsService.getPortalApplicationSchema,
     )
 
-    renderHook(() => useApplicationSchema("popup-1", "flow-vip"), { wrapper })
+    renderHook(() => useApplicationSchema("popup-1", "flow-vip"), {
+      wrapper: TestQueryProvider,
+    })
 
     await waitFor(() => {
       expect(getPortalApplicationSchema).toHaveBeenCalledWith({
@@ -60,7 +55,9 @@ describe("useApplicationSchema", () => {
       FormFieldsService.getPortalApplicationSchema,
     )
 
-    renderHook(() => useApplicationSchema("popup-1", null), { wrapper })
+    renderHook(() => useApplicationSchema("popup-1", null), {
+      wrapper: TestQueryProvider,
+    })
 
     expect(getPortalApplicationSchema).not.toHaveBeenCalled()
   })

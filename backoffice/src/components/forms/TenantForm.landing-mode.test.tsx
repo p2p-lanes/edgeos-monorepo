@@ -54,7 +54,11 @@ vi.mock("@/components/ui/image-upload", () => ({
   ImageUpload: () => null,
 }))
 
-import { PopupsService, TenantsService } from "@/client"
+import {
+  type ListModel_PopupAdmin_,
+  PopupsService,
+  TenantsService,
+} from "@/client"
 import { TenantForm } from "./TenantForm"
 
 const mockListPopups = vi.mocked(PopupsService.listPopups)
@@ -82,16 +86,16 @@ const TENANT_WITH_INACTIVE_DOMAIN = {
   custom_domain_active: false,
 }
 
-function makePopupResult(count: number, status = "active") {
+function makePopupResult(count: number): ListModel_PopupAdmin_ {
   return {
     results: Array.from({ length: count }, (_, i) => ({
       id: `popup-${i}`,
       name: `Popup ${i}`,
       slug: `popup-${i}`,
       tenant_id: "tenant-1",
-      status,
+      status: "active",
     })),
-    total: count,
+    paging: { offset: 0, limit: 100, total: count },
   }
 }
 
@@ -113,11 +117,7 @@ describe("TenantForm — landing_mode toggle", () => {
     // Reset to superadmin for each test
     mockUseAuth.mockReturnValue({ isSuperadmin: true })
     // Default: one active popup (no warning)
-    mockListPopups.mockResolvedValue(
-      makePopupResult(1) as Awaited<
-        ReturnType<typeof PopupsService.listPopups>
-      >,
-    )
+    mockListPopups.mockResolvedValue(makePopupResult(1))
   })
 
   // BK-1: toggle disabled when domain is inactive
@@ -163,11 +163,7 @@ describe("TenantForm — landing_mode toggle", () => {
   // BK-3: warning shown when >1 active popup and toggle flipped to checkout
   it("BK-3: shows warning when flipped to checkout and >1 active popup", async () => {
     const user = userEvent.setup()
-    mockListPopups.mockResolvedValue(
-      makePopupResult(3) as Awaited<
-        ReturnType<typeof PopupsService.listPopups>
-      >,
-    )
+    mockListPopups.mockResolvedValue(makePopupResult(3))
 
     render(
       <TenantForm

@@ -15,6 +15,7 @@ import { useApplicationsQuery } from "@/hooks/useGetApplications"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
 import { useInitialQueryResolution } from "@/lib/initial-query-resolution"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
 import { useFileUpload } from "../events/lib/useFileUpload"
@@ -182,7 +183,7 @@ export default function FormPage() {
   }, [city, router])
 
   useEffect(() => {
-    if (city?.status === "ended") {
+    if (city && isPopupEnded(city)) {
       router.replace(`/portal/${city.slug}`)
     }
   }, [city, router])
@@ -215,7 +216,7 @@ export default function FormPage() {
     return <Loader />
   }
 
-  if (city.status === "ended") {
+  if (isPopupEnded(city)) {
     return <Loader />
   }
 

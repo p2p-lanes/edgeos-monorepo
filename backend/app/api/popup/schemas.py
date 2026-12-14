@@ -19,6 +19,7 @@ from app.api.shared.enums import (
     derive_checkout_mode,
 )
 from app.core.config import settings
+from app.services.simplefi.signature import SimpleFiWebhookPublicKey
 from app.utils.calendar_date import CalendarDate
 from app.utils.utils import slugify
 
@@ -296,6 +297,7 @@ class PopupBase(SQLModel):
     blog_url: str | None = None
     twitter_url: str | None = None
     simplefi_api_key: str | None = None
+    simplefi_webhook_public_key: str | None = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None,
         ge=-99,
@@ -522,6 +524,7 @@ class PopupCreate(SQLModel):
     blog_url: str | None = None
     twitter_url: str | None = None
     simplefi_api_key: str | None = None
+    simplefi_webhook_public_key: SimpleFiWebhookPublicKey = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None, ge=-99, le=100, max_digits=5, decimal_places=2
     )
@@ -665,6 +668,7 @@ class PopupUpdate(SQLModel):
     blog_url: str | None = None
     twitter_url: str | None = None
     simplefi_api_key: str | None = None
+    simplefi_webhook_public_key: SimpleFiWebhookPublicKey = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None, ge=-99, le=100, max_digits=5, decimal_places=2
     )
@@ -836,6 +840,10 @@ class PopupPublic(SQLModel):
     location: str | None = None
     slug: str
     status: PopupStatus = PopupStatus.draft
+    # Read-only: ``status`` with ``active`` read as ``ended`` once the last day
+    # is over in the gathering's timezone (app.api.popup.status). Use it for
+    # recap/read-only behavior; ``status`` stays the stored, editable value.
+    effective_status: PopupStatus | None = None
     sale_type: SaleType = SaleType.application
     checkout_mode: CheckoutMode = CheckoutMode.pass_system
     # What the gathering's doors do, which `sale_type` cannot say once a
@@ -846,6 +854,10 @@ class PopupPublic(SQLModel):
     sells_directly: bool = False
     start_date: date | None = None
     end_date: date | None = None
+    # Read-only: the IANA timezone the gathering's calendar days are read in
+    # (its event settings, UTC when unset). Stamped by the portal popup
+    # endpoints; null where a payload does not stamp it.
+    timezone: str | None = None
     image_url: str | None = None
     icon_url: str | None = None
     express_checkout_background: str | None = None
@@ -912,6 +924,10 @@ class PopupAdmin(PopupBase):
     """Admin popup schema — all fields including sensitive ones."""
 
     id: uuid.UUID
+    # Read-only: ``status`` with ``active`` read as ``ended`` once the last day
+    # is over in the gathering's timezone (app.api.popup.status). Use it for
+    # recap/read-only behavior; ``status`` stays the stored, editable value.
+    effective_status: PopupStatus | None = None
     # Same derived pair the portal reads, so the backoffice list can say what
     # a gathering actually does instead of echoing a column nothing honours.
     takes_applications: bool = True

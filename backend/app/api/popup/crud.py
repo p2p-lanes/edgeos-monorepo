@@ -1,5 +1,6 @@
 import secrets
-from datetime import UTC, datetime
+import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import case
@@ -8,6 +9,11 @@ from sqlmodel import Session, select
 
 from app.api.popup.models import Popups
 from app.api.popup.schemas import PopupCreate, PopupStatus, PopupUpdate
+from app.api.popup.status import (
+    popup_ended_clause,
+    popup_open_clause,
+    popup_past_last_day_clause,
+)
 from app.api.shared.crud import BaseCRUD
 
 
@@ -94,10 +100,8 @@ class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
     ) -> Any:
         if sort_by:
             return super()._apply_sorting(statement, sort_by, sort_order)
-        active_first = case(
-            (Popups.status == PopupStatus.active, 0),  # ty: ignore[invalid-argument-type]
-            else_=1,
-        )
+        # Open gatherings first; one past its last day sorts with the ended.
+        active_first = case((popup_open_clause(), 0), else_=1)
         return statement.order_by(
             active_first,
             Popups.start_date.desc().nulls_last(),  # type: ignore[attr-defined]
@@ -124,19 +128,62 @@ class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
         )
         return list(session.exec(statement).all())
 
+    def list_portal_popups(
+        self,
+        session: Session,
+        *,
+        ended: bool,
+        limit: int = 100,
+        now: datetime | None = None,
+    ) -> list[Popups]:
+        """Portal-visible popups that are open (``ended=False``) or ended.
+
+        Ended is ``app.api.popup.status.is_popup_ended``: stored as ended, or
+        active and past its last day. ``session`` is the caller's
+        tenant-scoped session, which keeps the list inside its tenant.
+        """
+        clause = popup_ended_clause(now) if ended else popup_open_clause(now)
+        statement = select(Popups).where(
+            Popups.visible_in_portal == True,  # noqa: E712
+            clause,
+        )
+        statement = self._apply_sorting(statement).limit(limit)
+        return list(session.exec(statement).all())
+
+    def list_open_popups(
+        self,
+        session: Session,
+        *,
+        tenant_id: uuid.UUID,
+        limit: int = 100,
+        now: datetime | None = None,
+    ) -> list[Popups]:
+        """A tenant's open popups: active and not past their last day.
+
+        Filters on ``tenant_id`` explicitly because the public caller's
+        session is not tenant-scoped.
+        """
+        statement = select(Popups).where(
+            Popups.tenant_id == tenant_id,  # type: ignore[arg-type]
+            popup_open_clause(now),
+        )
+        statement = self._apply_sorting(statement).limit(limit)
+        return list(session.exec(statement).all())
+
     def list_active_past_end_date(
         self, session: Session, now: datetime
     ) -> list[Popups]:
-        """Active popups whose end_date is in the past — due to transition to ended.
+        """Active popups whose last day is over: effectively ended, still
+        stored as active.
 
-        ``end_date`` is a calendar day; the popup counts as past it from
-        midnight UTC at the start of that day (``end_date <= now``'s UTC day).
+        Uses ``app.api.popup.status.popup_past_last_day_clause``, the SQL form
+        of ``is_popup_past_last_day`` (``end_date`` is an inclusive calendar
+        day in the gathering's own timezone, UTC when it has none). Only the
+        optional ended-transition job reads this, to persist the status.
         """
-        today_utc = now.astimezone(UTC).date() if now.tzinfo else now.date()
         statement = select(Popups).where(
-            Popups.status == PopupStatus.active,
-            Popups.end_date.is_not(None),  # type: ignore[union-attr]
-            Popups.end_date <= today_utc,  # type: ignore[operator]
+            Popups.status == PopupStatus.active,  # ty: ignore[invalid-argument-type]
+            popup_past_last_day_clause(now),
         )
         return list(session.exec(statement).all())
 

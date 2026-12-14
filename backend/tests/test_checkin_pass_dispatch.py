@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from sqlmodel import Session
 
 from app.api.application.models import Applications
@@ -148,8 +149,11 @@ def _make_due_popup_with_tickets(
     *,
     n_tickets: int = 1,
     start_in_hours: float = 1.0,
+    end_in_days: float | None = 30,
 ) -> tuple[Popups, Humans, list[AttendeeProducts]]:
-    popup = _make_popup(db, tenant, start_in_hours=start_in_hours)
+    popup = _make_popup(
+        db, tenant, start_in_hours=start_in_hours, end_in_days=end_in_days
+    )
     human = _make_human(db, tenant)
     product = _make_product(
         db,
@@ -190,6 +194,21 @@ def _mock_email_service() -> MagicMock:
 
 def _run(db: Session) -> dict:
     return asyncio.run(dispatch_checkin_passes(db))
+
+
+@pytest.fixture(autouse=True)
+def _nothing_else_due(db: Session) -> None:
+    """Dispatch what other tests left due, so counts here cover only this test.
+
+    The job scans every popup in the shared database. Which other tests ran
+    before this file depends on ordering and, under pytest-xdist, on the
+    worker, so the summary counts would otherwise vary with the run.
+    """
+    with (
+        patch(QR_TARGET, return_value="https://cdn.test/qr.png"),
+        patch(EMAIL_TARGET, return_value=_mock_email_service()),
+    ):
+        _run(db)
 
 
 # ---------------------------------------------------------------------------
@@ -269,6 +288,41 @@ def test_dispatch_sends_after_event_started(db: Session, tenant_a: Tenants) -> N
 
     assert summary["emails_sent"] == 1
     email_service.send_check_in_pass.assert_awaited_once()
+
+
+def test_dispatch_still_sends_on_the_last_day(db: Session, tenant_a: Tenants) -> None:
+    # end_date is inclusive: tickets bought on the gathering's last day still
+    # get their pass.
+    _make_due_popup_with_tickets(
+        db, tenant_a, n_tickets=1, start_in_hours=-72, end_in_days=0
+    )
+    email_service = _mock_email_service()
+
+    with (
+        patch(QR_TARGET, return_value="https://cdn.test/qr.png"),
+        patch(EMAIL_TARGET, return_value=email_service),
+    ):
+        summary = _run(db)
+
+    assert summary["emails_sent"] == 1
+
+
+def test_dispatch_skips_a_gathering_that_ended_yesterday(
+    db: Session, tenant_a: Tenants
+) -> None:
+    _make_due_popup_with_tickets(
+        db, tenant_a, n_tickets=1, start_in_hours=-72, end_in_days=-1
+    )
+    email_service = _mock_email_service()
+
+    with (
+        patch(QR_TARGET, return_value="https://cdn.test/qr.png"),
+        patch(EMAIL_TARGET, return_value=email_service),
+    ):
+        summary = _run(db)
+
+    assert summary["emails_sent"] == 0
+    email_service.send_check_in_pass.assert_not_awaited()
 
 
 def test_dispatch_excludes_allocated_non_ticket_units(

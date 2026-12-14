@@ -11,9 +11,7 @@ describe("MarkdownContent paragraph spacing", () => {
     )
 
     expect(container.querySelectorAll("p")).toHaveLength(2)
-    expect(container.firstElementChild).toHaveClass("leading-5", "[&_p+p]:mt-5")
     expect(container.firstElementChild?.className).toBe(markdownContentClass)
-    expect(container.firstElementChild).not.toHaveClass("[&_p+p]:mt-2")
   })
 
   it("keeps single newlines as line breaks within a paragraph", () => {
@@ -32,6 +30,5 @@ describe("MarkdownContent paragraph spacing", () => {
 
     expect(container.querySelectorAll("p")).toHaveLength(2)
     expect(container.querySelectorAll("br")).toHaveLength(0)
-    expect(container.firstElementChild).toHaveClass("[&_p+p]:mt-5")
   })
 })

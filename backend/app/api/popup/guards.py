@@ -12,6 +12,7 @@ from sqlmodel import Session
 
 from app.api.popup.models import Popups
 from app.api.popup.schemas import PopupStatus
+from app.api.popup.status import is_popup_ended
 from app.core.security import TokenPayload, get_token_payload
 
 # Convenience annotation so portal routes can receive the resolved token
@@ -22,8 +23,24 @@ CallerToken = Annotated[TokenPayload, Depends(get_token_payload)]
 def ensure_popup_writable(popup: Popups | None) -> None:
     """Reject portal mutations on ended popups (recap mode is read-only).
 
-    Applies to both portal JWT humans and API-key callers, which share the
+    Ended means ``is_popup_ended``: stored as ended, or active and past its
+    last day in its own timezone. Applies to both portal JWT humans and API-key callers, which share the
     same ``/portal`` endpoints. Backoffice/admin endpoints stay writable.
+    """
+    if popup is not None and is_popup_ended(popup):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This popup has ended and is read-only.",
+        )
+
+
+def ensure_popup_takes_attendance(popup: Popups | None) -> None:
+    """Reject event check-ins on a popup an organizer closed (``status = ended``).
+
+    Narrower than ``ensure_popup_writable`` on purpose: a popup that is only
+    past its last day keeps taking attendance, and each event's own check-in
+    window decides. An event on the last day can run, or keep its check-in
+    window open, past local midnight, when the popup already reads as ended.
     """
     if popup is not None and popup.status == PopupStatus.ended:
         raise HTTPException(
@@ -40,7 +57,7 @@ def ensure_popup_link_active(popup: Popups | None) -> None:
     so its preview and redemption both fail. ``no-store`` keeps a browser from
     caching the 410 if the popup is later reactivated.
     """
-    if popup is not None and popup.status == PopupStatus.ended:
+    if popup is not None and is_popup_ended(popup):
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
             detail="This popup has ended and this link is no longer available.",

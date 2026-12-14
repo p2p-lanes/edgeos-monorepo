@@ -234,7 +234,9 @@ export function SalesFlowForm({
             field.kind,
             field.key === "simplefi_api_key"
               ? normalizeSimpleFiApiKey(value.config[field.key])
-              : value.config[field.key],
+              : field.kind === "public_key"
+                ? value.config[field.key].trim()
+                : value.config[field.key],
           ),
         ]),
       )
@@ -611,6 +613,11 @@ export function SalesFlowForm({
                                 fieldConfig.key as keyof SalesFlowPublic
                               ],
                             )}
+                            hasApiKey={
+                              (config as Record<string, string>)
+                                .simplefi_api_key !== "" ||
+                              Boolean(defaultValues?.simplefi_api_key)
+                            }
                           />
                         )}
                       </form.Field>

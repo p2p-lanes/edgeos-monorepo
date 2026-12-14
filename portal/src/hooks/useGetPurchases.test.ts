@@ -1,9 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
-import { createElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApplicationsService } from "@/client"
+import { TestQueryProvider } from "@/test/query"
 import { usePurchasesQuery } from "./useGetPurchases"
 
 vi.mock("@/client", () => ({
@@ -15,13 +13,6 @@ vi.mock("@/client", () => ({
 vi.mock("@/hooks/useIsAuthenticated", () => ({
   useIsAuthenticated: () => true,
 }))
-
-function wrapper({ children }: { children: ReactNode }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return createElement(QueryClientProvider, { client: queryClient }, children)
-}
 
 describe("usePurchasesQuery", () => {
   beforeEach(() => vi.clearAllMocks())
@@ -49,7 +40,7 @@ describe("usePurchasesQuery", () => {
     vi.mocked(ApplicationsService.getMyPurchases).mockResolvedValue(purchases)
 
     const { result } = renderHook(() => usePurchasesQuery("popup-1"), {
-      wrapper,
+      wrapper: TestQueryProvider,
     })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -61,7 +52,7 @@ describe("usePurchasesQuery", () => {
   })
 
   it("does not query without a popup", () => {
-    renderHook(() => usePurchasesQuery(null), { wrapper })
+    renderHook(() => usePurchasesQuery(null), { wrapper: TestQueryProvider })
 
     expect(ApplicationsService.getMyPurchases).not.toHaveBeenCalled()
   })

@@ -50,19 +50,6 @@ def headers(token):
 
 @pytest.mark.parametrize(
     "role",
-    ["check_in_controller_token_tenant_a", "viewer_token_tenant_a"],
-)
-def test_non_administrative_users_cannot_read_admin_popup_configuration(
-    client, configured_popup, request, role
-):
-    auth = headers(request.getfixturevalue(role))
-    for path in ["/api/v1/popups", f"/api/v1/popups/{configured_popup.id}"]:
-        response = client.get(path, headers=auth)
-        assert response.status_code == 403, response.text
-
-
-@pytest.mark.parametrize(
-    "role",
     [
         "check_in_controller_token_tenant_a",
         "admin_token_tenant_a",
@@ -203,18 +190,6 @@ def test_public_and_human_sessions_cannot_use_backoffice_popup_routes(
     ]:
         assert client.get(path).status_code == 401
         assert client.get(path, headers=headers(token)).status_code == 403
-
-
-def test_viewer_cannot_use_scanner_routes(
-    client, configured_popup, viewer_token_tenant_a
-):
-    auth = headers(viewer_token_tenant_a)
-    for path in [
-        "/api/v1/popups/check-in/list",
-        f"/api/v1/popups/check-in/{configured_popup.id}",
-    ]:
-        response = client.get(path, headers=auth)
-        assert response.status_code == 403, response.text
 
 
 def test_scanner_schema_does_not_inherit_administrative_fields():

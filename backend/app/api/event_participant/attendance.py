@@ -246,9 +246,9 @@ def _ensure_event_takes_attendance(db: Session, event) -> None:
     """The event-level gates a mark shares with the QR."""
     from app.api.event_settings.crud import event_settings_crud
     from app.api.popup.crud import popups_crud
-    from app.api.popup.guards import ensure_popup_writable
+    from app.api.popup.guards import ensure_popup_takes_attendance
 
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_takes_attendance(popups_crud.get(db, event.popup_id))
     settings = event_settings_crud.get_by_popup_id(db, event.popup_id)
     if settings and not settings.event_enabled:
         raise reject(
@@ -346,9 +346,9 @@ def manual_void(
     a mark made in any mode must stay correctable while the window is open.
     """
     from app.api.popup.crud import popups_crud
-    from app.api.popup.guards import ensure_popup_writable
+    from app.api.popup.guards import ensure_popup_takes_attendance
 
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_takes_attendance(popups_crud.get(db, event.popup_id))
     occ = resolve_attendance_occurrence(event, occurrence_start)
     if not reason.strip():
         raise reject(

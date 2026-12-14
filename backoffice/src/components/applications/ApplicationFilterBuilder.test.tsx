@@ -45,20 +45,16 @@ describe("application reviewer filters", () => {
     expect(
       screen.queryByRole("option", { name: "Strong no by" }),
     ).not.toBeInTheDocument()
-    await user.click(
-      screen.getByRole("option", { name: "Review vote", exact: true }),
-    )
+    await user.click(screen.getByRole("option", { name: "Review vote" }))
     await user.click(screen.getAllByRole("combobox")[3])
-    await user.click(screen.getByRole("option", { name: label, exact: true }))
+    await user.click(screen.getByRole("option", { name: label }))
     expect(onChange).toHaveBeenLastCalledWith("all", [
       { field: "review_decision", op: "eq", value: vote },
     ])
 
     await user.click(screen.getByRole("button", { name: "Add filter" }))
     await user.click(screen.getAllByRole("combobox")[4])
-    await user.click(
-      screen.getByRole("option", { name: "Reviewed by", exact: true }),
-    )
+    await user.click(screen.getByRole("option", { name: "Reviewed by" }))
     await user.click(screen.getAllByRole("combobox")[6])
     await user.click(screen.getByRole("option", { name: "Sophie" }))
     const expected = [

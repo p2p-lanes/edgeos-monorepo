@@ -1,14 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
+import { ApplicationsService } from "@/client"
+import { renderWithQueryClient } from "@/test/query"
 import { PopupCheckoutContent } from "./PopupCheckoutContent"
-
-function renderWithClient(ui: ReactNode) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
-}
 
 const mockReplace = vi.fn()
 const mockUseQueryClient = vi.fn()
@@ -215,7 +209,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       isLoading: false,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -251,7 +245,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       isLoading: false,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -281,7 +275,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       isLoading: false,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -304,7 +298,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       setCheckoutState,
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={directPopup as never}
         background={{ className: "bg" }}
@@ -332,7 +326,7 @@ describe("PopupCheckoutContent application schema gating", () => {
     })
     mockGetRelevantApplication.mockReturnValue({ status: "in review" })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -364,7 +358,7 @@ describe("PopupCheckoutContent application schema gating", () => {
       status: "approved",
     })
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={directPopup as never}
         background={{ className: "bg" }}
@@ -401,7 +395,7 @@ describe("PopupCheckoutContent application schema gating", () => {
           },
     )
 
-    renderWithClient(
+    renderWithQueryClient(
       <PopupCheckoutContent
         popup={popup as never}
         background={{ className: "bg" }}
@@ -423,5 +417,173 @@ describe("PopupCheckoutContent application schema gating", () => {
     expect(mockUseCheckoutState).toHaveBeenCalledWith(
       expect.objectContaining({ salesFlowId: "flow-selected" }),
     )
+  })
+
+  describe("existing application status on referral and invite links", () => {
+    const schema = { base_fields: {}, custom_fields: {}, sections: [] }
+
+    function mockCheckoutState(checkoutState: string) {
+      const setCheckoutState = vi.fn()
+      const joinGroupAsApplicant = vi.fn()
+      mockUseCheckoutState.mockReturnValue({
+        checkoutState,
+        isSubmitting: false,
+        errorMessage: null,
+        handleSubmit: vi.fn(),
+        setCheckoutState,
+        joinGroupAsApplicant,
+      })
+      return { setCheckoutState, joinGroupAsApplicant }
+    }
+
+    beforeEach(() => {
+      mockUseApplicationSchema.mockReturnValue({
+        data: schema,
+        isLoading: false,
+      })
+    })
+
+    it.each([
+      ["referral", { referralId: "referral-1", salesFlowId: "flow-main" }],
+      ["auto-approve invite", { inviteId: "invite-1" }],
+    ])("keeps an in-review applicant arriving by %s out of the passes step", (_label, linkProps) => {
+      mockGetRelevantApplication.mockReturnValue({
+        id: "application-1",
+        sales_flow_id: "flow-main",
+        status: "in review",
+      })
+      const { setCheckoutState } = mockCheckoutState("form")
+
+      renderWithQueryClient(
+        <PopupCheckoutContent
+          popup={popup as never}
+          background={{ className: "bg" }}
+          requiresManualApproval={false}
+          {...linkProps}
+        />,
+      )
+
+      expect(setCheckoutState).toHaveBeenCalledWith("application_pending")
+      expect(setCheckoutState).not.toHaveBeenCalledWith("passes")
+    })
+
+    it.each([
+      ["rejected", "application_blocked"],
+      ["withdrawn", "application_blocked"],
+      ["pending_fee", "application_pending"],
+      ["accepted", "passes"],
+    ])("routes an existing %s application to %s", (status, expected) => {
+      mockGetRelevantApplication.mockReturnValue({
+        id: "application-1",
+        sales_flow_id: "flow-main",
+        status,
+      })
+      const { setCheckoutState } = mockCheckoutState("form")
+
+      renderWithQueryClient(
+        <PopupCheckoutContent
+          popup={popup as never}
+          background={{ className: "bg" }}
+          referralId="referral-1"
+          salesFlowId="flow-main"
+        />,
+      )
+
+      expect(setCheckoutState).toHaveBeenCalledWith(expected)
+    })
+
+    it("joins an auto-approve group instead of opening passes for an in-review applicant", async () => {
+      vi.mocked(ApplicationsService.getMyParticipation).mockResolvedValue({
+        type: "applicant",
+      } as never)
+      mockGetRelevantApplication.mockReturnValue({
+        id: "application-1",
+        sales_flow_id: "flow-main",
+        status: "in review",
+        group_id: null,
+      })
+      const { setCheckoutState, joinGroupAsApplicant } =
+        mockCheckoutState("form")
+
+      renderWithQueryClient(
+        <PopupCheckoutContent
+          popup={popup as never}
+          background={{ className: "bg" }}
+          groupId="group-1"
+          salesFlowId="flow-main"
+        />,
+      )
+
+      await waitFor(() => expect(joinGroupAsApplicant).toHaveBeenCalledOnce())
+      expect(setCheckoutState).not.toHaveBeenCalledWith("passes")
+    })
+
+    it.each([
+      ["application_pending", "checkout.application_pending_title"],
+      ["application_blocked", "checkout.application_blocked_title"],
+    ])("renders the %s screen without products", (checkoutState, title) => {
+      mockGetRelevantApplication.mockReturnValue({
+        id: "application-1",
+        sales_flow_id: "flow-main",
+        status:
+          checkoutState === "application_pending" ? "in review" : "rejected",
+      })
+      mockCheckoutState(checkoutState)
+
+      renderWithQueryClient(
+        <PopupCheckoutContent
+          popup={popup as never}
+          background={{ className: "bg" }}
+          referralId="referral-1"
+          salesFlowId="flow-main"
+        />,
+      )
+
+      expect(screen.getByText(title)).toBeTruthy()
+      expect(screen.queryByText("passes-flow")).toBeNull()
+    })
+
+    it("does not render products for a non-accepted application even on the passes step", () => {
+      mockGetRelevantApplication.mockReturnValue({
+        id: "application-1",
+        sales_flow_id: "flow-main",
+        status: "in review",
+      })
+      mockCheckoutState("passes")
+
+      renderWithQueryClient(
+        <PopupCheckoutContent
+          popup={popup as never}
+          background={{ className: "bg" }}
+          referralId="referral-1"
+          salesFlowId="flow-main"
+        />,
+      )
+
+      expect(
+        screen.getByText("checkout.application_pending_title"),
+      ).toBeTruthy()
+      expect(screen.queryByText("passes-flow")).toBeNull()
+    })
+
+    it("renders products for an accepted application on the passes step", () => {
+      mockGetRelevantApplication.mockReturnValue({
+        id: "application-1",
+        sales_flow_id: "flow-main",
+        status: "accepted",
+      })
+      mockCheckoutState("passes")
+
+      renderWithQueryClient(
+        <PopupCheckoutContent
+          popup={popup as never}
+          background={{ className: "bg" }}
+          referralId="referral-1"
+          salesFlowId="flow-main"
+        />,
+      )
+
+      expect(screen.getByText("passes-flow")).toBeTruthy()
+    })
   })
 })

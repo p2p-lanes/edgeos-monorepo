@@ -47,7 +47,11 @@ export function ShopCheckoutContent({
   const { getRelevantApplication } = useApplication()
   const currentApplication = getRelevantApplication(applicationFlow?.id)
   const isApplicationApproved = currentApplication?.status === "accepted"
+  // A ticket opens the primary flow only for holders without an application
+  // of their own on it. An application under review or rejected would be the
+  // one checkout pays with, and payment refuses anything not accepted.
   const ticketHasPrimaryFlowAccess =
+    (!currentApplication || isApplicationApproved) &&
     primaryFlowQuery.data?.flow_slug === canonicalSlug &&
     popupAccess.state === "allowed" &&
     (popupAccess.source === "attendee" || popupAccess.source === "payment")

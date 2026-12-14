@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { SalesFlowsService } from "@/client"
+import { renderWithQueryClient } from "@/test/query"
 import { UpsaleFlowsPanel } from "./UpsaleFlowsPanel"
 
 vi.mock("@/client", () => ({
@@ -21,15 +21,6 @@ vi.mock("next/link", () => ({
   ),
 }))
 
-function renderWithClient(ui: ReactNode) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
-  )
-}
-
 describe("UpsaleFlowsPanel", () => {
   it("renders nothing while there are no eligible upsale flows", async () => {
     vi.mocked(SalesFlowsService.listPortalUpsaleFlows).mockResolvedValue({
@@ -37,7 +28,7 @@ describe("UpsaleFlowsPanel", () => {
       paging: { offset: 0, limit: 0, total: 0 },
     } as never)
 
-    const { container } = renderWithClient(
+    const { container } = renderWithQueryClient(
       <UpsaleFlowsPanel popupSlug="my-event" popupId="popup-1" />,
     )
 
@@ -55,7 +46,7 @@ describe("UpsaleFlowsPanel", () => {
       paging: { offset: 0, limit: 1, total: 1 },
     } as never)
 
-    renderWithClient(
+    renderWithQueryClient(
       <UpsaleFlowsPanel popupSlug="my-event" popupId="popup-1" />,
     )
 

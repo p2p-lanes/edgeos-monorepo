@@ -289,6 +289,8 @@
     "success": "Skráning tókst!",
     "application_pending_title": "Umsókn í yfirferð",
     "application_pending_description": "Umsóknin þín var send inn. Skipuleggjandi þarf að samþykkja hana áður en þú getur valið vörur.",
+    "application_blocked_title": "Umsókn ekki virk",
+    "application_blocked_description": "Umsóknin þín var ekki samþykkt eða hefur verið dregin til baka, svo þú getur ekki valið vörur með henni. Hafðu samband við skipuleggjendur ef þú telur þetta vera mistök.",
     "loading_passes": "Hleður pössunum þínum...",
     "send_code": "Senda kóða",
     "verify_code": "Staðfesta kóða",

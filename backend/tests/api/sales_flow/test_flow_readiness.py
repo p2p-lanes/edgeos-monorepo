@@ -328,3 +328,127 @@ class TestReadinessEndpoint:
         )
 
         assert resp.status_code == 403, resp.text
+
+
+class TestReadinessQueryCount:
+    """The flow list reads readiness for every flow of a popup at once, so
+    the work behind it must not grow with the number of flows."""
+
+    @staticmethod
+    def _configure_flow(db: Session, popup: Popups, index: int) -> None:
+        from app.api.accommodation.constants import ACCOMMODATION_STEP_TEMPLATE
+        from app.api.approval_strategy.models import ApprovalStrategies
+        from app.api.approval_strategy.schemas import ApprovalStrategyType
+        from app.api.form_field.models import FormFields
+
+        flow = _make_flow(
+            db,
+            popup,
+            flow_type="application" if index % 2 == 0 else "direct",
+            visibility="direct_url_only" if index % 3 == 0 else "portal_listed",
+        )
+        _make_step(db, popup, flow)
+        accommodation = _make_step(db, popup, flow, category=None)
+        accommodation.template = ACCOMMODATION_STEP_TEMPLATE
+        db.add(accommodation)
+        section = FormSections(
+            tenant_id=popup.tenant_id,
+            popup_id=popup.id,
+            sales_flow_id=flow.id,
+            label="Profile",
+        )
+        db.add(section)
+        db.flush()
+        _make_base_field(db, popup, flow, section_id=section.id)
+        db.add(
+            FormFields(
+                tenant_id=popup.tenant_id,
+                popup_id=popup.id,
+                sales_flow_id=flow.id,
+                section_id=section.id,
+                name=f"custom_{index}",
+                label="Custom",
+            )
+        )
+        if index % 4 == 0:
+            db.add(
+                ApprovalStrategies(
+                    tenant_id=popup.tenant_id,
+                    popup_id=popup.id,
+                    sales_flow_id=flow.id,
+                    strategy_type=ApprovalStrategyType.THRESHOLD,
+                )
+            )
+        db.commit()
+
+    def _count_queries(
+        self,
+        client: TestClient,
+        db: Session,
+        tenant: Tenants,
+        token: str,
+        flow_count: int,
+    ) -> tuple[int, list[dict]]:
+        from sqlalchemy import event
+        from sqlalchemy.engine import Engine
+
+        popup = _make_popup(db, tenant)
+        _make_product(db, popup)
+        for index in range(flow_count):
+            self._configure_flow(db, popup, index)
+
+        headers = {"Authorization": f"Bearer {token}"}
+        params = {"popup_id": str(popup.id)}
+        # Unmeasured first call: per-process caches (auth, tenant
+        # credentials) warm up once and would skew whichever run goes first.
+        assert client.get(
+            "/api/v1/sales-flows/readiness", headers=headers, params=params
+        ).is_success
+
+        statements: list[str] = []
+
+        def record(_conn, _cursor, statement, _params, _context, _executemany):
+            if statement.lstrip().lower().startswith("select"):
+                statements.append(statement)
+
+        event.listen(Engine, "before_cursor_execute", record)
+        try:
+            resp = client.get(
+                "/api/v1/sales-flows/readiness", headers=headers, params=params
+            )
+        finally:
+            event.remove(Engine, "before_cursor_execute", record)
+
+        assert resp.status_code == 200, resp.text
+        assert len(resp.json()) == flow_count
+        return len(statements), resp.json()
+
+    def test_query_count_does_not_grow_with_the_number_of_flows(
+        self, client: TestClient, db: Session, tenant_a: Tenants, admin_token_tenant_a
+    ) -> None:
+        few, _ = self._count_queries(client, db, tenant_a, admin_token_tenant_a, 2)
+        many, rows = self._count_queries(client, db, tenant_a, admin_token_tenant_a, 6)
+
+        assert many == few, f"{few} SELECTs for 2 flows, {many} for 6"
+        # The batched answer still reports each flow's own state.
+        assert all(row["enabled_step_count"] == 2 for row in rows)
+        assert all(row["form_field_count"] == 2 for row in rows)
+
+    def test_batched_form_schemas_match_the_single_flow_reader(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        """The readiness list builds every flow's form at once; it must read
+        exactly what the per-flow schema endpoint reads."""
+        from app.api.form_field.crud import form_fields_crud
+
+        popup = _make_popup(db, tenant_a)
+        for index in range(4):
+            self._configure_flow(db, popup, index)
+        flows, _ = sales_flows_crud.find_by_popup(db, popup_id=popup.id)
+
+        batched = form_fields_crud.build_schemas_for_flows(db, popup.id, flows)
+
+        for flow in flows:
+            assert batched[flow.id] == form_fields_crud.build_schema_for_flow(
+                db, popup.id, flow.id
+            )

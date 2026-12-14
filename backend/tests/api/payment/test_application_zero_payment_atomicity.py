@@ -18,24 +18,24 @@ from app.api.payment.crud import payments_crud
 from app.api.payment.models import PaymentProducts, Payments
 from app.api.payment.schemas import PaymentCreate, PaymentProductRequest, PaymentStatus
 from app.api.tenant.models import Tenants
-from tests.api.payment.test_credit_zero_branch import (
-    _make_application,
-    _make_attendee,
-    _make_human,
-    _make_popup,
-    _make_product,
+from tests.api.payment._credit_helpers import (
+    make_application,
+    make_attendee,
+    make_human,
+    make_popup,
+    make_product,
 )
 
 
 @pytest.fixture
 def checkout(db: Session, tenant_a: Tenants):
-    popup = _make_popup(db, tenant_a)
+    popup = make_popup(db, tenant_a)
     popup.allows_coupons = True
     db.add(popup)
-    human = _make_human(db, tenant_a)
-    application = _make_application(db, tenant_a, popup, human, credit=Decimal("50"))
-    attendee = _make_attendee(db, tenant_a, popup, application)
-    product = _make_product(db, tenant_a, popup, price=Decimal("100"))
+    human = make_human(db, tenant_a)
+    application = make_application(db, tenant_a, popup, human, credit=Decimal("50"))
+    attendee = make_attendee(db, tenant_a, popup, application)
+    product = make_product(db, tenant_a, popup, price=Decimal("100"))
     coupon = Coupons(
         tenant_id=tenant_a.id,
         popup_id=popup.id,

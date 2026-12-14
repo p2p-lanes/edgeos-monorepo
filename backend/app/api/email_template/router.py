@@ -96,6 +96,26 @@ def _template_scope_required_message(template_type: str) -> str:
     return f"Select a popup before managing the {template_label} template"
 
 
+def _render_preview_subject(subject: str, variables: dict[str, Any]) -> str:
+    """Render a draft subject the way the preview renders the body.
+
+    Missing variables stay as ``{{ name }}`` placeholders; a subject that
+    still fails to render is the editor's input error (400), not a 500.
+    """
+    from jinja2.sandbox import SandboxedEnvironment
+
+    from app.services.email.templates import PreservingUndefined
+
+    try:
+        env = SandboxedEnvironment(undefined=PreservingUndefined)
+        return env.from_string(subject).render(**variables)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Subject rendering error: {e}",
+        )
+
+
 def _template_not_customizable_message(template_type: str) -> str:
     template_label = _get_template_label(template_type)
     if template_label:
@@ -231,12 +251,7 @@ async def preview_template(
 
     rendered_subject = None
     if body.subject:
-        from jinja2.sandbox import SandboxedEnvironment
-
-        from app.services.email.templates import PreservingUndefined
-
-        env = SandboxedEnvironment(undefined=PreservingUndefined)
-        rendered_subject = env.from_string(body.subject).render(**variables)
+        rendered_subject = _render_preview_subject(body.subject, variables)
 
     return PreviewResponse(
         rendered_html=rendered_html, rendered_subject=rendered_subject
@@ -307,12 +322,7 @@ async def send_test_email(
 
     rendered_subject = body.subject or "Test Email"
     if body.subject:
-        from jinja2.sandbox import SandboxedEnvironment
-
-        from app.services.email.templates import PreservingUndefined
-
-        env = SandboxedEnvironment(undefined=PreservingUndefined)
-        rendered_subject = env.from_string(body.subject).render(**variables)
+        rendered_subject = _render_preview_subject(body.subject, variables)
 
     success = await service.send_email(
         to=body.to_email,
