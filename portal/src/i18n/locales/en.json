@@ -313,6 +313,8 @@
     "success": "Registration successful!",
     "application_pending_title": "Application under review",
     "application_pending_description": "Your application was submitted. An organizer must approve it before you can select products.",
+    "application_blocked_title": "Application not active",
+    "application_blocked_description": "Your application was not accepted or has been withdrawn, so you can't select products with it. Contact the organizers if you think this is a mistake.",
     "loading_passes": "Loading your passes...",
     "send_code": "Send Code",
     "verify_code": "Verify Code",

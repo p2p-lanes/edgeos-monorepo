@@ -223,8 +223,19 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         app_data: dict[str, Any],
         human: Any,
         is_express_checkout: bool = False,
+        sales_flow_id: uuid.UUID | None = None,
     ) -> tuple[bool, list[str]]:
         """Validate required base fields are present.
+
+        `sales_flow_id` names the form the applicant actually filled in, as
+        in ``validate_custom_fields``. Base field configs belong to one flow,
+        so validating against the popup required every flow's base fields at
+        once: a field marked required in one flow blocked submissions in
+        another flow that never showed it. With a flow, exactly the base
+        fields ``build_schema_for_flow`` renders as required are enforced
+        (the flow's own configs, minus hidden sections and fields the flow's
+        configuration turns off). Omitted keeps the popup-wide behaviour for
+        callers that have no flow (applications created before flows).
 
         For fields with target=human, a value already stored on the Human
         satisfies the requirement (so humans that filled the field in a prior
@@ -238,11 +249,27 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         (mirrors ``isCheckoutBaseField`` in portal/src/app/checkout/types.ts).
         """
         from app.api.base_field_config.constants import BASE_FIELD_DEFINITIONS
-        from app.api.base_field_config.crud import base_field_configs_crud
+        from app.api.base_field_config.crud import (
+            base_field_configs_crud,
+            field_applies_to_flow,
+        )
         from app.api.form_section.crud import form_sections_crud
+        from app.api.sales_flow.resolver import config_for
 
-        configs = base_field_configs_crud.find_by_popup(session, popup_id)
-        sections, _ = form_sections_crud.find_by_popup(session, popup_id, limit=None)
+        flow_config = None
+        if sales_flow_id is not None:
+            configs = base_field_configs_crud.find_by_flow(session, sales_flow_id)
+            sections, _ = form_sections_crud.find_by_flow(
+                session, sales_flow_id, limit=None
+            )
+            flow_config = config_for(
+                session, sales_flow_id=sales_flow_id, popup_id=popup_id
+            )
+        else:
+            configs = base_field_configs_crud.find_by_popup(session, popup_id)
+            sections, _ = form_sections_crud.find_by_popup(
+                session, popup_id, limit=None
+            )
         hidden_section_ids = {s.id for s in sections if s.hidden}
         errors: list[str] = []
 
@@ -251,6 +278,11 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
                 continue
             definition = BASE_FIELD_DEFINITIONS.get(config.field_name)
             if not definition:
+                continue
+            # Mirrors the schema: a field the flow turned off is not shown.
+            if flow_config is not None and not field_applies_to_flow(
+                config.field_name, flow_config
+            ):
                 continue
             if not definition.get("removable", True):
                 continue
@@ -493,8 +525,7 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         preserve them instead of treating their absence as a cleared value.
 
         Deliberately popup-scoped (not flow-aware) — untouched by
-        sdd/sales-flows slice 6, same as ``find_by_popup``/
-        ``validate_custom_fields``/``validate_base_fields``.
+        sdd/sales-flows slice 6, same as ``find_by_popup``.
         """
         from app.api.form_section.crud import form_sections_crud
 

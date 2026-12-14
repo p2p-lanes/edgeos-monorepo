@@ -2251,7 +2251,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         This implements purchase gating based on the approval strategy.
         """
         if application.status != ApplicationStatus.ACCEPTED.value:
-            logger.error(
+            logger.warning(
                 "Application {} (human {}) is not accepted (status: {})",
                 application.id,
                 application.human_id,

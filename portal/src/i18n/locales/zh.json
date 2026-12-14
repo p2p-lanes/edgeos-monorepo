@@ -297,6 +297,8 @@
     "success": "注册成功！",
     "application_pending_title": "申请审核中",
     "application_pending_description": "您的申请已提交。组织者批准前，您无法选择商品。",
+    "application_blocked_title": "申请不可用",
+    "application_blocked_description": "您的申请未被接受或已撤回，因此无法用它选择商品。如果您认为这是错误，请联系组织者。",
     "loading_passes": "正在加载您的通行证...",
     "send_code": "发送验证码",
     "verify_code": "验证代码",

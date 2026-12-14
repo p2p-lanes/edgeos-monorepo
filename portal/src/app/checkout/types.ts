@@ -247,4 +247,35 @@ export function getCheckoutSchemaSections(
   return sections
 }
 
-export type CheckoutState = "form" | "processing" | "success" | "passes"
+export type CheckoutState =
+  | "form"
+  | "processing"
+  | "success"
+  | "passes"
+  | "application_pending"
+  | "application_blocked"
+
+/**
+ * Where checkout may go for an application in a given status.
+ *
+ * Only an accepted application can buy products: the payment API refuses any
+ * other status. Anything still under review (or waiting on its fee) shows the
+ * pending screen, a closed application shows the blocked one, and a draft
+ * stays on the form so it can be completed and submitted.
+ */
+export function checkoutStateForApplicationStatus(
+  status: string | null | undefined,
+): CheckoutState {
+  switch (status) {
+    case "accepted":
+      return "passes"
+    case "in review":
+    case "pending_fee":
+      return "application_pending"
+    case "rejected":
+    case "withdrawn":
+      return "application_blocked"
+    default:
+      return "form"
+  }
+}
