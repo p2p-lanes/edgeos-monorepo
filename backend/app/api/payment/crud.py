@@ -1961,6 +1961,12 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
 
             simplefi_client = get_simplefi_client(simplefi_api_key)
 
+            if not existing.external_id:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Unable to confirm the existing fee payment. Please try again later; do not pay again.",
+                )
+
             if existing.external_id:
                 try:
                     remote_payment = simplefi_client.get_payment_request_status(
@@ -1992,9 +1998,12 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                         "cancelled": PaymentStatus.CANCELLED.value,
                         "canceled": PaymentStatus.CANCELLED.value,
                     }
-                    existing.status = status_map.get(
-                        remote_status, PaymentStatus.EXPIRED.value
-                    )
+                    if remote_status not in status_map:
+                        raise HTTPException(
+                            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Unable to confirm the existing fee payment. Please try again later; do not pay again.",
+                        )
+                    existing.status = status_map[remote_status]
                     session.add(existing)
                     session.commit()
                     session.refresh(existing)
@@ -2002,14 +2011,14 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                     raise
                 except Exception as exc:
                     logger.warning(
-                        "Failed to sync existing fee payment {} with SimpleFI: {}. Creating a new fee payment instead.",
+                        "Failed to sync existing fee payment {} with SimpleFI: {}. Preserving the pending fee payment.",
                         existing.id,
                         exc,
                     )
-                    existing.status = PaymentStatus.EXPIRED.value
-                    session.add(existing)
-                    session.commit()
-                    session.refresh(existing)
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Unable to confirm the existing fee payment. Please try again later; do not pay again.",
+                    ) from exc
 
         # 4. Snapshot fee amount from popup
         fee_amount = Decimal(str(application_fee_amount))
