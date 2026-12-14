@@ -22,7 +22,6 @@ from app.services.restrictions.schemas import (
     assert_restriction_rule_allowed_for_type,
     parse_restriction_rule,
 )
-from app.services.simplefi.signature import SimpleFiWebhookPublicKey
 
 
 class SalesFlowType(StrEnum):
@@ -269,7 +268,11 @@ class SalesFlowBase(SQLModel):
     # NULL inherits the popup's SimpleFi account; a value routes this flow's
     # new payments and payment operations through its own account.
     simplefi_api_key: str | None = Field(default=None, nullable=True)
-    # Signs SimpleFI notifications for the account above; travels with it.
+    # The account behind the key above, looked up from SimpleFI whenever the
+    # key changes and never set by hand. The public key checks the signature
+    # of that account's notifications.
+    simplefi_merchant_id: str | None = Field(default=None, nullable=True)
+    simplefi_merchant_name: str | None = Field(default=None, nullable=True)
     simplefi_webhook_public_key: str | None = Field(default=None, nullable=True)
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None,
@@ -356,7 +359,6 @@ class SalesFlowCreate(BaseModel):
     open_checkout_cancel_url: str | None = None
     open_checkout_signing_secret: str | None = None
     simplefi_api_key: str | None = None
-    simplefi_webhook_public_key: SimpleFiWebhookPublicKey = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None, ge=-99, le=100, max_digits=5, decimal_places=2
     )
@@ -456,7 +458,6 @@ class SalesFlowUpdate(BaseModel):
     open_checkout_cancel_url: str | None = None
     open_checkout_signing_secret: str | None = None
     simplefi_api_key: str | None = None
-    simplefi_webhook_public_key: SimpleFiWebhookPublicKey = None
     simplefi_card_adjustment_pct: Decimal | None = Field(
         default=None, ge=-99, le=100, max_digits=5, decimal_places=2
     )

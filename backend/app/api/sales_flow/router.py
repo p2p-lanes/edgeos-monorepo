@@ -42,6 +42,12 @@ from app.core.dependencies.users import (
     TenantSession,
 )
 from app.services.restrictions.schemas import assert_restriction_rule_allowed_for_type
+from app.services.simplefi.account import (
+    SimpleFIAccountError,
+    apply_simplefi_account,
+    resolve_saved_simplefi_account,
+    simplefi_account_http_error,
+)
 
 router = APIRouter(prefix="/sales-flows", tags=["sales-flows"])
 
@@ -253,7 +259,6 @@ async def list_settings_by_type(
             flow_type.value: [
                 *fields_for(flow_type.value),
                 "simplefi_api_key",
-                "simplefi_webhook_public_key",
             ]
             for flow_type in SalesFlowType
         }
@@ -362,6 +367,17 @@ async def create_sales_flow(
             detail="A sales flow with this slug already exists for this popup",
         )
 
+    # A key SimpleFI rejects fails here, not at the first buyer's checkout.
+    try:
+        _, simplefi_account = await resolve_saved_simplefi_account(
+            stored_key=None,
+            new_key=flow_in.simplefi_api_key,
+            key_in_request=True,
+            has_account=False,
+        )
+    except SimpleFIAccountError as exc:
+        raise simplefi_account_http_error(exc) from None
+
     try:
         flow = crud.sales_flows_crud.create(
             db,
@@ -369,6 +385,8 @@ async def create_sales_flow(
             tenant_id=popup.tenant_id,
             commit=False,
         )
+        if simplefi_account is not None:
+            apply_simplefi_account(flow, simplefi_account)
 
         # Application flows still need their system form defaults when they
         # start from scratch. An explicit source is copied separately.
@@ -479,9 +497,25 @@ async def update_sales_flow(
     # front of the buyer.
     _assert_installments_valid(flow, flow_in)
 
+    # A new API key is checked against SimpleFI before anything is written.
+    try:
+        (
+            simplefi_account_changed,
+            simplefi_account,
+        ) = await resolve_saved_simplefi_account(
+            stored_key=flow.simplefi_api_key,
+            new_key=flow_in.simplefi_api_key,
+            key_in_request="simplefi_api_key" in flow_in.model_fields_set,
+            has_account=flow.simplefi_merchant_id is not None,
+        )
+    except SimpleFIAccountError as exc:
+        raise simplefi_account_http_error(exc) from None
+
     try:
         for field, value in flow_in.model_dump(exclude_unset=True).items():
             setattr(flow, field, value)
+        if simplefi_account_changed:
+            apply_simplefi_account(flow, simplefi_account)
         db.add(flow)
 
         # Keep the flag and its form section in the same transaction. Also

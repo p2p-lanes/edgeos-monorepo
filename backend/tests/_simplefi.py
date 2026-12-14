@@ -17,6 +17,9 @@ from typing import Any
 import httpx
 
 TEST_SIMPLEFI_MERCHANT_ID = "6a0000000000000000000001"
+TEST_SIMPLEFI_MERCHANT_NAME = "Test Merchant"
+# A valid sfwhpk_ key (Ed25519 public key of 32 bytes of 0x01).
+TEST_SIMPLEFI_WEBHOOK_PUBLIC_KEY = "sfwhpk_iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w"
 
 
 def simplefi_test_api_key(merchant_id: str | None = TEST_SIMPLEFI_MERCHANT_ID) -> str:
@@ -35,6 +38,7 @@ TEST_SIMPLEFI_API_KEY = simplefi_test_api_key()
 # SimpleFI spells the cancelled status differently per resource.
 _CANCELLED = {"payment_requests": "canceled", "installment_plans": "cancelled"}
 _CANCELLABLE = {"pending"}
+_MERCHANT_ROUTE = re.compile(r"^/merchants/me(/notification_webhook_public_key)?$")
 _ROUTE = re.compile(r"^/(payment_requests|installment_plans)(?:/([^/]+))?(/cancel)?$")
 
 
@@ -51,6 +55,16 @@ class FakeSimpleFI:
 
     payment_requests: dict[str, dict[str, Any]] = field(default_factory=dict)
     installment_plans: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # merchant_id -> {"name": ..., "public_key": ...}; an API key belongs to
+    # the merchant named by its merchant_id claim.
+    merchants: dict[str, dict[str, Any]] = field(
+        default_factory=lambda: {
+            TEST_SIMPLEFI_MERCHANT_ID: {
+                "name": TEST_SIMPLEFI_MERCHANT_NAME,
+                "public_key": TEST_SIMPLEFI_WEBHOOK_PUBLIC_KEY,
+            }
+        }
+    )
     requests: list[httpx.Request] = field(default_factory=list)
     _failures: list[_Failure] = field(default_factory=list)
     _ids: itertools.count = field(default_factory=lambda: itertools.count(1))
@@ -121,6 +135,10 @@ class FakeSimpleFI:
                 self._failures.remove(failure)
                 return httpx.Response(failure.status_code, json={"error": "fake"})
 
+        merchant_route = _MERCHANT_ROUTE.match(path)
+        if merchant_route is not None:
+            return self._merchant(request, public_key=bool(merchant_route.group(1)))
+
         match = _ROUTE.match(path)
         if match is None:
             return httpx.Response(404, json={"error": "not found"})
@@ -146,6 +164,28 @@ class FakeSimpleFI:
             return httpx.Response(405)
         return httpx.Response(200, json=record)
 
+    def _merchant(self, request: httpx.Request, *, public_key: bool) -> httpx.Response:
+        if request.method != "GET":
+            return httpx.Response(405)
+        api_key = request.headers.get("Authorization", "").removeprefix("Bearer ")
+        merchant_id = _merchant_claim(api_key)
+        merchant = self.merchants.get(merchant_id) if merchant_id else None
+        if merchant is None:
+            return httpx.Response(401, json={"detail": "Invalid credentials"})
+        if public_key:
+            return httpx.Response(
+                200,
+                json={
+                    "merchant_id": merchant_id,
+                    "public_key": merchant["public_key"],
+                    "created_at": "2026-12-01T00:00:00Z",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"id": merchant_id, "name": merchant["name"], "slug": "test"},
+        )
+
     def _create(self, kind: str, body: dict[str, Any]) -> httpx.Response:
         if kind == "payment_requests":
             record_id = self.add_payment_request(
@@ -162,3 +202,16 @@ class FakeSimpleFI:
             paid_installments_count=0,
         )
         return httpx.Response(200, json=self.installment_plans[record_id])
+
+
+def _merchant_claim(api_key: str) -> str | None:
+    parts = api_key.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        claims = json.loads(
+            base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4))
+        )
+    except ValueError:
+        return None
+    return claims.get("merchant_id") if isinstance(claims, dict) else None

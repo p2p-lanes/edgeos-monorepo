@@ -588,6 +588,27 @@ class SimpleFIClient:
         """Fetch the full provider record for an installment plan."""
         return self._get_resource(f"/installment_plans/{plan_id}", "installment_plan")
 
+    def _get_account_record(self, endpoint: str) -> dict[str, Any]:
+        """Single-attempt GET of a flat account record.
+
+        Used while an organiser saves an API key: a bad key must answer at
+        once instead of after the retry loop.
+        """
+        response = self._non_retrying_request("GET", endpoint)
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError(f"Unexpected SimpleFI response for {endpoint}")
+        return data
+
+    def get_my_merchant(self) -> dict[str, Any]:
+        """The merchant this API key belongs to."""
+        return self._get_account_record("/merchants/me")
+
+    def get_my_webhook_public_key(self) -> dict[str, Any]:
+        """The public key this merchant's notifications are signed with."""
+        return self._get_account_record("/merchants/me/notification_webhook_public_key")
+
     def get_installment_plan_status(self, plan_id: str) -> SimpleFIPaymentRequestStatus:
         """Fetch the latest status for an existing SimpleFI installment plan."""
         data = self._make_request("GET", f"/installment_plans/{plan_id}")

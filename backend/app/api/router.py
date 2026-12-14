@@ -58,6 +58,7 @@ from app.api.accommodation.portal_router import (
 from app.api.application.router import portal_router
 from app.api.check_in import router as check_in_router
 from app.api.group.router import portal_router as group_portal_router
+from app.api.simplefi.router import router as simplefi_router
 from app.api.third_party_auth.router import router as third_party_auth_router
 from app.api.third_party_sso.router import router as third_party_sso_router
 
@@ -93,6 +94,7 @@ api_router.include_router(coupon.router)
 api_router.include_router(group.router)
 api_router.include_router(group_portal_router)
 api_router.include_router(sales_flow.router)
+api_router.include_router(simplefi_router)
 api_router.include_router(invite.router)
 api_router.include_router(invite.portal_router)
 api_router.include_router(form_section.router)

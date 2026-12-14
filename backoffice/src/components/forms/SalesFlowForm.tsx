@@ -24,6 +24,7 @@ import { ConfigSectionRow } from "@/components/forms/ConfigSectionRow"
 import { RestrictionRuleEditor } from "@/components/forms/RestrictionRuleEditor"
 import { ReviewersManager } from "@/components/forms/ReviewersManager"
 import { SalesFlowVisibilityNote } from "@/components/forms/SalesFlowVisibilityNote"
+import { SimpleFiAccountStatus } from "@/components/forms/SimpleFiAccountStatus"
 import { Button } from "@/components/ui/button"
 import {
   HeroInput,
@@ -234,9 +235,7 @@ export function SalesFlowForm({
             field.kind,
             field.key === "simplefi_api_key"
               ? normalizeSimpleFiApiKey(value.config[field.key])
-              : field.kind === "public_key"
-                ? value.config[field.key].trim()
-                : value.config[field.key],
+              : value.config[field.key],
           ),
         ]),
       )
@@ -613,10 +612,21 @@ export function SalesFlowForm({
                                 fieldConfig.key as keyof SalesFlowPublic
                               ],
                             )}
-                            hasApiKey={
-                              (config as Record<string, string>)
-                                .simplefi_api_key !== "" ||
-                              Boolean(defaultValues?.simplefi_api_key)
+                            footer={
+                              fieldConfig.key === "simplefi_api_key" ? (
+                                <SimpleFiAccountStatus
+                                  draftApiKey={
+                                    field.state.value as unknown as string
+                                  }
+                                  saved={{
+                                    merchantName:
+                                      defaultValues?.simplefi_merchant_name,
+                                    webhookPublicKey:
+                                      defaultValues?.simplefi_webhook_public_key,
+                                  }}
+                                  className="w-80"
+                                />
+                              ) : undefined
                             }
                           />
                         )}
