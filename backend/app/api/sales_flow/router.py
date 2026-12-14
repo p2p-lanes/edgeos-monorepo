@@ -250,7 +250,11 @@ async def list_settings_by_type(
     """
     return FlowSettingsByType(
         settings={
-            flow_type.value: [*fields_for(flow_type.value), "simplefi_api_key"]
+            flow_type.value: [
+                *fields_for(flow_type.value),
+                "simplefi_api_key",
+                "simplefi_webhook_public_key",
+            ]
             for flow_type in SalesFlowType
         }
     )

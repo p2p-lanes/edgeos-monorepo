@@ -25084,6 +25084,17 @@ export const PopupAdminSchema = {
             ],
             title: 'Simplefi Api Key'
         },
+        simplefi_webhook_public_key: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Webhook Public Key'
+        },
         simplefi_card_adjustment_pct: {
             anyOf: [
                 {
@@ -25917,6 +25928,17 @@ export const PopupCreateSchema = {
                 }
             ],
             title: 'Simplefi Api Key'
+        },
+        simplefi_webhook_public_key: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Webhook Public Key'
         },
         simplefi_card_adjustment_pct: {
             anyOf: [
@@ -27321,6 +27343,17 @@ export const PopupUpdateSchema = {
                 }
             ],
             title: 'Simplefi Api Key'
+        },
+        simplefi_webhook_public_key: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Webhook Public Key'
         },
         simplefi_card_adjustment_pct: {
             anyOf: [
@@ -31095,6 +31128,17 @@ export const SalesFlowCreateSchema = {
             ],
             title: 'Simplefi Api Key'
         },
+        simplefi_webhook_public_key: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Webhook Public Key'
+        },
         simplefi_card_adjustment_pct: {
             anyOf: [
                 {
@@ -31935,6 +31979,17 @@ export const SalesFlowPublicSchema = {
             ],
             title: 'Simplefi Api Key'
         },
+        simplefi_webhook_public_key: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Webhook Public Key'
+        },
         simplefi_card_adjustment_pct: {
             anyOf: [
                 {
@@ -32635,6 +32690,17 @@ export const SalesFlowUpdateSchema = {
                 }
             ],
             title: 'Simplefi Api Key'
+        },
+        simplefi_webhook_public_key: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Webhook Public Key'
         },
         simplefi_card_adjustment_pct: {
             anyOf: [

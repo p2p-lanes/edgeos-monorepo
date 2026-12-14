@@ -1,3 +1,4 @@
+import { SimpleFiWebhookPublicKeyInput } from "@/components/forms/SimpleFiWebhookPublicKeyInput"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
 import {
@@ -16,6 +17,7 @@ export type ConfigFieldKind =
   | "percentage"
   | "text"
   | "secret"
+  | "public_key"
   | "select"
   | "date"
 
@@ -32,6 +34,8 @@ interface ConfigFieldRowProps {
   inheritedValue?: string
   /** Whether a secret is already stored. Its value is never loaded. */
   isConfigured?: boolean
+  /** For a public key: whether the account it belongs to has an API key. */
+  hasApiKey?: boolean
 }
 
 /**
@@ -50,6 +54,7 @@ export function ConfigFieldRow({
   onValueChange,
   readOnly = false,
   isConfigured = false,
+  hasApiKey = false,
   inheritedValue,
 }: ConfigFieldRowProps) {
   const controlId = `flow-config-${fieldKey}`
@@ -137,6 +142,16 @@ export function ConfigFieldRow({
             autoComplete="new-password"
             placeholder={isConfigured ? "Set. Type to replace" : "Not set"}
             className="w-56 text-sm"
+          />
+        )}
+        {kind === "public_key" && (
+          <SimpleFiWebhookPublicKeyInput
+            id={controlId}
+            value={value}
+            onChange={onValueChange}
+            disabled={readOnly}
+            hasApiKey={hasApiKey}
+            className="w-72"
           />
         )}
         {kind === "select" && (

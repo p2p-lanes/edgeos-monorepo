@@ -20,7 +20,7 @@ roles: operator
 
 **Edit:** Click the gathering in the list. The tabs are:
 - "General": status, dates, "Application Review", "Reviewers".
-- "Commerce": currency, "Payment Pricing" adjustments, the SimpleFi API key, "Invoice Settings".
+- "Commerce": currency, "Payment Pricing" adjustments, "Integrations" (the SimpleFi API key and "SimpleFi webhook public key"), "Invoice Settings".
 - "Features": portal visibility, self check-in, directory, badges, events module, pass editing.
 - "Branding": images and links.
 - "Portal sidebar": admin only.
@@ -34,6 +34,7 @@ Save with "Save Changes".
 2. On "Features", turn on "Show in portal" so the gathering appears in the portal.
 3. Make sure a SimpleFi API key is set, either on "Commerce" or on the sales flow. Otherwise saving shows "Saved, but not ready to launch".
 4. Check that the sales flows say "Ready to sell" ([Sales Flows](/sales-flows)).
+5. Paste the "SimpleFi webhook public key" (starts with `sfwhpk_`) next to each SimpleFi API key: on "Commerce" → "Integrations", or in the "Payment Provider" section of a sales flow that has its own API key. Copy it from Settings → API in the SimpleFi backoffice, for the same account. It is not a secret. It lets EdgeOS check that payment notifications really come from SimpleFi; while it is missing the field warns "Notifications for this account are not signature-checked".
 
 **Open the portal:** In the list, open the row's ⋮ menu → "Open Portal" or "Open checkout". This needs a portal domain on the organization.
 

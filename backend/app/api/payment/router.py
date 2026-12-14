@@ -48,6 +48,7 @@ from app.api.payment.schemas import (
     parse_payment_filters,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.config import settings
 from app.core.dependencies.users import (
     AdminOrApiKey_PaymentsRead,
     AdminOrApiKeySession_PaymentsRead,
@@ -303,6 +304,59 @@ def _verify_simplefi_webhook_or_raise(
             detail="Payment not found",
         )
     return payment
+
+
+def _check_simplefi_signature_or_raise(
+    request: Request,
+    raw_payload: bytes,
+    payment: Payments,
+    event_type: object,
+    db: Session,
+) -> None:
+    """Check ``X-SimpleFi-Signature`` with the public key of the payment's account.
+
+    In "log" mode the result is only logged, so the rollout can confirm that
+    every genuine notification validates before "enforce" rejects the rest.
+    """
+    from loguru import logger
+
+    from app.api.payment.simplefi_verification import resolve_simplefi_credentials
+    from app.services.simplefi.signature import (
+        SIGNATURE_HEADER,
+        SignatureCheck,
+        check_signature,
+    )
+
+    mode = settings.SIMPLEFI_WEBHOOK_SIGNATURE
+    if mode == "off":
+        return
+
+    _, public_key = resolve_simplefi_credentials(db, payment)
+    result = check_signature(
+        body=raw_payload,
+        header=request.headers.get(SIGNATURE_HEADER),
+        public_key=public_key,
+    )
+    if result == SignatureCheck.VALID:
+        logger.info(
+            "SimpleFI webhook signature valid: payment_id={} event_type={}",
+            payment.id,
+            event_type,
+        )
+        return
+
+    logger.warning(
+        "SimpleFI webhook signature {}: payment_id={} event_type={} mode={}",
+        result.value,
+        payment.id,
+        event_type,
+        mode,
+    )
+    if mode == "enforce":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid webhook signature",
+        )
 
 
 async def _provider_verified_webhook_body(
@@ -1410,6 +1464,7 @@ async def simplefi_webhook(
             return {"message": "Installment plan not found"}
 
     payment = _verify_simplefi_webhook_or_raise(raw_body, db)
+    _check_simplefi_signature_or_raise(request, raw_payload, payment, event_type, db)
     raw_body = await _provider_verified_webhook_body(raw_body, payment, db)
 
     plan_handlers = {
