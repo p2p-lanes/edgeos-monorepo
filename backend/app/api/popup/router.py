@@ -49,6 +49,12 @@ from app.core.dependencies.users import (
     TenantSession,
 )
 from app.services.image_ingestion import ImageIngestionService
+from app.services.simplefi.account import (
+    SimpleFIAccountError,
+    apply_simplefi_account,
+    resolve_saved_simplefi_account,
+    simplefi_account_http_error,
+)
 from app.utils.checkout_preview import mint_checkout_preview_token
 
 router = APIRouter(prefix="/popups", tags=["popups"])
@@ -341,6 +347,17 @@ async def create_popup(
             detail="A popup with this slug already exists in this tenant",
         )
 
+    # A key SimpleFI rejects fails here, not at the first buyer's checkout.
+    try:
+        _, simplefi_account = await resolve_saved_simplefi_account(
+            stored_key=None,
+            new_key=popup_in.simplefi_api_key,
+            key_in_request=True,
+            has_account=False,
+        )
+    except SimpleFIAccountError as exc:
+        raise simplefi_account_http_error(exc) from None
+
     # CDN image ingestion: rewrite external image URLs to CDN before commit.
     # Pattern B (async hook). Fail-open: any per-URL failure keeps the original URL.
     _svc = ImageIngestionService()
@@ -366,6 +383,12 @@ async def create_popup(
                 detail="A popup with this slug already exists in this tenant",
             )
         raise
+
+    if simplefi_account is not None:
+        apply_simplefi_account(popup, simplefi_account)
+        db.add(popup)
+        db.commit()
+        db.refresh(popup)
 
     # The default flow was provisioned in the same transaction as the popup
     # (task 5.0), and since sdd/sales-flows-rediseno slice 2 it owns the
@@ -444,6 +467,20 @@ async def update_popup(
                 detail="A popup with this slug already exists in this tenant",
             )
 
+    # A new API key is checked against SimpleFI before anything is written.
+    try:
+        (
+            simplefi_account_changed,
+            simplefi_account,
+        ) = await resolve_saved_simplefi_account(
+            stored_key=popup.simplefi_api_key,
+            new_key=popup_in.simplefi_api_key,
+            key_in_request="simplefi_api_key" in fields_set,
+            has_account=popup.simplefi_merchant_id is not None,
+        )
+    except SimpleFIAccountError as exc:
+        raise simplefi_account_http_error(exc) from None
+
     # Snapshot status before update for cache invalidation hook (ADR-2, cache event #4)
     old_status = popup.status
 
@@ -490,6 +527,9 @@ async def update_popup(
 
     try:
         updated = crud.update(db, popup, popup_in, commit=False)
+        if simplefi_account_changed:
+            apply_simplefi_account(updated, simplefi_account)
+            db.add(updated)
 
         if door_to_retype is not None:
             # The name follows the type while it is still the one we gave it. A

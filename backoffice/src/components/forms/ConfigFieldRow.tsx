@@ -1,4 +1,4 @@
-import { SimpleFiWebhookPublicKeyInput } from "@/components/forms/SimpleFiWebhookPublicKeyInput"
+import type { ReactNode } from "react"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
 import {
@@ -17,7 +17,6 @@ export type ConfigFieldKind =
   | "percentage"
   | "text"
   | "secret"
-  | "public_key"
   | "select"
   | "date"
 
@@ -34,8 +33,8 @@ interface ConfigFieldRowProps {
   inheritedValue?: string
   /** Whether a secret is already stored. Its value is never loaded. */
   isConfigured?: boolean
-  /** For a public key: whether the account it belongs to has an API key. */
-  hasApiKey?: boolean
+  /** Shown under the control, e.g. what a secret resolves to. */
+  footer?: ReactNode
 }
 
 /**
@@ -54,7 +53,7 @@ export function ConfigFieldRow({
   onValueChange,
   readOnly = false,
   isConfigured = false,
-  hasApiKey = false,
+  footer,
   inheritedValue,
 }: ConfigFieldRowProps) {
   const controlId = `flow-config-${fieldKey}`
@@ -75,103 +74,98 @@ export function ConfigFieldRow({
           <p className="text-xs text-muted-foreground">{description}</p>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {kind === "boolean" && (
-          <Switch
-            id={controlId}
-            checked={value === "true"}
-            onCheckedChange={(checked) => onValueChange(String(checked))}
-            disabled={readOnly}
-          />
-        )}
-        {(kind === "number" ||
-          kind === "currency" ||
-          kind === "percentage") && (
-          <Input
-            id={controlId}
-            type="number"
-            step={kind === "number" ? "1" : "0.01"}
-            min={kind === "percentage" ? -99 : undefined}
-            max={kind === "percentage" ? 100 : undefined}
-            placeholder={
-              kind === "percentage"
-                ? `Inherit ${inheritedValue ?? "0"}%`
-                : undefined
-            }
-            value={value}
-            onChange={(e) => onValueChange(e.target.value)}
-            disabled={readOnly}
-            className={kind === "percentage" ? "w-36 text-sm" : "w-28 text-sm"}
-          />
-        )}
-        {kind === "percentage" && value !== "" && !readOnly && (
-          <button
-            type="button"
-            className="text-xs underline"
-            onClick={() => onValueChange("")}
-          >
-            Use popup value
-          </button>
-        )}
-        {kind === "date" && (
-          <Input
-            id={controlId}
-            type="date"
-            value={value ? value.slice(0, 10) : ""}
-            onChange={(e) => onValueChange(e.target.value)}
-            disabled={readOnly}
-            className="w-44 text-sm"
-          />
-        )}
-        {kind === "text" && (
-          <Input
-            id={controlId}
-            type="text"
-            value={value}
-            onChange={(e) => onValueChange(e.target.value)}
-            disabled={readOnly}
-            className="w-56 text-sm"
-          />
-        )}
-        {kind === "secret" && (
-          <PasswordInput
-            id={controlId}
-            value={value}
-            onChange={(e) => onValueChange(e.target.value)}
-            disabled={readOnly}
-            autoComplete="new-password"
-            placeholder={isConfigured ? "Set. Type to replace" : "Not set"}
-            className="w-56 text-sm"
-          />
-        )}
-        {kind === "public_key" && (
-          <SimpleFiWebhookPublicKeyInput
-            id={controlId}
-            value={value}
-            onChange={onValueChange}
-            disabled={readOnly}
-            hasApiKey={hasApiKey}
-            className="w-72"
-          />
-        )}
-        {kind === "select" && (
-          <Select
-            value={value}
-            onValueChange={onValueChange}
-            disabled={readOnly}
-          >
-            <SelectTrigger id={controlId} className="w-48 text-sm" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {options?.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="flex items-center gap-2">
+          {kind === "boolean" && (
+            <Switch
+              id={controlId}
+              checked={value === "true"}
+              onCheckedChange={(checked) => onValueChange(String(checked))}
+              disabled={readOnly}
+            />
+          )}
+          {(kind === "number" ||
+            kind === "currency" ||
+            kind === "percentage") && (
+            <Input
+              id={controlId}
+              type="number"
+              step={kind === "number" ? "1" : "0.01"}
+              min={kind === "percentage" ? -99 : undefined}
+              max={kind === "percentage" ? 100 : undefined}
+              placeholder={
+                kind === "percentage"
+                  ? `Inherit ${inheritedValue ?? "0"}%`
+                  : undefined
+              }
+              value={value}
+              onChange={(e) => onValueChange(e.target.value)}
+              disabled={readOnly}
+              className={
+                kind === "percentage" ? "w-36 text-sm" : "w-28 text-sm"
+              }
+            />
+          )}
+          {kind === "percentage" && value !== "" && !readOnly && (
+            <button
+              type="button"
+              className="text-xs underline"
+              onClick={() => onValueChange("")}
+            >
+              Use popup value
+            </button>
+          )}
+          {kind === "date" && (
+            <Input
+              id={controlId}
+              type="date"
+              value={value ? value.slice(0, 10) : ""}
+              onChange={(e) => onValueChange(e.target.value)}
+              disabled={readOnly}
+              className="w-44 text-sm"
+            />
+          )}
+          {kind === "text" && (
+            <Input
+              id={controlId}
+              type="text"
+              value={value}
+              onChange={(e) => onValueChange(e.target.value)}
+              disabled={readOnly}
+              className="w-56 text-sm"
+            />
+          )}
+          {kind === "secret" && (
+            <PasswordInput
+              id={controlId}
+              value={value}
+              onChange={(e) => onValueChange(e.target.value)}
+              disabled={readOnly}
+              autoComplete="new-password"
+              placeholder={isConfigured ? "Set. Type to replace" : "Not set"}
+              className="w-56 text-sm"
+            />
+          )}
+          {kind === "select" && (
+            <Select
+              value={value}
+              onValueChange={onValueChange}
+              disabled={readOnly}
+            >
+              <SelectTrigger id={controlId} className="w-48 text-sm" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {options?.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+        {footer}
       </div>
     </div>
   )
