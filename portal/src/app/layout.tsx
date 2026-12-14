@@ -9,6 +9,7 @@ import GoogleAnalytics from "@/components/utils/GoogleAnalytics"
 import { buildShareMetadata } from "@/lib/share-metadata"
 import {
   getMetadataBase,
+  resolveRequestTenant,
   resolveTenantForMetadata,
 } from "@/lib/tenant-metadata"
 import QueryProvider from "@/providers/queryProvider"
@@ -75,6 +76,11 @@ export default async function RootLayout({
   // the warmed connection is actually reused.
   const apiOrigin = getApiOrigin()
 
+  // Resolved on the server (cached, shared with generateMetadata) so the
+  // TenantProvider can render right away instead of showing a full-screen
+  // loader while the browser fetches the same tenant.
+  const initialTenant = await resolveRequestTenant()
+
   const headersList = await headers()
   const isCustomDomain = headersList.get("x-custom-domain") === "true"
   const middlewareTenantId = isCustomDomain
@@ -102,6 +108,7 @@ export default async function RootLayout({
         )}
         <QueryProvider>
           <TenantProvider
+            initialTenant={initialTenant}
             initialTenantId={middlewareTenantId}
             initialTenantSlug={middlewareTenantSlug}
             initialLandingMode={middlewareLandingMode}

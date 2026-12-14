@@ -29,6 +29,13 @@ const TenantContext = createContext<TenantContextValue | null>(null)
 interface TenantProviderProps {
   children: ReactNode
   /**
+   * Tenant the server already resolved for this host (root layout). When
+   * provided, the provider renders immediately with it and makes no
+   * client-side tenant request; otherwise it resolves the tenant on the
+   * client as below.
+   */
+  initialTenant?: TenantPublic | null
+  /**
    * Pre-resolved tenant ID from the middleware (custom domain path only).
    * When provided, the client-side by-domain API call is skipped.
    */
@@ -54,6 +61,7 @@ interface TenantProviderProps {
 
 export const TenantProvider = ({
   children,
+  initialTenant = null,
   initialTenantId = null,
   initialTenantSlug = null,
   // These are accepted to keep the component API consistent with the middleware
@@ -64,13 +72,24 @@ export const TenantProvider = ({
   initialLandingMode: _initialLandingMode = null,
   initialActivePopupSlug: _initialActivePopupSlug = null,
 }: TenantProviderProps) => {
-  const [tenant, setTenant] = useState<TenantPublic | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [tenant, setTenant] = useState<TenantPublic | null>(initialTenant)
+  const [isLoading, setIsLoading] = useState(initialTenant == null)
   const [error, setError] = useState<string | null>(null)
-  const [slug, setSlug] = useState<string | null>(null)
+  const [slug, setSlug] = useState<string | null>(initialTenant?.slug ?? null)
+
+  // The API client sends the tenant id from localStorage. With server data
+  // the children mount on the first render, and their effects (queries) run
+  // before this provider's effects, so store the id during render. Idempotent.
+  if (initialTenant && typeof window !== "undefined") {
+    if (localStorage.getItem(TENANT_STORAGE_KEY) !== initialTenant.id) {
+      localStorage.setItem(TENANT_STORAGE_KEY, initialTenant.id)
+    }
+  }
+  const hasInitialTenant = initialTenant != null
 
   useEffect(() => {
     if (typeof window === "undefined") return
+    if (hasInitialTenant) return
 
     // If the proxy already resolved the tenant server-side, use those headers
     // directly — no custom domain logic needed on the client.
@@ -123,7 +142,7 @@ export const TenantProvider = ({
       .finally(() => {
         setIsLoading(false)
       })
-  }, [initialTenantId, initialTenantSlug])
+  }, [hasInitialTenant, initialTenantId, initialTenantSlug])
 
   if (isLoading) {
     return <Loader fullScreen />
