@@ -60,6 +60,7 @@ from app.api.attendee.schemas import (
 from app.api.popup.guards import CallerToken, ensure_api_key_popup
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.dependencies.users import (
     AdminOrApiKey_ApplicationsRead,
@@ -449,7 +450,7 @@ def list_application_reviewers(
 
 
 @router.post("", response_model=ApplicationPublic, status_code=status.HTTP_201_CREATED)
-async def create_application_admin(
+def create_application_admin(
     app_in: ApplicationAdminCreate,
     db: AdminOrApiKeySession_ApplicationsWrite,
     current_user: AdminOrApiKey_ApplicationsWrite,
@@ -489,7 +490,7 @@ async def create_application_admin(
     )
 
     if application.human:
-        await send_application_status_email(application, application.human, db)
+        run_async(send_application_status_email, application, application.human, db)
 
     return _build_application_public(application)
 
@@ -1055,7 +1056,7 @@ def detach_companion(
     summary="Create your application",
     dependencies=[needs("portal:applications:write")],
 )
-async def create_my_application(
+def create_my_application(
     app_in: ApplicationCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1149,7 +1150,7 @@ async def create_my_application(
     )
 
     # Send appropriate email based on application status
-    await send_application_status_email(application, current_human, db)
+    run_async(send_application_status_email, application, current_human, db)
 
     return _build_application_portal_public(application)
 
@@ -1160,7 +1161,7 @@ async def create_my_application(
     summary="Update your application for a sales flow",
     dependencies=[needs("portal:applications:write")],
 )
-async def update_my_application(
+def update_my_application(
     popup_id: uuid.UUID,
     sales_flow_id: uuid.UUID,
     app_in: ApplicationUpdate,
@@ -1364,8 +1365,12 @@ async def update_my_application(
     db.refresh(application)
 
     # Send appropriate email based on final application status
-    await send_application_status_email(
-        application, current_human, db, status_before=status_before_str
+    run_async(
+        send_application_status_email,
+        application,
+        current_human,
+        db,
+        status_before=status_before_str,
     )
 
     return _build_application_portal_public(application)
@@ -1953,7 +1958,7 @@ def delete_my_attendee(
     "/{application_id}/scholarship",
     response_model=ApplicationPublic,
 )
-async def review_scholarship(
+def review_scholarship(
     application_id: uuid.UUID,
     decision: ScholarshipDecisionRequest,
     db: AdminOrApiKeySession_ApplicationsWrite,
@@ -1983,7 +1988,8 @@ async def review_scholarship(
 
     # Send email only if status changed (e.g., IN_REVIEW → ACCEPTED)
     if application.human:
-        await send_application_status_email(
+        run_async(
+            send_application_status_email,
             application,
             application.human,
             db,

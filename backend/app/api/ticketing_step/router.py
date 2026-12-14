@@ -22,6 +22,7 @@ from app.api.translation.service import (
     get_translations_bulk,
     parse_accept_language,
 )
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     AdminOrApiKey_TicketingStepsRead,
     AdminOrApiKey_TicketingStepsWrite,
@@ -290,7 +291,7 @@ def _validate_meal_product_references(
 @router.post(
     "", response_model=TicketingStepPublic, status_code=status.HTTP_201_CREATED
 )
-async def create_ticketing_step(
+def create_ticketing_step(
     step_in: TicketingStepCreate,
     db: AdminOrApiKeySession_TicketingStepsWrite,
     current_user: AdminOrApiKey_TicketingStepsWrite,
@@ -343,12 +344,15 @@ async def create_ticketing_step(
     # Fail-open: any per-URL failure keeps the original URL; the save still succeeds.
     _svc = ImageIngestionService()
     if step_data.get("template_config") is not None:
-        step_data["template_config"] = await _svc.ingest_template_config(
-            step_data.get("template"), step_data["template_config"], tenant_id
+        step_data["template_config"] = run_async(
+            _svc.ingest_template_config,
+            step_data.get("template"),
+            step_data["template_config"],
+            tenant_id,
         )
     if step_data.get("watermark") is not None:
-        step_data["watermark"] = await _svc.ingest_url(
-            step_data["watermark"], tenant_id
+        step_data["watermark"] = run_async(
+            _svc.ingest_url, step_data["watermark"], tenant_id
         )
 
     from app.api.ticketing_step.models import TicketingSteps
@@ -363,7 +367,7 @@ async def create_ticketing_step(
 
 
 @router.patch("/{step_id}", response_model=TicketingStepPublic)
-async def update_ticketing_step(
+def update_ticketing_step(
     step_id: uuid.UUID,
     step_in: TicketingStepUpdate,
     db: AdminOrApiKeySession_TicketingStepsWrite,
@@ -449,11 +453,16 @@ async def update_ticketing_step(
     # Pattern B (async hook). Fail-open: failures keep original URL; save succeeds.
     _svc = ImageIngestionService()
     if step_in.template_config is not None:
-        step_in.template_config = await _svc.ingest_template_config(
-            effective_template, step_in.template_config, step.tenant_id
+        step_in.template_config = run_async(
+            _svc.ingest_template_config,
+            effective_template,
+            step_in.template_config,
+            step.tenant_id,
         )
     if step_in.watermark is not None:
-        step_in.watermark = await _svc.ingest_url(step_in.watermark, step.tenant_id)
+        step_in.watermark = run_async(
+            _svc.ingest_url, step_in.watermark, step.tenant_id
+        )
 
     updated = crud.ticketing_steps_crud.update(db, step, step_in)
     return TicketingStepPublic.model_validate(updated)

@@ -15,6 +15,7 @@ from app.api.email_template.schemas import (
 )
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.dependencies.users import CurrentOperator, CurrentUser, TenantSession
 
 router = APIRouter(prefix="/email-templates", tags=["email-templates"])
@@ -259,7 +260,7 @@ def preview_template(
 
 
 @router.post("/send-test", status_code=status.HTTP_200_OK)
-async def send_test_email(
+def send_test_email(
     body: SendTestRequest,
     current_user: CurrentOperator,
     db: TenantSession,
@@ -324,7 +325,8 @@ async def send_test_email(
     if body.subject:
         rendered_subject = _render_preview_subject(body.subject, variables)
 
-    success = await service.send_email(
+    success = run_async(
+        service.send_email,
         to=body.to_email,
         subject=f"[TEST] {rendered_subject}",
         html_content=rendered_html,

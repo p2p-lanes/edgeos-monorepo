@@ -41,6 +41,7 @@ from app.api.popup.guards import (
     ensure_popup_writable,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     AdminOrApiKey_EventsRead,
     AdminOrApiKey_VenuesWrite,
@@ -1035,7 +1036,7 @@ def delete_portal_venue(
     response_model=EventVenuePublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_portal_venue(
+def create_portal_venue(
     venue_in: EventVenueCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1071,7 +1072,7 @@ async def create_portal_venue(
         from app.services.approval_notify import notify_venue_pending_approval
 
         popup = popups_crud.get(db, venue.popup_id)
-        await notify_venue_pending_approval(venue, popup, settings, db_session=db)
+        run_async(notify_venue_pending_approval, venue, popup, settings, db_session=db)
 
     return EventVenuePublic.model_validate(venue)
 

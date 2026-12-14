@@ -11,6 +11,7 @@ from app.api.translation.service import (
     TRANSLATABLE_FIELDS,
     extract_translatable_leaves,
 )
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     AdminOrApiKey_TranslationsRead,
     AdminOrApiKey_TranslationsWrite,
@@ -68,7 +69,7 @@ class AITranslateRequest(BaseModel):
 
 
 @router.post("/ai-translate", response_model=dict[str, str])
-async def ai_translate(
+def ai_translate(
     request: AITranslateRequest,
     db: AdminOrApiKeySession_TranslationsWrite,
     _current_user: AdminOrApiKey_TranslationsWrite,
@@ -108,7 +109,8 @@ async def ai_translate(
     from app.services.ai_translation import translate_fields
 
     try:
-        translated = await translate_fields(
+        translated = run_async(
+            translate_fields,
             fields=source_fields,
             target_language=request.target_language,
             entity_type=request.entity_type,

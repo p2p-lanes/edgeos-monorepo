@@ -32,6 +32,7 @@ from app.api.sales_flow.schemas import (
 from app.api.shared.enums import ApplicationLayout
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.ticketing_step.constants import seed_confirm_step_for_flow
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     CurrentHuman,
     CurrentOperator,
@@ -369,7 +370,8 @@ def create_sales_flow(
 
     # A key SimpleFI rejects fails here, not at the first buyer's checkout.
     try:
-        _, simplefi_account = await resolve_saved_simplefi_account(
+        _, simplefi_account = run_async(
+            resolve_saved_simplefi_account,
             stored_key=None,
             new_key=flow_in.simplefi_api_key,
             key_in_request=True,
@@ -502,7 +504,8 @@ def update_sales_flow(
         (
             simplefi_account_changed,
             simplefi_account,
-        ) = await resolve_saved_simplefi_account(
+        ) = run_async(
+            resolve_saved_simplefi_account,
             stored_key=flow.simplefi_api_key,
             new_key=flow_in.simplefi_api_key,
             key_in_request="simplefi_api_key" in flow_in.model_fields_set,

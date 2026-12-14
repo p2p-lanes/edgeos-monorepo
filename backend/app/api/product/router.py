@@ -28,6 +28,7 @@ from app.api.translation.service import (
     get_translations_bulk,
     parse_accept_language,
 )
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     AdminOrApiKey_ProductsRead,
     AdminOrApiKey_ProductsWrite,
@@ -118,7 +119,7 @@ def list_products(
     status_code=status.HTTP_207_MULTI_STATUS,
     deprecated=True,
 )
-async def create_products_batch(
+def create_products_batch(
     batch: ProductBatch,
     db: TenantSession,
     _current_user: CurrentSuperadmin,
@@ -160,11 +161,11 @@ async def create_products_batch(
 
                 # CDN image ingestion: rewrite external URLs to CDN before commit.
                 # Fail-open: any per-URL failure keeps the original URL.
-                product_data["image_url"] = await _svc.ingest_url(
-                    product_data.get("image_url"), tenant_id
+                product_data["image_url"] = run_async(
+                    _svc.ingest_url, product_data.get("image_url"), tenant_id
                 )
-                product_data["images"] = await _svc.ingest_urls(
-                    product_data.get("images") or [], tenant_id
+                product_data["images"] = run_async(
+                    _svc.ingest_urls, product_data.get("images") or [], tenant_id
                 )
 
                 product = Products(**product_data)
@@ -221,7 +222,7 @@ def get_product(
 
 
 @router.post("", response_model=ProductPublic, status_code=status.HTTP_201_CREATED)
-async def create_product(
+def create_product(
     product_in: ProductCreate,
     db: AdminOrApiKeySession_ProductsWrite,
     current_user: AdminOrApiKey_ProductsWrite,
@@ -267,11 +268,11 @@ async def create_product(
     # CDN image ingestion: rewrite external image URLs to CDN before commit.
     # Pattern B (async hook). Fail-open: any per-URL failure keeps the original URL.
     _svc = ImageIngestionService()
-    product_data["image_url"] = await _svc.ingest_url(
-        product_data.get("image_url"), tenant_id
+    product_data["image_url"] = run_async(
+        _svc.ingest_url, product_data.get("image_url"), tenant_id
     )
-    product_data["images"] = await _svc.ingest_urls(
-        product_data.get("images") or [], tenant_id
+    product_data["images"] = run_async(
+        _svc.ingest_urls, product_data.get("images") or [], tenant_id
     )
 
     product = Products(**product_data)
@@ -284,7 +285,7 @@ async def create_product(
 
 
 @router.patch("/{product_id}", response_model=ProductPublic)
-async def update_product(
+def update_product(
     product_id: uuid.UUID,
     product_in: ProductUpdate,
     db: AdminOrApiKeySession_ProductsWrite,
@@ -316,11 +317,13 @@ async def update_product(
     # Pattern B (async hook). Fail-open: any per-URL failure keeps the original URL.
     _svc = ImageIngestionService()
     if product_in.image_url is not None:
-        product_in.image_url = await _svc.ingest_url(
-            product_in.image_url, product.tenant_id
+        product_in.image_url = run_async(
+            _svc.ingest_url, product_in.image_url, product.tenant_id
         )
     if product_in.images is not None:
-        product_in.images = await _svc.ingest_urls(product_in.images, product.tenant_id)
+        product_in.images = run_async(
+            _svc.ingest_urls, product_in.images, product.tenant_id
+        )
 
     updated = crud.products_crud.update(db, product, product_in)
     return ProductPublic.model_validate(updated)

@@ -41,6 +41,7 @@ from app.api.human.schemas import (
 )
 from app.api.shared.enums import HumanRating, UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.dependencies.tenants import PublicTenant
 from app.core.dependencies.users import (
     AdminOrApiKey_HumansRead,
@@ -478,7 +479,7 @@ def get_human(
 
 
 @router.patch("/{human_id}", response_model=HumanPublic)
-async def update_human(
+def update_human(
     human_id: uuid.UUID,
     human_in: HumanUpdate,
     db: AdminOrApiKeySession_HumansWrite,
@@ -556,7 +557,7 @@ async def update_human(
         for app in rejected_apps:
             db.refresh(app)
             if app.human:
-                await send_application_status_email(app, app.human, db)
+                run_async(send_application_status_email, app, app.human, db)
 
     return HumanPublic.model_validate(updated)
 

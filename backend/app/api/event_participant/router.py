@@ -41,6 +41,7 @@ from app.api.popup.guards import (
     ensure_popup_writable,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     AdminOrApiKey_EventsRead,
     AdminOrApiKey_RsvpWrite,
@@ -436,7 +437,7 @@ def list_portal_attendee_emails(
     # gated by _PAT_ROUTE_POLICIES in core.security.
     dependencies=[needs("portal:*")],
 )
-async def register_for_event(
+def register_for_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -528,8 +529,13 @@ async def register_for_event(
         db.add(existing)
         db.commit()
         db.refresh(existing)
-        await _notify_rsvp(
-            db, event, current_human, method="REQUEST", occurrence_start=occ_start
+        run_async(
+            _notify_rsvp,
+            db,
+            event,
+            current_human,
+            method="REQUEST",
+            occurrence_start=occ_start,
         )
         return EventParticipantPublic.model_validate(existing)
 
@@ -545,8 +551,13 @@ async def register_for_event(
     db.add(participant)
     db.commit()
     db.refresh(participant)
-    await _notify_rsvp(
-        db, event, current_human, method="REQUEST", occurrence_start=occ_start
+    run_async(
+        _notify_rsvp,
+        db,
+        event,
+        current_human,
+        method="REQUEST",
+        occurrence_start=occ_start,
     )
     return EventParticipantPublic.model_validate(participant)
 
@@ -603,7 +614,7 @@ async def _notify_rsvp(
     # gated by _PAT_ROUTE_POLICIES in core.security.
     dependencies=[needs("portal:*")],
 )
-async def cancel_registration(
+def cancel_registration(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -647,8 +658,13 @@ async def cancel_registration(
     db.commit()
     db.refresh(existing)
 
-    await _notify_rsvp(
-        db, event, current_human, method="CANCEL", occurrence_start=occ_start
+    run_async(
+        _notify_rsvp,
+        db,
+        event,
+        current_human,
+        method="CANCEL",
+        occurrence_start=occ_start,
     )
 
     return EventParticipantPublic.model_validate(existing)

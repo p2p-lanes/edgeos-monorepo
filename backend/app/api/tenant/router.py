@@ -21,6 +21,7 @@ from app.api.tenant.schemas import (
     TenantSmtpTestResponse,
     TenantUpdate,
 )
+from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.dependencies.users import (
     CurrentAdmin,
@@ -224,7 +225,7 @@ def get_tenant(
 
 
 @router.post("", response_model=TenantPublic, status_code=status.HTTP_201_CREATED)
-async def create_tenant(
+def create_tenant(
     tenant_in: TenantCreate,
     db: SessionDep,
     _: CurrentSuperadmin,
@@ -249,9 +250,9 @@ async def create_tenant(
     # key (it is auto-generated and only available after the first commit).
     # Fail-open: any per-URL failure keeps the original URL; the save still succeeds.
     _svc = ImageIngestionService()
-    tenant.image_url = await _svc.ingest_url(tenant_in.image_url, tenant.id)
-    tenant.icon_url = await _svc.ingest_url(tenant_in.icon_url, tenant.id)
-    tenant.logo_url = await _svc.ingest_url(tenant_in.logo_url, tenant.id)
+    tenant.image_url = run_async(_svc.ingest_url, tenant_in.image_url, tenant.id)
+    tenant.icon_url = run_async(_svc.ingest_url, tenant_in.icon_url, tenant.id)
+    tenant.logo_url = run_async(_svc.ingest_url, tenant_in.logo_url, tenant.id)
     if tenant_in.smtp_password:
         tenant.smtp_password_encrypted = encrypt(tenant_in.smtp_password)
     db.add(tenant)
@@ -261,7 +262,7 @@ async def create_tenant(
 
 
 @router.patch("/{tenant_id}", response_model=TenantPublic)
-async def update_tenant(
+def update_tenant(
     tenant_id: uuid.UUID,
     tenant_in: TenantUpdate,
     db: SessionDep,
@@ -392,11 +393,11 @@ async def update_tenant(
     # Pattern B (async hook). Fail-open: any per-URL failure keeps the original URL.
     _svc = ImageIngestionService()
     if tenant_in.image_url is not None:
-        tenant_in.image_url = await _svc.ingest_url(tenant_in.image_url, tenant.id)
+        tenant_in.image_url = run_async(_svc.ingest_url, tenant_in.image_url, tenant.id)
     if tenant_in.icon_url is not None:
-        tenant_in.icon_url = await _svc.ingest_url(tenant_in.icon_url, tenant.id)
+        tenant_in.icon_url = run_async(_svc.ingest_url, tenant_in.icon_url, tenant.id)
     if tenant_in.logo_url is not None:
-        tenant_in.logo_url = await _svc.ingest_url(tenant_in.logo_url, tenant.id)
+        tenant_in.logo_url = run_async(_svc.ingest_url, tenant_in.logo_url, tenant.id)
 
     # 9. Perform update (IntegrityError → unique constraint race condition)
     try:
@@ -520,7 +521,7 @@ def delete_tenant(
 
 
 @router.post("/{tenant_id}/smtp-test", response_model=TenantSmtpTestResponse)
-async def send_smtp_test_email(
+def send_smtp_test_email(
     tenant_id: uuid.UUID,
     body: TenantSmtpTestRequest,
     db: SessionDep,
@@ -542,7 +543,8 @@ async def send_smtp_test_email(
     to_email = body.to_email or current_user.email
     from app.services.email import get_email_service
 
-    success = await get_email_service().send_email(
+    success = run_async(
+        get_email_service().send_email,
         to=to_email,
         subject=f"SMTP test email - {tenant.name}",
         html_content=(

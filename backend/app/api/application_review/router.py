@@ -18,6 +18,7 @@ from app.api.application_review.schemas import (
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.user.models import Users
+from app.core.concurrency import run_async
 from app.core.db import engine
 from app.core.dependencies.users import (
     CurrentOperator,
@@ -172,7 +173,7 @@ def get_review_summary(
     response_model=ApplicationReviewPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def submit_review(
+def submit_review(
     application_id: uuid.UUID,
     review_in: ApplicationReviewCreate,
     db: TenantSession,
@@ -254,7 +255,8 @@ async def submit_review(
 
     # Send status-change emails if the application just reached a final decision
     if updated_application.human:
-        await send_application_status_email(
+        run_async(
+            send_application_status_email,
             updated_application,
             updated_application.human,
             db,

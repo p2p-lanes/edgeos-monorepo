@@ -38,7 +38,7 @@ router = APIRouter(
         Depends(RateLimit(limit=3, window_sec=3600, key_prefix="rl:trials-create"))
     ],
 )
-async def create_trial(
+def create_trial(
     request: TrialCreate,
     session: SessionDep,
 ) -> TrialCodeSentResponse:
@@ -49,7 +49,7 @@ async def create_trial(
     an active trial (pending or provisioned, non-suspended) already exists
     for the email.
     """
-    email, expiration_minutes = await crud.start_trial(
+    email, expiration_minutes = crud.start_trial(
         session=session,
         gathering_name=request.gathering_name,
         email=request.email,
@@ -67,7 +67,7 @@ async def create_trial(
     response_model=TrialProvisionedResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def verify_trial(
+def verify_trial(
     request: TrialVerify,
     session: SessionDep,
 ) -> TrialProvisionedResponse:
@@ -78,7 +78,7 @@ async def verify_trial(
     JWT (same shape as /auth/user/authenticate) so the visitor lands in the
     backoffice already signed in.
     """
-    tenant, _user, popup, access_token = await crud.verify_trial(
+    tenant, _user, popup, access_token = crud.verify_trial(
         session=session,
         email=request.email,
         code=request.code,

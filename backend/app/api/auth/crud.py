@@ -15,6 +15,7 @@ from app.api.human.models import Humans
 from app.api.shared.enums import HumanRating, UserRole
 from app.api.tenant.models import Tenants
 from app.api.user.models import Users
+from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.logging import recipient_ref
 from app.core.redis import (
@@ -67,7 +68,7 @@ def check_rate_limit(identifier: str) -> None:
         )
 
 
-async def login_user(
+def login_user(
     session: Session,
     email: str,
     allowed_roles: set[UserRole] | None = None,
@@ -134,7 +135,8 @@ async def login_user(
         tenant_name = settings.PROJECT_NAME
 
     email_service = get_email_service()
-    success = await email_service.send_login_code_user(
+    success = run_async(
+        email_service.send_login_code_user,
         to=email,
         subject=f"Your Login Code - {tenant_name}",
         context=LoginCodeUserContext(
@@ -160,7 +162,7 @@ async def login_user(
     return email, CODE_EXPIRATION_MINUTES
 
 
-async def authenticate_user(
+def authenticate_user(
     session: Session,
     email: str,
     code: str,
@@ -246,7 +248,7 @@ async def authenticate_user(
     return user
 
 
-async def _send_human_code(
+def _send_human_code(
     session: Session,
     *,
     tenant_id: uuid.UUID,
@@ -286,7 +288,8 @@ async def _send_human_code(
         session.commit()
 
     email_service = get_email_service()
-    success = await email_service.send_login_code_human(
+    success = run_async(
+        email_service.send_login_code_human,
         to=human.email,
         subject=f"Your Login Code - {tenant.name if tenant else settings.PROJECT_NAME}",
         context=LoginCodeHumanContext(
@@ -312,7 +315,7 @@ async def _send_human_code(
     return human.email, CODE_EXPIRATION_MINUTES
 
 
-async def login_existing_human(
+def login_existing_human(
     session: Session,
     *,
     tenant_id: uuid.UUID,
@@ -341,12 +344,12 @@ async def login_existing_human(
             detail="Authentication failed",
         )
 
-    return await _send_human_code(
+    return _send_human_code(
         session, tenant_id=tenant_id, human=existing, origin="third_party"
     )
 
 
-async def login_human(
+def login_human(
     session: Session,
     data: HumanAuth,
 ) -> tuple[str, int]:
@@ -364,7 +367,7 @@ async def login_human(
 
     if existing_human:
         # Delegate to shared helper — sends code for the resolved human record
-        return await _send_human_code(
+        return _send_human_code(
             session,
             tenant_id=data.tenant_id,
             human=existing_human,
@@ -418,7 +421,8 @@ async def login_human(
 
     # Send email with code (use email as greeting since no name yet)
     email_service = get_email_service()
-    success = await email_service.send_login_code_human(
+    success = run_async(
+        email_service.send_login_code_human,
         to=data.email,
         subject=f"Your Verification Code - {tenant.name if tenant else settings.PROJECT_NAME}",
         context=LoginCodeHumanContext(
@@ -466,7 +470,7 @@ def _link_pending_attendees_after_auth(session: Session, human: Humans) -> None:
         logger.exception("Pending attendee resolution failed for human {}", human_id)
 
 
-async def authenticate_human(
+def authenticate_human(
     session: Session,
     email: str,
     tenant_id: uuid.UUID,

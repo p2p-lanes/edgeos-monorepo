@@ -8,7 +8,6 @@ ORM, lookups compare ``lower(email)``, and the database rejects a second
 spelling of the same address.
 """
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 
@@ -185,7 +184,7 @@ def test_portal_login_with_other_casing_targets_existing_human(
         data = HumanAuth.model_construct(
             tenant_id=tenant_a.id, email=email.upper(), picture_url=None
         )
-        asyncio.run(auth_crud.login_human(db, data))
+        auth_crud.login_human(db, data)
 
         db.refresh(human)
         assert human.auth_code is not None
