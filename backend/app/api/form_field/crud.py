@@ -1,7 +1,7 @@
 import re
 import unicodedata
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import or_
 from sqlmodel import Session, col, func, select
@@ -11,6 +11,11 @@ from app.api.form_field.schemas import FormFieldCreate, FormFieldType, FormField
 from app.api.form_section.models import FormSections
 from app.api.popup.models import Popups
 from app.api.shared.crud import BaseCRUD
+
+if TYPE_CHECKING:
+    from app.api.base_field_config.models import BaseFieldConfigs
+    from app.api.sales_flow.models import SalesFlows
+    from app.api.sales_flow.schemas import EffectiveFlowConfig
 
 
 def _slugify(text: str) -> str:
@@ -539,116 +544,85 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
 
         # Load popup for interpolating help_text
         popup = session.get(Popups, popup_id)
-        popup_name = popup.name if popup else "the event"
 
         # Load this flow's own sections.
+        from app.api.base_field_config.crud import base_field_configs_crud
         from app.api.form_section.crud import form_sections_crud
-
-        db_sections, _ = form_sections_crud.find_by_flow(session, flow_id, limit=None)
-
-        # Hidden sections are dropped from the schema entirely (and so are
-        # their fields). The data + section row stay in the DB so the admin
-        # can switch them back on without losing configuration.
-        hidden_section_ids = {s.id for s in db_sections if s.hidden}
-        visible_sections = [s for s in db_sections if not s.hidden]
-
-        # Base fields are driven 100% by BaseFieldConfigs rows: if a config
-        # exists for this popup, the field is asked. The catalog is only
-        # consulted for non-configurable code-level properties (type, target).
-        from app.api.base_field_config.constants import BASE_FIELD_DEFINITIONS
-        from app.api.base_field_config.crud import (
-            base_field_configs_crud,
-            field_applies_to_flow,
-        )
         from app.api.sales_flow.resolver import config_for
 
+        db_sections, _ = form_sections_crud.find_by_flow(session, flow_id, limit=None)
         flow_config = (
             config_for(session, sales_flow_id=flow_id, popup_id=popup.id)
             if popup
             else None
         )
-
         db_configs = base_field_configs_crud.find_by_flow(session, flow_id)
 
-        base_fields: dict[str, Any] = {}
-        for config in db_configs:
-            definition = BASE_FIELD_DEFINITIONS.get(config.field_name)
-            if not definition:
-                # Config references a field no longer in the catalog.
-                continue
-            # Gate by current popup flags: configs persist when an admin turns
-            # a flag off, but we stop surfacing them until it's re-enabled.
-            # Sections left empty by this filter are skipped by the portal
-            # (it drops sections with no base/custom fields).
-            if flow_config and not field_applies_to_flow(
-                config.field_name, flow_config
-            ):
-                continue
-            if config.section_id and config.section_id in hidden_section_ids:
-                continue
-            entry: dict[str, Any] = {
-                "type": config.field_type or definition["type"],
-                "target": definition["target"],
-                "label": config.label or "",
-                "required": config.required,
-                "section_id": str(config.section_id) if config.section_id else None,
-                "position": config.position,
-            }
-            if config.options:
-                entry["options"] = config.options
-            if config.placeholder:
-                entry["placeholder"] = config.placeholder
-            if config.help_text:
-                entry["help_text"] = config.help_text.replace(
-                    "{popup_name}", popup_name
-                )
-            base_fields[config.field_name] = entry
+        return _assemble_schema(popup, flow_config, fields, db_sections, db_configs)
 
-        # Build custom fields schema
-        custom_fields = {}
-        for field in fields:
-            if field.section_id and field.section_id in hidden_section_ids:
-                continue
-            custom_entry: dict[str, Any] = {
-                "type": field.field_type,
-                "label": field.label,
-                "required": field.required,
-                "section_id": str(field.section_id) if field.section_id else None,
-                "position": field.position,
-                "min_date": field.min_date,
-                "max_date": field.max_date,
-            }
-            if field.short_label:
-                custom_entry["short_label"] = field.short_label
-            if field.options:
-                custom_entry["options"] = field.options
-            if field.placeholder:
-                custom_entry["placeholder"] = field.placeholder
-            if field.help_text:
-                custom_entry["help_text"] = field.help_text
-            if field.config:
-                custom_entry["config"] = field.config
-            if field.width:
-                custom_entry["width"] = field.width
-            custom_fields[field.name] = custom_entry
+    def build_schemas_for_flows(
+        self,
+        session: Session,
+        popup_id: uuid.UUID,
+        flows: list["SalesFlows"],
+    ) -> dict[uuid.UUID, dict[str, Any]]:
+        """``build_schema_for_flow`` for many flows of one popup at once.
 
-        # Build sections list from DB (visible only — hidden sections are
-        # not surfaced to the consumer).
-        sections = [
-            {
-                "id": str(s.id),
-                "label": s.label,
-                "description": s.description,
-                "order": s.order,
-                "kind": s.kind,
-            }
-            for s in visible_sections
-        ]
+        Reads each table once for all `flows` instead of once per flow, so
+        a list screen can show every flow's form without an N+1. Ordering
+        matches the single-flow readers (section order, then position).
+        """
+        from app.api.base_field_config.models import BaseFieldConfigs
+        from app.api.sales_flow.resolver import build_effective_config
+
+        flow_ids = [flow.id for flow in flows]
+        if not flow_ids:
+            return {}
+
+        popup = session.get(Popups, popup_id)
+
+        fields_by_flow: dict[uuid.UUID, list[FormFields]] = {i: [] for i in flow_ids}
+        for field in session.exec(
+            select(FormFields)
+            .outerjoin(FormSections, FormFields.section_id == FormSections.id)
+            .where(col(FormFields.sales_flow_id).in_(flow_ids))
+            .order_by(FormSections.order, FormFields.position)  # type: ignore[arg-type]
+        ).all():
+            fields_by_flow[field.sales_flow_id].append(field)
+
+        sections_by_flow: dict[uuid.UUID, list[FormSections]] = {
+            i: [] for i in flow_ids
+        }
+        for section in session.exec(
+            select(FormSections)
+            .where(col(FormSections.sales_flow_id).in_(flow_ids))
+            .order_by(FormSections.order)  # type: ignore[arg-type]
+        ).all():
+            sections_by_flow[section.sales_flow_id].append(section)
+
+        configs_by_flow: dict[uuid.UUID, list[BaseFieldConfigs]] = {
+            i: [] for i in flow_ids
+        }
+        for config in session.exec(
+            select(BaseFieldConfigs)
+            .outerjoin(
+                FormSections,
+                BaseFieldConfigs.section_id == FormSections.id,  # type: ignore[arg-type]
+            )
+            .where(col(BaseFieldConfigs.sales_flow_id).in_(flow_ids))
+            .order_by(FormSections.order, BaseFieldConfigs.position)  # type: ignore[arg-type]
+        ).all():
+            configs_by_flow[config.sales_flow_id].append(config)
 
         return {
-            "base_fields": base_fields,
-            "custom_fields": custom_fields,
-            "sections": sections,
+            flow.id: _assemble_schema(
+                popup,
+                build_effective_config(flow, popup) if popup else None,
+                fields_by_flow[flow.id],
+                sections_by_flow[flow.id],
+                configs_by_flow[flow.id],
+            )
+            for flow in flows
         }
 
     def copy_form_to_flow(
@@ -781,3 +755,108 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
 
 
 form_fields_crud = FormFieldsCRUD()
+
+
+def _assemble_schema(
+    popup: Popups | None,
+    flow_config: "EffectiveFlowConfig | None",
+    fields: list[FormFields],
+    db_sections: list[FormSections],
+    db_configs: list["BaseFieldConfigs"],
+) -> dict[str, Any]:
+    """Turn one flow's already loaded form rows into its schema.
+
+    No database access: shared by ``build_schema_for_flow`` and
+    ``build_schemas_for_flows`` so the single and batched readers cannot
+    drift apart.
+    """
+    popup_name = popup.name if popup else "the event"
+
+    # Hidden sections are dropped from the schema entirely (and so are
+    # their fields). The data + section row stay in the DB so the admin
+    # can switch them back on without losing configuration.
+    hidden_section_ids = {s.id for s in db_sections if s.hidden}
+    visible_sections = [s for s in db_sections if not s.hidden]
+
+    # Base fields are driven 100% by BaseFieldConfigs rows: if a config
+    # exists for this popup, the field is asked. The catalog is only
+    # consulted for non-configurable code-level properties (type, target).
+    from app.api.base_field_config.constants import BASE_FIELD_DEFINITIONS
+    from app.api.base_field_config.crud import field_applies_to_flow
+
+    base_fields: dict[str, Any] = {}
+    for config in db_configs:
+        definition = BASE_FIELD_DEFINITIONS.get(config.field_name)
+        if not definition:
+            # Config references a field no longer in the catalog.
+            continue
+        # Gate by current popup flags: configs persist when an admin turns
+        # a flag off, but we stop surfacing them until it's re-enabled.
+        # Sections left empty by this filter are skipped by the portal
+        # (it drops sections with no base/custom fields).
+        if flow_config and not field_applies_to_flow(config.field_name, flow_config):
+            continue
+        if config.section_id and config.section_id in hidden_section_ids:
+            continue
+        entry: dict[str, Any] = {
+            "type": config.field_type or definition["type"],
+            "target": definition["target"],
+            "label": config.label or "",
+            "required": config.required,
+            "section_id": str(config.section_id) if config.section_id else None,
+            "position": config.position,
+        }
+        if config.options:
+            entry["options"] = config.options
+        if config.placeholder:
+            entry["placeholder"] = config.placeholder
+        if config.help_text:
+            entry["help_text"] = config.help_text.replace("{popup_name}", popup_name)
+        base_fields[config.field_name] = entry
+
+    # Build custom fields schema
+    custom_fields = {}
+    for field in fields:
+        if field.section_id and field.section_id in hidden_section_ids:
+            continue
+        custom_entry: dict[str, Any] = {
+            "type": field.field_type,
+            "label": field.label,
+            "required": field.required,
+            "section_id": str(field.section_id) if field.section_id else None,
+            "position": field.position,
+            "min_date": field.min_date,
+            "max_date": field.max_date,
+        }
+        if field.short_label:
+            custom_entry["short_label"] = field.short_label
+        if field.options:
+            custom_entry["options"] = field.options
+        if field.placeholder:
+            custom_entry["placeholder"] = field.placeholder
+        if field.help_text:
+            custom_entry["help_text"] = field.help_text
+        if field.config:
+            custom_entry["config"] = field.config
+        if field.width:
+            custom_entry["width"] = field.width
+        custom_fields[field.name] = custom_entry
+
+    # Build sections list from DB (visible only — hidden sections are
+    # not surfaced to the consumer).
+    sections = [
+        {
+            "id": str(s.id),
+            "label": s.label,
+            "description": s.description,
+            "order": s.order,
+            "kind": s.kind,
+        }
+        for s in visible_sections
+    ]
+
+    return {
+        "base_fields": base_fields,
+        "custom_fields": custom_fields,
+        "sections": sections,
+    }
