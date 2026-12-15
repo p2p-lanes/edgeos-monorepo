@@ -74,7 +74,7 @@ def _ensure_unique_name(
 
 
 @router.get("", response_model=ListModel[SavedViewPublic])
-async def list_saved_views(
+def list_saved_views(
     db: TenantSession,
     _: CurrentUser,
     popup_id: uuid.UUID,
@@ -90,7 +90,7 @@ async def list_saved_views(
 
 
 @router.post("", response_model=SavedViewPublic, status_code=status.HTTP_201_CREATED)
-async def create_saved_view(
+def create_saved_view(
     view_in: SavedViewCreate,
     db: TenantSession,
     current_user: CurrentOperator,
@@ -133,7 +133,7 @@ async def create_saved_view(
 
 
 @router.patch("/{view_id}", response_model=SavedViewPublic)
-async def update_saved_view(
+def update_saved_view(
     view_id: uuid.UUID,
     view_in: SavedViewUpdate,
     db: TenantSession,
@@ -161,7 +161,7 @@ async def update_saved_view(
 
 
 @router.delete("/{view_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_saved_view(
+def delete_saved_view(
     view_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentOperator,

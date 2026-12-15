@@ -13,6 +13,7 @@ from loguru import logger
 from redis import RedisError
 
 from app.api.google_fonts.schemas import GoogleFont, GoogleFontsCatalog
+from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.dependencies.users import CurrentUser
 from app.core.redis import get_redis
@@ -167,7 +168,7 @@ def _write_cache(fonts: list[dict]) -> None:
 
 
 @router.get("", response_model=GoogleFontsCatalog)
-async def list_google_fonts(_: CurrentUser) -> GoogleFontsCatalog:
+def list_google_fonts(_: CurrentUser) -> GoogleFontsCatalog:
     """Return the Google Fonts catalog for the backoffice font picker.
 
     Degrades instead of failing: a missing API key, a Google outage or a Redis
@@ -181,7 +182,7 @@ async def list_google_fonts(_: CurrentUser) -> GoogleFontsCatalog:
             fonts=[GoogleFont(**font) for font in cached],
         )
 
-    fonts = await _fetch_from_google()
+    fonts = run_async(_fetch_from_google)
     if fonts:
         _write_cache(fonts)
         return GoogleFontsCatalog(

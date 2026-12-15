@@ -60,6 +60,7 @@ from app.api.attendee.schemas import (
 from app.api.popup.guards import CallerToken, ensure_api_key_popup
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.dependencies.users import (
     AdminOrApiKey_ApplicationsRead,
@@ -363,7 +364,7 @@ def list_applications(
 # NOTE: declared before /{application_id} so "group-counts" is never
 # captured as an application id.
 @router.get("/group-counts", response_model=list[ApplicationGroupCount])
-async def get_application_group_counts(
+def get_application_group_counts(
     db: AdminOrApiKeySession_ApplicationsRead,
     current_user: AdminOrApiKey_ApplicationsRead,
     popup_id: uuid.UUID,
@@ -424,7 +425,7 @@ async def get_application_group_counts(
 
 
 @router.get("/reviewers", response_model=list[ApplicationReviewerOption])
-async def list_application_reviewers(
+def list_application_reviewers(
     popup_id: uuid.UUID,
     db: AdminOrApiKeySession_ApplicationsRead,
     _: AdminOrApiKey_ApplicationsRead,
@@ -449,7 +450,7 @@ async def list_application_reviewers(
 
 
 @router.post("", response_model=ApplicationPublic, status_code=status.HTTP_201_CREATED)
-async def create_application_admin(
+def create_application_admin(
     app_in: ApplicationAdminCreate,
     db: AdminOrApiKeySession_ApplicationsWrite,
     current_user: AdminOrApiKey_ApplicationsWrite,
@@ -489,7 +490,7 @@ async def create_application_admin(
     )
 
     if application.human:
-        await send_application_status_email(application, application.human, db)
+        run_async(send_application_status_email, application, application.human, db)
 
     return _build_application_public(application)
 
@@ -500,7 +501,7 @@ async def create_application_admin(
     status_code=status.HTTP_201_CREATED,
     summary="Admin bulk-grant of free tickets",
 )
-async def grant_tickets_admin(
+def grant_tickets_admin(
     payload: AdminGrantTicketsRequest,
     db: AdminOrApiKeySession_ApplicationsWrite,
     current_user: AdminOrApiKey_ApplicationsWrite,
@@ -533,7 +534,7 @@ async def grant_tickets_admin(
 
 
 @router.get("/{application_id}", response_model=ApplicationPublic)
-async def get_application(
+def get_application(
     application_id: uuid.UUID,
     db: AdminOrApiKeySession_ApplicationsRead,
     current_user: AdminOrApiKey_ApplicationsRead,
@@ -615,7 +616,7 @@ async def get_application(
     response_model=list[PreviousApplicationSummary],
     summary="List this applicant's applications to other popups",
 )
-async def list_previous_applications(
+def list_previous_applications(
     application_id: uuid.UUID,
     db: AdminOrApiKeySession_ApplicationsRead,
 ) -> list[PreviousApplicationSummary]:
@@ -647,7 +648,7 @@ async def list_previous_applications(
     response_model=GrantCreditResponse,
     summary="Grant credit to an application",
 )
-async def grant_application_credit(
+def grant_application_credit(
     application_id: uuid.UUID,
     payload: GrantCreditRequest,
     db: TenantSession,
@@ -696,7 +697,7 @@ async def grant_application_credit(
     summary="List your applications",
     dependencies=[needs("portal:applications:read")],
 )
-async def list_my_applications(
+def list_my_applications(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     skip: PaginationSkip = 0,
@@ -789,7 +790,7 @@ def list_my_tickets(
     summary="Get your participation in a popup",
     dependencies=[needs("portal:applications:read")],
 )
-async def get_my_participation(
+def get_my_participation(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -860,7 +861,7 @@ async def get_my_participation(
     summary="List your purchases for a popup",
     dependencies=[needs("portal:applications:read")],
 )
-async def get_my_purchases(
+def get_my_purchases(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -911,7 +912,7 @@ async def get_my_purchases(
     summary="Get your application for a popup",
     dependencies=[needs("portal:applications:read")],
 )
-async def get_my_application(
+def get_my_application(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -983,7 +984,7 @@ def _host_paid_for_any(db, attendee_products) -> bool:
     },
     dependencies=[needs("portal:applications:write")],
 )
-async def detach_companion(
+def detach_companion(
     body: DetachCompanionRequest,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1055,7 +1056,7 @@ async def detach_companion(
     summary="Create your application",
     dependencies=[needs("portal:applications:write")],
 )
-async def create_my_application(
+def create_my_application(
     app_in: ApplicationCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1149,7 +1150,7 @@ async def create_my_application(
     )
 
     # Send appropriate email based on application status
-    await send_application_status_email(application, current_human, db)
+    run_async(send_application_status_email, application, current_human, db)
 
     return _build_application_portal_public(application)
 
@@ -1160,7 +1161,7 @@ async def create_my_application(
     summary="Update your application for a sales flow",
     dependencies=[needs("portal:applications:write")],
 )
-async def update_my_application(
+def update_my_application(
     popup_id: uuid.UUID,
     sales_flow_id: uuid.UUID,
     app_in: ApplicationUpdate,
@@ -1364,8 +1365,12 @@ async def update_my_application(
     db.refresh(application)
 
     # Send appropriate email based on final application status
-    await send_application_status_email(
-        application, current_human, db, status_before=status_before_str
+    run_async(
+        send_application_status_email,
+        application,
+        current_human,
+        db,
+        status_before=status_before_str,
     )
 
     return _build_application_portal_public(application)
@@ -1807,7 +1812,7 @@ def export_attendees_directory_csv(
     summary="Add an attendee to your application",
     dependencies=[needs("portal:attendees:write")],
 )
-async def add_my_attendee(
+def add_my_attendee(
     popup_id: uuid.UUID,
     attendee_in: AttendeeCreate,
     db: HumanTenantSession,
@@ -1866,7 +1871,7 @@ async def add_my_attendee(
     summary="Update an attendee on your application",
     dependencies=[needs("portal:attendees:write")],
 )
-async def update_my_attendee(
+def update_my_attendee(
     popup_id: uuid.UUID,
     attendee_id: uuid.UUID,
     attendee_in: AttendeeUpdate,
@@ -1922,7 +1927,7 @@ async def update_my_attendee(
     summary="Remove an attendee from your application",
     dependencies=[needs("portal:attendees:write")],
 )
-async def delete_my_attendee(
+def delete_my_attendee(
     popup_id: uuid.UUID,
     attendee_id: uuid.UUID,
     db: HumanTenantSession,
@@ -1953,7 +1958,7 @@ async def delete_my_attendee(
     "/{application_id}/scholarship",
     response_model=ApplicationPublic,
 )
-async def review_scholarship(
+def review_scholarship(
     application_id: uuid.UUID,
     decision: ScholarshipDecisionRequest,
     db: AdminOrApiKeySession_ApplicationsWrite,
@@ -1983,7 +1988,8 @@ async def review_scholarship(
 
     # Send email only if status changed (e.g., IN_REVIEW → ACCEPTED)
     if application.human:
-        await send_application_status_email(
+        run_async(
+            send_application_status_email,
             application,
             application.human,
             db,
@@ -2016,7 +2022,7 @@ def _get_application_in_tenant_or_404(db, application_id: uuid.UUID, current_use
     "/{application_id}/comments",
     response_model=ListModel[ApplicationCommentPublic],
 )
-async def list_application_comments(
+def list_application_comments(
     application_id: uuid.UUID,
     db: UserOrApiKeySession_ApplicationsRead,
     current_user: UserOrApiKey_ApplicationsRead,
@@ -2035,7 +2041,7 @@ async def list_application_comments(
     response_model=ApplicationCommentPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_application_comment(
+def create_application_comment(
     application_id: uuid.UUID,
     comment_in: ApplicationCommentCreate,
     db: TenantSession,
@@ -2058,7 +2064,7 @@ async def create_application_comment(
     "/{application_id}/comments/{comment_id}",
     response_model=ApplicationCommentPublic,
 )
-async def update_application_comment(
+def update_application_comment(
     application_id: uuid.UUID,
     comment_id: uuid.UUID,
     comment_in: ApplicationCommentUpdate,
@@ -2089,7 +2095,7 @@ async def update_application_comment(
     "/{application_id}/comments/{comment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_application_comment(
+def delete_application_comment(
     application_id: uuid.UUID,
     comment_id: uuid.UUID,
     db: TenantSession,
@@ -2128,7 +2134,7 @@ async def delete_application_comment(
     summary="Resolve your access for a popup",
     dependencies=[needs("portal:applications:write")],
 )
-async def get_popup_access(
+def get_popup_access(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,

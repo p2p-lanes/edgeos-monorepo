@@ -70,6 +70,15 @@ describe("ProfileCompletionReminder", () => {
     expect(screen.queryByText("portal.complete_profile_title")).toBeNull()
   })
 
+  it("skips the ticket check when the profile is already complete", async () => {
+    mocks.profile = { first_name: "Taylor", last_name: "Test" }
+    mocks.hasTicket.mockResolvedValue(true)
+    renderReminder()
+    // Give a would-be request the chance to start.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mocks.hasTicket).not.toHaveBeenCalled()
+  })
+
   it("rechecks ticket ownership when the active popup changes", async () => {
     mocks.hasTicket.mockImplementation(({ popupId }: { popupId: string }) =>
       Promise.resolve(popupId === "popup-1"),

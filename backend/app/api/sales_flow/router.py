@@ -21,6 +21,7 @@ from app.api.sales_flow.schemas import (
     SalesFlowCheckoutConfig,
     SalesFlowCreate,
     SalesFlowPortalPublic,
+    SalesFlowPriceSummary,
     SalesFlowPublic,
     SalesFlowReadiness,
     SalesFlowReviewersMode,
@@ -32,6 +33,7 @@ from app.api.sales_flow.schemas import (
 from app.api.shared.enums import ApplicationLayout
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.ticketing_step.constants import seed_confirm_step_for_flow
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     CurrentHuman,
     CurrentOperator,
@@ -42,11 +44,19 @@ from app.core.dependencies.users import (
     TenantSession,
 )
 from app.services.restrictions.schemas import assert_restriction_rule_allowed_for_type
+from app.services.simplefi.account import (
+    SimpleFIAccountError,
+    apply_simplefi_account,
+    resolve_saved_simplefi_account,
+    simplefi_account_http_error,
+)
 
 router = APIRouter(prefix="/sales-flows", tags=["sales-flows"])
 
 
-def _portal_flow_public(db: Session, flow: SalesFlows) -> SalesFlowPortalPublic:
+def _portal_flow_public(
+    flow: SalesFlows, price_summary: SalesFlowPriceSummary | None
+) -> SalesFlowPortalPublic:
     """Build the Portal allowlist without exposing sales-flow configuration."""
     return SalesFlowPortalPublic(
         id=flow.id,
@@ -54,7 +64,7 @@ def _portal_flow_public(db: Session, flow: SalesFlows) -> SalesFlowPortalPublic:
         name=flow.name,
         order=flow.order,
         type=flow.type,
-        price_summary=crud.sales_flows_crud.resolve_portal_price_summary(db, flow),
+        price_summary=price_summary,
         theme_config=parse_portal_theme_config(flow.theme_config),
         ticket_sales_status=flow.ticket_sales_status,
         coming_soon_title=flow.coming_soon_title,
@@ -62,8 +72,19 @@ def _portal_flow_public(db: Session, flow: SalesFlows) -> SalesFlowPortalPublic:
     )
 
 
+def _portal_flows_listing(
+    db: Session, flows: list[SalesFlows]
+) -> ListModel[SalesFlowPortalPublic]:
+    """A portal listing of ``flows``, their prices read in one batch."""
+    summaries = crud.sales_flows_crud.resolve_portal_price_summaries(db, flows)
+    return ListModel[SalesFlowPortalPublic](
+        results=[_portal_flow_public(flow, summaries[flow.id]) for flow in flows],
+        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
+    )
+
+
 @router.get("/portal", response_model=ListModel[SalesFlowPortalPublic])
-async def list_portal_sales_flows(
+def list_portal_sales_flows(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -76,14 +97,11 @@ async def list_portal_sales_flows(
     (see the checkout runtime and `resolve_flow`).
     """
     flows = crud.sales_flows_crud.find_portal_listed(db, popup_id)
-    return ListModel[SalesFlowPortalPublic](
-        results=[_portal_flow_public(db, flow) for flow in flows],
-        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
-    )
+    return _portal_flows_listing(db, flows)
 
 
 @router.get("/portal/application", response_model=SalesFlowApplicationEntryPublic)
-async def resolve_portal_application_flow(
+def resolve_portal_application_flow(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -114,7 +132,10 @@ async def resolve_portal_application_flow(
         require_types={SalesFlowType.application},
     )
     return SalesFlowApplicationEntryPublic(
-        **_portal_flow_public(db, resolved).model_dump(),
+        **_portal_flow_public(
+            resolved,
+            crud.sales_flows_crud.resolve_portal_price_summary(db, resolved),
+        ).model_dump(),
         requires_application_fee=bool(resolved.requires_application_fee),
         application_fee_amount=resolved.application_fee_amount,
         application_layout=resolved.application_layout or ApplicationLayout.single_page,
@@ -122,7 +143,7 @@ async def resolve_portal_application_flow(
 
 
 @router.get("/portal/upsale", response_model=ListModel[SalesFlowPortalPublic])
-async def list_portal_upsale_flows(
+def list_portal_upsale_flows(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     popup_id: uuid.UUID,
@@ -140,14 +161,11 @@ async def list_portal_upsale_flows(
     from app.api.application.crud import applications_crud  # noqa: PLC0415
 
     flows = applications_crud.resolve_upsale_catalog(db, current_human.id, popup_id)
-    return ListModel[SalesFlowPortalPublic](
-        results=[_portal_flow_public(db, flow) for flow in flows],
-        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
-    )
+    return _portal_flows_listing(db, flows)
 
 
 @router.get("/portal/direct", response_model=ListModel[SalesFlowPortalPublic])
-async def list_portal_direct_sales_flows(
+def list_portal_direct_sales_flows(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -156,14 +174,11 @@ async def list_portal_direct_sales_flows(
     flows = crud.sales_flows_crud.find_portal_listed(
         db, popup_id, type=SalesFlowType.direct
     )
-    return ListModel[SalesFlowPortalPublic](
-        results=[_portal_flow_public(db, flow) for flow in flows],
-        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
-    )
+    return _portal_flows_listing(db, flows)
 
 
 @router.get("/portal/checkout-config", response_model=SalesFlowCheckoutConfig)
-async def get_portal_checkout_config(
+def get_portal_checkout_config(
     db: HumanTenantSession,
     _: CurrentHuman,
     popup_id: uuid.UUID,
@@ -199,7 +214,7 @@ def _raise_on_default_conflict(exc: IntegrityError) -> NoReturn:
 
 
 @router.get("", response_model=ListModel[SalesFlowPublic])
-async def list_sales_flows(
+def list_sales_flows(
     db: OperatorOrApiKeySession_ProductsRead,
     _: OperatorOrApiKey_ProductsRead,
     popup_id: uuid.UUID,
@@ -217,7 +232,7 @@ async def list_sales_flows(
 
 
 @router.get("/readiness", response_model=list[SalesFlowReadiness])
-async def list_sales_flow_readiness(
+def list_sales_flow_readiness(
     db: TenantSession,
     _: CurrentOperator,
     popup_id: uuid.UUID,
@@ -235,7 +250,7 @@ async def list_sales_flow_readiness(
 
 
 @router.get("/settings-by-type", response_model=FlowSettingsByType)
-async def list_settings_by_type(
+def list_settings_by_type(
     _db: TenantSession,
     _: CurrentOperator,
 ) -> FlowSettingsByType:
@@ -253,7 +268,6 @@ async def list_settings_by_type(
             flow_type.value: [
                 *fields_for(flow_type.value),
                 "simplefi_api_key",
-                "simplefi_webhook_public_key",
             ]
             for flow_type in SalesFlowType
         }
@@ -261,7 +275,7 @@ async def list_settings_by_type(
 
 
 @router.get("/preview", response_model=FlowStartPreview)
-async def preview_sales_flow_start(
+def preview_sales_flow_start(
     db: TenantSession,
     _: CurrentOperator,
     popup_id: uuid.UUID,
@@ -324,7 +338,7 @@ async def preview_sales_flow_start(
 
 
 @router.get("/{flow_id}", response_model=SalesFlowPublic)
-async def get_sales_flow(
+def get_sales_flow(
     flow_id: uuid.UUID,
     db: OperatorOrApiKeySession_ProductsRead,
     _: OperatorOrApiKey_ProductsRead,
@@ -340,7 +354,7 @@ async def get_sales_flow(
 
 
 @router.post("", response_model=SalesFlowPublic, status_code=status.HTTP_201_CREATED)
-async def create_sales_flow(
+def create_sales_flow(
     flow_in: SalesFlowCreate,
     db: TenantSession,
     _current_user: CurrentWriter,
@@ -362,6 +376,18 @@ async def create_sales_flow(
             detail="A sales flow with this slug already exists for this popup",
         )
 
+    # A key SimpleFI rejects fails here, not at the first buyer's checkout.
+    try:
+        _, simplefi_account = run_async(
+            resolve_saved_simplefi_account,
+            stored_key=None,
+            new_key=flow_in.simplefi_api_key,
+            key_in_request=True,
+            has_account=False,
+        )
+    except SimpleFIAccountError as exc:
+        raise simplefi_account_http_error(exc) from None
+
     try:
         flow = crud.sales_flows_crud.create(
             db,
@@ -369,6 +395,8 @@ async def create_sales_flow(
             tenant_id=popup.tenant_id,
             commit=False,
         )
+        if simplefi_account is not None:
+            apply_simplefi_account(flow, simplefi_account)
 
         # Application flows still need their system form defaults when they
         # start from scratch. An explicit source is copied separately.
@@ -404,7 +432,7 @@ async def create_sales_flow(
 
 
 @router.patch("/{flow_id}", response_model=SalesFlowPublic)
-async def update_sales_flow(
+def update_sales_flow(
     flow_id: uuid.UUID,
     flow_in: SalesFlowUpdate,
     db: TenantSession,
@@ -479,9 +507,26 @@ async def update_sales_flow(
     # front of the buyer.
     _assert_installments_valid(flow, flow_in)
 
+    # A new API key is checked against SimpleFI before anything is written.
+    try:
+        (
+            simplefi_account_changed,
+            simplefi_account,
+        ) = run_async(
+            resolve_saved_simplefi_account,
+            stored_key=flow.simplefi_api_key,
+            new_key=flow_in.simplefi_api_key,
+            key_in_request="simplefi_api_key" in flow_in.model_fields_set,
+            has_account=flow.simplefi_merchant_id is not None,
+        )
+    except SimpleFIAccountError as exc:
+        raise simplefi_account_http_error(exc) from None
+
     try:
         for field, value in flow_in.model_dump(exclude_unset=True).items():
             setattr(flow, field, value)
+        if simplefi_account_changed:
+            apply_simplefi_account(flow, simplefi_account)
         db.add(flow)
 
         # Keep the flag and its form section in the same transaction. Also
@@ -556,7 +601,7 @@ def _ensure_scholarship_section(db: Session, flow: SalesFlows) -> None:
 
 
 @router.delete("/{flow_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_sales_flow(
+def delete_sales_flow(
     flow_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentWriter,

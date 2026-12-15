@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router"
 import { AlertTriangle, ArrowRight, Clock, ListChecks } from "lucide-react"
-import { useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 
 import {
   type ApplicationPublic,
-  ApplicationReviewsService,
   DashboardService,
   type PaymentPublic,
   PaymentsService,
@@ -13,21 +12,36 @@ import {
 import { StatusBadge } from "@/components/Common/StatusBadge"
 import { WorkspaceAlert } from "@/components/Common/WorkspaceAlert"
 import {
+  ApplicationFunnelChartSkeleton,
+  CumulativeTrendsChartsSkeleton,
+  DistributionChartsSkeleton,
+  RevenueBreakdownChartsSkeleton,
+} from "@/components/Dashboard/ChartSkeletons"
+import { KeyMetricsCards } from "@/components/Dashboard/KeyMetricsCards"
+import {
   ApplicationFunnelChart,
   CumulativeTrendsCharts,
   DistributionCharts,
-  KeyMetricsCards,
+  preloadDashboardCharts,
   RevenueBreakdownCharts,
-} from "@/components/Dashboard"
-import { onboardingDismissedKey } from "@/components/Dashboard/TrialOnboarding"
+} from "@/components/Dashboard/lazyCharts"
+import { onboardingDismissedKey } from "@/components/Dashboard/onboardingDismissedKey"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
 import { useCurrentTenant } from "@/hooks/useCurrentTenant"
+import { usePendingReviews } from "@/hooks/usePendingReviews"
 
 export const Route = createFileRoute("/_layout/")({
   component: HomePage,
+  // Start downloading the charts chunk alongside the route component, before
+  // the dashboard data is requested, instead of after the first render.
+  loader: () => {
+    preloadDashboardCharts().catch(() => {
+      // The lazy charts retry the import and surface the error when rendered.
+    })
+  },
   head: () => ({
     meta: [{ title: "Dashboard - EdgeOS" }],
   }),
@@ -119,8 +133,6 @@ function Dashboard() {
           <NeedsAttention
             inReview={enriched?.applications.in_review ?? 0}
             selectedPopupId={selectedPopupId}
-            isSuperadmin={isSuperadmin}
-            selectedTenantId={selectedTenantId}
           />
         )}
       </div>
@@ -134,26 +146,32 @@ function Dashboard() {
       {/* Cumulative Trends */}
       <section>
         <SectionTitle>Trends</SectionTitle>
-        <CumulativeTrendsCharts
-          data={enriched?.cumulative_trends}
-          isLoading={isLoading}
-          currency={enriched?.key_metrics?.currency}
-        />
+        <Suspense fallback={<CumulativeTrendsChartsSkeleton />}>
+          <CumulativeTrendsCharts
+            data={enriched?.cumulative_trends}
+            isLoading={isLoading}
+            currency={enriched?.key_metrics?.currency}
+          />
+        </Suspense>
       </section>
 
       {/* Revenue Breakdown + Distribution */}
       <section>
         <SectionTitle>Revenue & Distribution</SectionTitle>
         <div className="flex flex-col gap-4">
-          <RevenueBreakdownCharts
-            data={enriched?.revenue_breakdown}
-            isLoading={isLoading}
-            currency={enriched?.key_metrics?.currency}
-          />
-          <DistributionCharts
-            data={enriched?.distribution}
-            isLoading={isLoading}
-          />
+          <Suspense fallback={<RevenueBreakdownChartsSkeleton />}>
+            <RevenueBreakdownCharts
+              data={enriched?.revenue_breakdown}
+              isLoading={isLoading}
+              currency={enriched?.key_metrics?.currency}
+            />
+          </Suspense>
+          <Suspense fallback={<DistributionChartsSkeleton />}>
+            <DistributionCharts
+              data={enriched?.distribution}
+              isLoading={isLoading}
+            />
+          </Suspense>
         </div>
       </section>
 
@@ -161,10 +179,12 @@ function Dashboard() {
       <section className="grid gap-4 @3xl/dashboard:grid-cols-2">
         <div>
           <SectionTitle>Pipeline</SectionTitle>
-          <ApplicationFunnelChart
-            data={enriched?.application_funnel}
-            isLoading={isLoading}
-          />
+          <Suspense fallback={<ApplicationFunnelChartSkeleton />}>
+            <ApplicationFunnelChart
+              data={enriched?.application_funnel}
+              isLoading={isLoading}
+            />
+          </Suspense>
         </div>
 
         {isContextReady && isOperatorOrAbove && selectedPopupId && (
@@ -195,23 +215,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 function NeedsAttention({
   inReview,
   selectedPopupId,
-  isSuperadmin,
-  selectedTenantId,
 }: {
   inReview: number
   selectedPopupId: string | null
-  isSuperadmin: boolean
-  selectedTenantId: string | null | undefined
 }) {
-  const { data: pendingReviews } = useQuery({
-    queryKey: ["pending-reviews-count", selectedPopupId],
-    queryFn: () =>
-      ApplicationReviewsService.listPendingReviews({
-        popupId: selectedPopupId || undefined,
-        skip: 0,
-        limit: 1,
-        xTenantId: isSuperadmin ? selectedTenantId : undefined,
-      }),
+  const { data: pendingReviews } = usePendingReviews({
     enabled: !!selectedPopupId,
   })
 
@@ -287,15 +295,9 @@ function RecentActivity({
 }) {
   const tenantHeader = isSuperadmin ? selectedTenantId : undefined
 
-  const { data: recentApps, isLoading: appsLoading } = useQuery({
-    queryKey: ["recent-applications", selectedPopupId],
-    queryFn: () =>
-      ApplicationReviewsService.listPendingReviews({
-        popupId: selectedPopupId,
-        skip: 0,
-        limit: 5,
-        xTenantId: tenantHeader,
-      }),
+  // Same query as the "Needs Attention" count and the sidebar badge.
+  const { data: recentApps, isLoading: appsLoading } = usePendingReviews({
+    enabled: true,
   })
 
   // Fetch only approved + pending payments (the ones that matter)

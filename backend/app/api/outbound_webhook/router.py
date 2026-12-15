@@ -22,6 +22,7 @@ from app.api.outbound_webhook.schemas import (
     OutboundWebhookUpdate,
 )
 from app.api.shared.enums import UserRole
+from app.core.concurrency import run_async
 from app.core.dependencies.users import CurrentAdmin, TenantSession
 from app.services.outbound_webhooks import WebhookTarget, deliver, test_order_details
 
@@ -82,26 +83,26 @@ def _audit(
 
 
 @router.get("")
-async def list_outbound_webhooks(
+def list_outbound_webhooks(
     tenant_id: _AdminTenantId, db: TenantSession
 ) -> list[OutboundWebhookPublic]:
     return crud.list_webhooks(db, tenant_id)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_outbound_webhook(
+def create_outbound_webhook(
     payload: OutboundWebhookCreate,
     tenant_id: _AdminTenantId,
     db: TenantSession,
     current_user: CurrentAdmin,
 ) -> OutboundWebhookCreated:
-    row, public, secret = await crud.create_webhook(db, tenant_id, payload)
+    row, public, secret = run_async(crud.create_webhook, db, tenant_id, payload)
     _audit(db, current_user, row, AuditAction.OUTBOUND_WEBHOOK_CREATED)
     return OutboundWebhookCreated(**public.model_dump(), signing_secret=secret)
 
 
 @router.patch("/{webhook_id}")
-async def update_outbound_webhook(
+def update_outbound_webhook(
     webhook_id: UUID,
     payload: OutboundWebhookUpdate,
     tenant_id: _AdminTenantId,
@@ -109,13 +110,13 @@ async def update_outbound_webhook(
     current_user: CurrentAdmin,
 ) -> OutboundWebhookPublic:
     row = crud.get_webhook(db, tenant_id, webhook_id)
-    public = await crud.update_webhook(db, row, payload)
+    public = run_async(crud.update_webhook, db, row, payload)
     _audit(db, current_user, row, AuditAction.OUTBOUND_WEBHOOK_UPDATED)
     return public
 
 
 @router.delete("/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_outbound_webhook(
+def delete_outbound_webhook(
     webhook_id: UUID,
     tenant_id: _AdminTenantId,
     db: TenantSession,
@@ -128,7 +129,7 @@ async def delete_outbound_webhook(
 
 
 @router.post("/{webhook_id}/rotate-secret")
-async def rotate_outbound_webhook_secret(
+def rotate_outbound_webhook_secret(
     webhook_id: UUID,
     tenant_id: _AdminTenantId,
     db: TenantSession,
@@ -141,7 +142,7 @@ async def rotate_outbound_webhook_secret(
 
 
 @router.post("/{webhook_id}/test")
-async def test_outbound_webhook(
+def test_outbound_webhook(
     webhook_id: UUID,
     tenant_id: _AdminTenantId,
     db: TenantSession,
@@ -159,6 +160,6 @@ async def test_outbound_webhook(
     text, data = test_order_details(popup, time_zone)
     # Do not hold a transaction open while waiting for the destination.
     db.rollback()
-    result = await deliver(target, text, data, test=True)
+    result = run_async(deliver, target, text, data, test=True)
     assert result is not None  # TEST deliveries do not claim a payment.
     return result

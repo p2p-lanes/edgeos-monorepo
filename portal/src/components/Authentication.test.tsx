@@ -1,9 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { screen, waitFor } from "@testing-library/react"
+import type { ReactElement } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { renderWithQueryClient } from "@/test/query"
 
 const mockReplace = vi.fn()
+let mockParams: { popupSlug?: string } = {}
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
+  useParams: () => mockParams,
 }))
 
 let authState: { user: { id: string } | null; isUserLoading: boolean }
@@ -11,12 +15,53 @@ vi.mock("@/hooks/useAuth", () => ({
   default: () => authState,
 }))
 
+let hasToken = false
+vi.mock("@/hooks/useIsAuthenticated", () => ({
+  useIsAuthenticated: () => hasToken,
+}))
+
+const fetches = vi.hoisted(() => ({
+  popups: vi.fn(async () => []),
+  applications: vi.fn(async () => []),
+  groups: vi.fn(async () => []),
+  primaryFlow: vi.fn(async (_slug: string) => ({ flow_slug: "main" })),
+}))
+vi.mock("@/hooks/useGetPopups", () => ({
+  portalPopupsQueryOptions: () => ({
+    queryKey: ["popups", "portal"],
+    queryFn: fetches.popups,
+  }),
+}))
+vi.mock("@/hooks/useGetApplications", () => ({
+  myApplicationsQueryOptions: () => ({
+    queryKey: ["applications", "mine"],
+    queryFn: fetches.applications,
+  }),
+}))
+vi.mock("@/components/Sidebar/hooks/useGetGroups", () => ({
+  myGroupsQueryOptions: () => ({
+    queryKey: ["groups", "mine"],
+    queryFn: fetches.groups,
+  }),
+}))
+vi.mock("@/hooks/usePortalPrimarySalesFlow", () => ({
+  portalPrimarySalesFlowQueryOptions: (slug: string) => ({
+    queryKey: ["portal-primary-sales-flow", slug],
+    queryFn: () => fetches.primaryFlow(slug),
+  }),
+}))
+
 import Authentication from "./Authentication"
+
+const render = (ui: ReactElement) => renderWithQueryClient(ui)
 
 describe("Authentication", () => {
   beforeEach(() => {
     mockReplace.mockClear()
     window.history.replaceState({}, "", "/")
+    mockParams = {}
+    hasToken = false
+    for (const fetch of Object.values(fetches)) fetch.mockClear()
   })
 
   it("preserves the requested popup URL when sending a visitor to login", async () => {
@@ -66,5 +111,33 @@ describe("Authentication", () => {
       container.querySelector(".fixed.inset-0.z-50 .animate-spin"),
     ).not.toBeNull()
     expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it("starts the token-only queries while /humans/me is still pending", async () => {
+    authState = { user: null, isUserLoading: true }
+    hasToken = true
+    mockParams = { popupSlug: "festival" }
+
+    render(<Authentication>{null}</Authentication>)
+
+    await waitFor(() => {
+      expect(fetches.popups).toHaveBeenCalledTimes(1)
+      expect(fetches.applications).toHaveBeenCalledTimes(1)
+      expect(fetches.groups).toHaveBeenCalledTimes(1)
+      expect(fetches.primaryFlow).toHaveBeenCalledWith("festival")
+    })
+    // Still gated on the session check.
+    expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it("prefetches nothing for a visitor without a token", async () => {
+    authState = { user: null, isUserLoading: false }
+
+    render(<Authentication>{null}</Authentication>)
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalled())
+    for (const fetch of Object.values(fetches)) {
+      expect(fetch).not.toHaveBeenCalled()
+    }
   })
 })

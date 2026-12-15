@@ -64,6 +64,7 @@ from app.api.popup.guards import (
     resolve_api_key_popup_filter,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.dependencies.tenants import PublicTenant
 from app.core.dependencies.users import (
     AdminOrApiKey_EventsRead,
@@ -1130,7 +1131,7 @@ def _share_description(event) -> str | None:
         ),
     ],
 )
-async def get_public_event_share_meta(
+def get_public_event_share_meta(
     event_id: uuid.UUID,
     db: SessionDep,
     tenant: PublicTenant,
@@ -1194,7 +1195,7 @@ async def get_public_event_share_meta(
         }
     },
 )
-async def public_calendar_ics(
+def public_calendar_ics(
     db: SessionDep,
     popup_id: uuid.UUID,
 ) -> Response:
@@ -1355,7 +1356,7 @@ def _attendee_count(
 
 
 @router.get("/hosts", response_model=list[EventHostOption])
-async def list_event_hosts(
+def list_event_hosts(
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
     popup_id: uuid.UUID,
@@ -1371,7 +1372,7 @@ async def list_event_hosts(
 
 
 @router.get("/{event_id}", response_model=EventPublic)
-async def get_event(
+def get_event(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -1385,7 +1386,7 @@ async def get_event(
 
 
 @router.get("/{event_id}/series-summary", response_model=EventSeriesSummary)
-async def get_event_series_summary(
+def get_event_series_summary(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -1423,7 +1424,7 @@ async def get_event_series_summary(
 
 
 @router.get("/{event_id}/admin-notes", response_model=EventAdminNotes)
-async def get_event_admin_notes(
+def get_event_admin_notes(
     event_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -1438,7 +1439,7 @@ async def get_event_admin_notes(
 
 
 @router.put("/{event_id}/admin-notes", response_model=EventAdminNotes)
-async def update_event_admin_notes(
+def update_event_admin_notes(
     event_id: uuid.UUID,
     payload: EventAdminNotes,
     db: TenantSession,
@@ -1458,7 +1459,7 @@ async def update_event_admin_notes(
 
 
 @router.put("/{event_id}/attendance-mode", response_model=EventPublic)
-async def update_event_attendance_mode(
+def update_event_attendance_mode(
     event_id: uuid.UUID,
     body: EventAttendanceModeUpdate,
     db: AdminOrApiKeySession_EventsWrite,
@@ -1474,7 +1475,7 @@ async def update_event_attendance_mode(
 
 
 @router.post("", response_model=EventPublic, status_code=status.HTTP_201_CREATED)
-async def create_event(
+def create_event(
     event_in: EventCreate,
     db: AdminOrApiKeySession_EventsWrite,
     current_user: AdminOrApiKey_EventsWrite,
@@ -1592,7 +1593,7 @@ async def create_event(
 
 
 @router.patch("/{event_id}", response_model=EventPublic)
-async def update_event(
+def update_event(
     event_id: uuid.UUID,
     event_in: EventAdminUpdate,
     db: AdminOrApiKeySession_EventsWrite,
@@ -1694,7 +1695,7 @@ async def update_event(
     updated = crud.events_crud.update(db, event, event_in)
 
     if _event_calendar_fields_changed(before, updated):
-        await _bump_and_dispatch_itip_update(db, updated, before=before)
+        run_async(_bump_and_dispatch_itip_update, db, updated, before=before)
 
     audit_after = build_event_snapshot(db, updated)
     if recurrence_touched:
@@ -1719,7 +1720,7 @@ async def update_event(
 
 
 @router.post("/{event_id}/cancel", response_model=EventPublic)
-async def cancel_event(
+def cancel_event(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsWrite,
     current_user: AdminOrApiKey_EventsWrite,
@@ -1736,7 +1737,7 @@ async def cancel_event(
 
     cancel_update = EventUpdate(status=EventStatus.CANCELLED)
     updated = crud.events_crud.update(db, event, cancel_update)
-    await _bump_and_dispatch_itip_cancel(db, updated)
+    run_async(_bump_and_dispatch_itip_cancel, db, updated)
     # Cancel the RSVPs themselves (after dispatch, so attendees still get the
     # iTIP CANCEL): otherwise a later re-publish would resurface stale
     # registrations even though their calendar entry was removed.
@@ -1753,7 +1754,7 @@ async def cancel_event(
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_event(
+def delete_event(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsWrite,
     current_user: AdminOrApiKey_EventsWrite,
@@ -1766,7 +1767,7 @@ async def delete_event(
     # Send CANCEL to every attendee *before* we drop the row so they get a
     # clean tombstone in their calendar.
     try:
-        await _bump_and_dispatch_itip_cancel(db, event)
+        run_async(_bump_and_dispatch_itip_cancel, db, event)
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("iTIP CANCEL on event delete {} failed: {}", event_id, exc)
     # Stage the audit row *before* dropping the row, while the event (and its
@@ -1788,7 +1789,7 @@ async def delete_event(
 
 
 @router.patch("/{event_id}/recurrence", response_model=EventPublic)
-async def set_recurrence(
+def set_recurrence(
     event_id: uuid.UUID,
     payload: RecurrenceUpdate,
     db: AdminOrApiKeySession_EventsWrite,
@@ -1838,7 +1839,7 @@ async def set_recurrence(
     # SEQUENCE bump is what nudges Google/Apple/Outlook to re-render the
     # series.
     if old_rrule != new_rrule:
-        await _bump_and_dispatch_itip_update(db, event)
+        run_async(_bump_and_dispatch_itip_update, db, event)
     record_event_audit(
         db,
         event=event,
@@ -1852,7 +1853,7 @@ async def set_recurrence(
 
 
 @router.get("/{event_id}/overrides", response_model=list[EventPublic])
-async def list_overrides(
+def list_overrides(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -1880,7 +1881,7 @@ async def list_overrides(
 
 
 @router.post("/{event_id}/detach-occurrence", response_model=EventPublic)
-async def detach_occurrence(
+def detach_occurrence(
     event_id: uuid.UUID,
     payload: OccurrenceRef,
     db: AdminOrApiKeySession_EventsWrite,
@@ -1965,7 +1966,9 @@ async def detach_occurrence(
     # against the override row. Best-effort; SMTP failures don't roll back
     # the detach.
     try:
-        await _bump_and_dispatch_itip_cancel(db, master, occurrence_start=occ_start)
+        run_async(
+            _bump_and_dispatch_itip_cancel, db, master, occurrence_start=occ_start
+        )
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning(
             "iTIP CANCEL on detach for {} occ={} failed: {}",
@@ -1982,7 +1985,7 @@ async def detach_occurrence(
         # ``occurrence_start`` (the child is standalone, no RECURRENCE-ID).
         child_recipients = [{**r, "occurrence_start": None} for r in master_recipients]
         if child_recipients:
-            await _send_event_itip(db, child, child_recipients, method="REQUEST")
+            run_async(_send_event_itip, db, child, child_recipients, method="REQUEST")
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning(
             "iTIP REQUEST for detached child {} failed: {}",
@@ -2021,7 +2024,7 @@ async def detach_occurrence(
 
 
 @router.delete("/{event_id}/occurrence", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_occurrence(
+def delete_occurrence(
     event_id: uuid.UUID,
     payload: OccurrenceRef,
     db: AdminOrApiKeySession_EventsWrite,
@@ -2051,8 +2054,11 @@ async def delete_occurrence(
     # the series is unaffected because the per-recipient ICS carries the
     # matching RECURRENCE-ID.
     try:
-        await _bump_and_dispatch_itip_cancel(
-            db, master, occurrence_start=payload.occurrence_start
+        run_async(
+            _bump_and_dispatch_itip_cancel,
+            db,
+            master,
+            occurrence_start=payload.occurrence_start,
         )
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning(
@@ -2127,7 +2133,7 @@ def _run_availability_check(
 
 
 @router.post("/check-availability", response_model=EventAvailabilityResult)
-async def check_availability(
+def check_availability(
     payload: EventAvailabilityCheck,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -2141,7 +2147,7 @@ async def check_availability(
     response_model=EventAvailabilityResult,
     tags=["events"],
 )
-async def check_availability_portal(
+def check_availability_portal(
     payload: EventAvailabilityCheck,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -2304,7 +2310,7 @@ def _conflicting_event_summary(
     "/check-recurring-availability",
     response_model=EventRecurringAvailabilityResult,
 )
-async def check_recurring_availability(
+def check_recurring_availability(
     payload: EventRecurringAvailabilityCheck,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -2459,7 +2465,7 @@ async def check_recurring_availability(
 
 
 @router.get("/{event_id}/invitations", response_model=list[EventInvitationPublic])
-async def list_invitations(
+def list_invitations(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -2552,7 +2558,7 @@ def _run_bulk_invite(
     response_model=EventInvitationBulkResult,
     status_code=status.HTTP_201_CREATED,
 )
-async def bulk_invite(
+def bulk_invite(
     event_id: uuid.UUID,
     payload: EventInvitationBulkCreate,
     db: AdminOrApiKeySession_EventsWrite,
@@ -2573,7 +2579,7 @@ async def bulk_invite(
             ),
         )
     result = _run_bulk_invite(db, event, payload.emails, current_user.id)
-    await _send_event_invitation_emails(db, event, result.invited)
+    run_async(_send_event_invitation_emails, db, event, result.invited)
     invite_snapshot = build_event_snapshot(db, event)
     invite_snapshot["invited_emails"] = list(payload.emails)
     record_event_audit(
@@ -2589,7 +2595,7 @@ async def bulk_invite(
 @router.delete(
     "/{event_id}/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT
 )
-async def delete_invitation(
+def delete_invitation(
     event_id: uuid.UUID,
     invitation_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsWrite,
@@ -2726,7 +2732,7 @@ def _ensure_portal_event_owner(db, event_id: uuid.UUID, current_human):
     "/portal/events/{event_id}/invitations",
     response_model=list[EventInvitationPublic],
 )
-async def list_portal_invitations(
+def list_portal_invitations(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -2846,7 +2852,7 @@ async def _send_event_approval_email(
 
 
 @router.post("/{event_id}/approve", response_model=EventPublic)
-async def approve_event(
+def approve_event(
     event_id: uuid.UUID,
     payload: EventApprovalPayload,
     db: AdminOrApiKeySession_EventsWrite,
@@ -2868,7 +2874,9 @@ async def approve_event(
     db.add(event)
     db.commit()
     db.refresh(event)
-    await _send_event_approval_email(db, event, approved=True, reason=payload.reason)
+    run_async(
+        _send_event_approval_email, db, event, approved=True, reason=payload.reason
+    )
 
     # Now that the event is live, push the calendar invite to anyone who
     # had been invited or RSVPd while it was pending. Both paths go to
@@ -2877,7 +2885,7 @@ async def approve_event(
     try:
         recipients = _gather_event_recipients(db, event)
         if recipients:
-            await _send_event_itip(db, event, recipients, method="REQUEST")
+            run_async(_send_event_itip, db, event, recipients, method="REQUEST")
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning(
             "Failed to dispatch iTIP REQUEST on approve for {}: {}",
@@ -2896,7 +2904,7 @@ async def approve_event(
 
 
 @router.post("/{event_id}/reject", response_model=EventPublic)
-async def reject_event(
+def reject_event(
     event_id: uuid.UUID,
     payload: EventApprovalPayload,
     db: AdminOrApiKeySession_EventsWrite,
@@ -2915,7 +2923,9 @@ async def reject_event(
     db.add(event)
     db.commit()
     db.refresh(event)
-    await _send_event_approval_email(db, event, approved=False, reason=payload.reason)
+    run_async(
+        _send_event_approval_email, db, event, approved=False, reason=payload.reason
+    )
     reject_snapshot = build_event_snapshot(db, event)
     reject_snapshot["rejection_reason"] = payload.reason
     record_event_audit(
@@ -2933,7 +2943,7 @@ async def reject_event(
     response_model=EventInvitationBulkResult,
     status_code=status.HTTP_201_CREATED,
 )
-async def bulk_invite_portal(
+def bulk_invite_portal(
     event_id: uuid.UUID,
     payload: EventInvitationBulkCreate,
     db: HumanTenantSession,
@@ -2956,7 +2966,7 @@ async def bulk_invite_portal(
             ),
         )
     result = _run_bulk_invite(db, event, payload.emails, current_human.id)
-    await _send_event_invitation_emails(db, event, result.invited)
+    run_async(_send_event_invitation_emails, db, event, result.invited)
     invite_snapshot = build_event_snapshot(db, event)
     invite_snapshot["invited_emails"] = list(payload.emails)
     record_event_audit(
@@ -2973,7 +2983,7 @@ async def bulk_invite_portal(
     "/portal/events/{event_id}/invitations/{invitation_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_portal_invitation(
+def delete_portal_invitation(
     event_id: uuid.UUID,
     invitation_id: uuid.UUID,
     db: HumanTenantSession,
@@ -3018,7 +3028,7 @@ async def delete_portal_invitation(
         }
     },
 )
-async def export_event_ics(
+def export_event_ics(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -3337,7 +3347,7 @@ def list_portal_events(
 
 
 @router.get("/portal/popup-tags/{popup_id}", response_model=list[str])
-async def list_portal_popup_tags(
+def list_portal_popup_tags(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,
@@ -3351,7 +3361,7 @@ async def list_portal_popup_tags(
 
 
 @router.get("/portal/events/hidden-count")
-async def portal_hidden_events_count(
+def portal_hidden_events_count(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -3388,7 +3398,7 @@ async def portal_hidden_events_count(
 
 
 @router.get("/portal/events/track-counts", response_model=list[TrackEventCount])
-async def list_portal_track_event_counts(
+def list_portal_track_event_counts(
     db: HumanTenantSession,
     _: CurrentHuman,
     token_payload: CallerToken,
@@ -3409,7 +3419,7 @@ async def list_portal_track_event_counts(
 
 
 @router.get("/portal/events/venue-counts", response_model=list[VenueEventCount])
-async def list_portal_venue_event_counts(
+def list_portal_venue_event_counts(
     db: HumanTenantSession,
     _: CurrentHuman,
     token_payload: CallerToken,
@@ -3430,7 +3440,7 @@ async def list_portal_venue_event_counts(
 
 
 @router.get("/portal/events/calendar-summary", response_model=list[DayEventCount])
-async def portal_calendar_summary(
+def portal_calendar_summary(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -3591,7 +3601,7 @@ def get_portal_event(
 
 
 @router.post("/portal/events/{event_id}/detach-occurrence", response_model=EventPublic)
-async def detach_portal_occurrence(
+def detach_portal_occurrence(
     event_id: uuid.UUID,
     payload: OccurrenceRef,
     db: HumanTenantSession,
@@ -3719,7 +3729,7 @@ def get_portal_event_admin_notes(
 
 
 @router.put("/portal/events/{event_id}/admin-notes", response_model=EventAdminNotes)
-async def update_portal_event_admin_notes(
+def update_portal_event_admin_notes(
     event_id: uuid.UUID,
     payload: EventAdminNotes,
     db: HumanTenantSession,
@@ -3739,7 +3749,7 @@ async def update_portal_event_admin_notes(
 
 
 @router.post("/portal/events/{event_id}/hide", status_code=status.HTTP_204_NO_CONTENT)
-async def hide_portal_event(
+def hide_portal_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -3776,7 +3786,7 @@ async def hide_portal_event(
 
 
 @router.delete("/portal/events/{event_id}/hide", status_code=status.HTTP_204_NO_CONTENT)
-async def unhide_portal_event(
+def unhide_portal_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -3805,7 +3815,7 @@ async def unhide_portal_event(
 @router.post(
     "/portal/events", response_model=EventPublic, status_code=status.HTTP_201_CREATED
 )
-async def create_portal_event(
+def create_portal_event(
     event_in: EventCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -3945,8 +3955,13 @@ async def create_portal_event(
         from app.services.approval_notify import notify_event_pending_approval
 
         popup = popups_crud.get(db, event.popup_id)
-        await notify_event_pending_approval(
-            event, popup, settings, reason=approval_reason, db_session=db
+        run_async(
+            notify_event_pending_approval,
+            event,
+            popup,
+            settings,
+            reason=approval_reason,
+            db_session=db,
         )
 
     record_event_audit(
@@ -3960,7 +3975,7 @@ async def create_portal_event(
 
 
 @router.patch("/portal/events/{event_id}", response_model=EventPublic)
-async def update_portal_event(
+def update_portal_event(
     event_id: uuid.UUID,
     event_in: EventUpdate,
     db: HumanTenantSession,
@@ -4139,7 +4154,7 @@ async def update_portal_event(
     }
     updated = crud.events_crud.update(db, event, event_in)
     if _event_calendar_fields_changed(before, updated):
-        await _bump_and_dispatch_itip_update(db, updated, before=before)
+        run_async(_bump_and_dispatch_itip_update, db, updated, before=before)
     audit_after = build_event_snapshot(db, updated)
     record_event_audit(
         db,
@@ -4156,14 +4171,19 @@ async def update_portal_event(
 
         settings = event_settings_crud.get_by_popup_id(db, updated.popup_id)
         popup = popups_crud.get(db, updated.popup_id)
-        await notify_event_pending_approval(
-            updated, popup, settings, reason=reapproval_reason, db_session=db
+        run_async(
+            notify_event_pending_approval,
+            updated,
+            popup,
+            settings,
+            reason=reapproval_reason,
+            db_session=db,
         )
     return _with_collaborators(db, _to_public(updated), updated)
 
 
 @router.post("/portal/events/{event_id}/cancel", response_model=EventPublic)
-async def cancel_portal_event(
+def cancel_portal_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -4191,7 +4211,7 @@ async def cancel_portal_event(
 
     cancel_update = EventUpdate(status=EventStatus.CANCELLED)
     updated = crud.events_crud.update(db, event, cancel_update)
-    await _bump_and_dispatch_itip_cancel(db, updated)
+    run_async(_bump_and_dispatch_itip_cancel, db, updated)
     # Cancel the RSVPs themselves (after dispatch, so attendees still get the
     # iTIP CANCEL): otherwise a later re-publish would resurface stale
     # registrations even though their calendar entry was removed.
@@ -4208,7 +4228,7 @@ async def cancel_portal_event(
 
 
 @router.delete("/portal/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_portal_event(
+def delete_portal_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -4239,7 +4259,7 @@ async def delete_portal_event(
     # clean tombstone in their calendar. A cancelled event already sent it.
     if event.status != EventStatus.CANCELLED:
         try:
-            await _bump_and_dispatch_itip_cancel(db, event)
+            run_async(_bump_and_dispatch_itip_cancel, db, event)
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning(
                 "iTIP CANCEL on portal event delete {} failed: {}", event_id, exc
@@ -4259,7 +4279,7 @@ async def delete_portal_event(
     response_model=EventCheckInLink,
     summary="Portal URL an organizer shows as a QR for event check-in",
 )
-async def get_portal_event_check_in_link(
+def get_portal_event_check_in_link(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -4348,7 +4368,7 @@ def _apply_attendance_mode(db, event, mode: AttendanceMode, actor) -> EventPubli
     # Portal sessions only: a third-party JWT must not reconfigure attendance.
     dependencies=[needs("portal:*")],
 )
-async def update_portal_event_attendance_mode(
+def update_portal_event_attendance_mode(
     event_id: uuid.UUID,
     body: EventAttendanceModeUpdate,
     db: HumanTenantSession,
@@ -4387,7 +4407,7 @@ async def update_portal_event_attendance_mode(
         }
     },
 )
-async def export_portal_event_ics(
+def export_portal_event_ics(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,

@@ -1,6 +1,6 @@
-import { GeistMono } from "geist/font/mono"
 import { GeistSans } from "geist/font/sans"
 import type { Metadata, Viewport } from "next"
+import localFont from "next/font/local"
 import { headers } from "next/headers"
 import "./globals.css"
 import { Toaster } from "sonner"
@@ -9,10 +9,34 @@ import GoogleAnalytics from "@/components/utils/GoogleAnalytics"
 import { buildShareMetadata } from "@/lib/share-metadata"
 import {
   getMetadataBase,
+  resolveRequestTenant,
   resolveTenantForMetadata,
 } from "@/lib/tenant-metadata"
 import QueryProvider from "@/providers/queryProvider"
 import { TenantProvider } from "@/providers/tenantProvider"
+
+// Same face and options as `geist/font/mono`, minus the preload: the mono font
+// only dresses small text (codes, IDs), so preloading its 70 KB on every page
+// competed with the critical path for nothing. It now downloads the first
+// time something on screen uses it.
+const GeistMono = localFont({
+  src: "../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
+  variable: "--font-geist-mono",
+  adjustFontFallback: false,
+  fallback: [
+    "ui-monospace",
+    "SFMono-Regular",
+    "Roboto Mono",
+    "Menlo",
+    "Monaco",
+    "Liberation Mono",
+    "DejaVu Sans Mono",
+    "Courier New",
+    "monospace",
+  ],
+  weight: "100 900",
+  preload: false,
+})
 
 const FALLBACK_NAME = "Edge Portal"
 const FALLBACK_DESCRIPTION =
@@ -75,6 +99,12 @@ export default async function RootLayout({
   // the warmed connection is actually reused.
   const apiOrigin = getApiOrigin()
 
+  // Resolved on the server (cached, shared with generateMetadata) so the
+  // TenantProvider can render its children as soon as the page hydrates,
+  // instead of keeping a full-screen loader while the browser fetches the
+  // same tenant.
+  const initialTenant = await resolveRequestTenant()
+
   const headersList = await headers()
   const isCustomDomain = headersList.get("x-custom-domain") === "true"
   const middlewareTenantId = isCustomDomain
@@ -102,6 +132,7 @@ export default async function RootLayout({
         )}
         <QueryProvider>
           <TenantProvider
+            initialTenant={initialTenant}
             initialTenantId={middlewareTenantId}
             initialTenantSlug={middlewareTenantSlug}
             initialLandingMode={middlewareLandingMode}

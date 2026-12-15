@@ -48,6 +48,7 @@ from app.api.payment.schemas import (
     parse_payment_filters,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.config import settings
 from app.core.dependencies.users import (
     AdminOrApiKey_PaymentsRead,
@@ -86,7 +87,7 @@ router = APIRouter(prefix="/payments", tags=["payments"])
     response_model=PaymentFormResponsesPublic,
     dependencies=[needs("portal:payments:read")],
 )
-async def get_my_form_responses(
+def get_my_form_responses(
     payment_id: uuid.UUID, db: HumanTenantSession, current_human: CurrentHuman
 ) -> PaymentFormResponsesPublic:
     return read_responses(
@@ -99,7 +100,7 @@ async def get_my_form_responses(
     response_model=PaymentFormResponsesPublic,
     dependencies=[needs("portal:payments:write")],
 )
-async def edit_my_form_responses(
+def edit_my_form_responses(
     payment_id: uuid.UUID,
     payload: FormResponseEdit,
     db: HumanTenantSession,
@@ -112,7 +113,7 @@ async def edit_my_form_responses(
 
 
 @router.get("/{payment_id}/form-responses", response_model=PaymentFormResponsesPublic)
-async def get_payment_form_responses(
+def get_payment_form_responses(
     payment_id: uuid.UUID,
     db: AdminOrApiKeySession_PaymentsRead,
     _: AdminOrApiKey_PaymentsRead,
@@ -789,7 +790,7 @@ def list_payments(
 
 
 @router.get("/{payment_id}", response_model=PaymentPublic)
-async def get_payment(
+def get_payment(
     payment_id: uuid.UUID,
     db: AdminOrApiKeySession_PaymentsRead,
     _: AdminOrApiKey_PaymentsRead,
@@ -818,7 +819,7 @@ async def get_payment(
         }
     },
 )
-async def get_payment_invoice(
+def get_payment_invoice(
     payment_id: uuid.UUID,
     db: AdminOrApiKeySession_PaymentsRead,
     _: AdminOrApiKey_PaymentsRead,
@@ -882,7 +883,7 @@ async def get_payment_invoice(
 
 
 @router.patch("/{payment_id}", response_model=PaymentPublic)
-async def update_payment(
+def update_payment(
     payment_id: uuid.UUID,
     payment_in: PaymentUpdate,
     db: TenantSession,
@@ -910,7 +911,7 @@ async def update_payment(
             from app.api.payment.schemas import PaymentType
 
             if payment.payment_type == PaymentType.APPLICATION_FEE.value:
-                await _handle_fee_payment_approved(db, payment, source="manual")
+                run_async(_handle_fee_payment_approved, db, payment, source="manual")
                 return PaymentPublic.model_validate(payment)
 
         payment = payments_crud.update_status(db, payment_id, payment_in.status)
@@ -922,7 +923,7 @@ async def update_payment(
         payment_in.status == PaymentStatus.APPROVED
         and old_status != PaymentStatus.APPROVED.value
     ):
-        await _send_payment_confirmed_email(payment, db_session=db)
+        run_async(_send_payment_confirmed_email, payment, db_session=db)
 
     return PaymentPublic.model_validate(payment)
 
@@ -934,7 +935,7 @@ async def update_payment(
     summary="Create application fee payment",
     dependencies=[needs("portal:applications:write")],
 )
-async def create_my_application_fee(
+def create_my_application_fee(
     fee_in: ApplicationFeeCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -964,7 +965,7 @@ async def create_my_application_fee(
     try:
         payment = payments_crud.create_fee_payment(db, application, popup)
     except ApplicationFeeAlreadyPaidError as exc:
-        await notify_fee_approval(db, exc.result)
+        run_async(notify_fee_approval, db, exc.result)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="The application fee has already been paid",
@@ -993,7 +994,7 @@ async def create_my_application_fee(
         },
     },
 )
-async def release_my_pending_payment(
+def release_my_pending_payment(
     request_in: PendingReleaseAuthRequest,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1028,7 +1029,7 @@ async def release_my_pending_payment(
     summary="List your payments for a popup",
     dependencies=[needs("portal:payments:read")],
 )
-async def list_my_payments_by_popup(
+def list_my_payments_by_popup(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1062,7 +1063,7 @@ async def list_my_payments_by_popup(
     response_model=PaymentStatusCheck,
     dependencies=[needs("portal:payments:read")],
 )
-async def get_my_latest_payment(
+def get_my_latest_payment(
     application_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1096,7 +1097,7 @@ async def get_my_latest_payment(
     response_model=PaymentStatusCheck,
     dependencies=[needs("portal:payments:read")],
 )
-async def get_my_payment_status(
+def get_my_payment_status(
     payment_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1115,7 +1116,7 @@ async def get_my_payment_status(
     response_model=PaymentStatusCheck,
     dependencies=[needs("portal:payments:write")],
 )
-async def confirm_my_payment(
+def confirm_my_payment(
     payment_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1127,8 +1128,6 @@ async def confirm_my_payment(
     plans retain their existing handling.
     Provider failure leaves local state unchanged and is safe to retry.
     """
-    from starlette.concurrency import run_in_threadpool
-
     from app.api.payment.simplefi_verification import resolve_simplefi_api_key
     from app.services.simplefi import get_simplefi_client
 
@@ -1145,9 +1144,8 @@ async def confirm_my_payment(
         if not api_key:
             raise HTTPException(status_code=502, detail="Unable to confirm payment")
         try:
-            remote = await run_in_threadpool(
-                get_simplefi_client(api_key).get_payment_request_status,
-                payment.external_id,
+            remote = get_simplefi_client(api_key).get_payment_request_status(
+                payment.external_id
             )
             if remote.id != payment.external_id:
                 raise ValueError("Mismatched payment reference")
@@ -1161,15 +1159,20 @@ async def confirm_my_payment(
             db.refresh(payment, with_for_update=True)
             if payment.status == PaymentStatus.PENDING.value:
                 if payment.payment_type == PaymentType.APPLICATION_FEE.value:
-                    await _handle_fee_payment_approved(
-                        db, payment, amount_charged=remote.amount_charged
+                    run_async(
+                        _handle_fee_payment_approved,
+                        db,
+                        payment,
+                        amount_charged=remote.amount_charged,
                     )
                 else:
                     payment = payments_crud.approve_payment(
                         db, payment.id, amount_charged=remote.amount_charged
                     )
-                    await _send_payment_confirmed_email_best_effort(
-                        payment, db_session=db
+                    run_async(
+                        _send_payment_confirmed_email_best_effort,
+                        payment,
+                        db_session=db,
                     )
     return PaymentStatusCheck(id=payment.id, status=PaymentStatus(payment.status))
 
@@ -1179,7 +1182,7 @@ async def confirm_my_payment(
     response_model=ListModel[PaymentPortalPublic],
     dependencies=[needs("portal:payments:read")],
 )
-async def list_my_payments(
+def list_my_payments(
     application_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1220,7 +1223,7 @@ async def list_my_payments(
         }
     },
 )
-async def get_my_invoice(
+def get_my_invoice(
     payment_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1276,7 +1279,7 @@ async def get_my_invoice(
     response_model=PaymentPreview,
     dependencies=[needs("portal:payments:read")],
 )
-async def preview_my_payment(
+def preview_my_payment(
     payment_in: PaymentCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -1326,7 +1329,7 @@ async def preview_my_payment(
         },
     },
 )
-async def create_my_payment(
+def create_my_payment(
     payment_in: PaymentCreate,
     request: Request,
     db: HumanTenantSession,
@@ -1369,7 +1372,7 @@ async def create_my_payment(
     )
 
     if payment.status == PaymentStatus.APPROVED.value:
-        await _send_payment_confirmed_email_best_effort(payment, db_session=db)
+        run_async(_send_payment_confirmed_email_best_effort, payment, db_session=db)
 
     response = PaymentPortalPublic.model_validate(payment)
     if payment.status == PaymentStatus.APPROVED.value and not payment.edit_passes:
@@ -1384,7 +1387,7 @@ async def create_my_payment(
 
 
 @router.post("/direct", include_in_schema=False)
-async def create_direct_payment_gone() -> None:
+def create_direct_payment_gone() -> None:
     """Legacy direct payment tombstone.
 
     Without this explicit POST handler, `/payments/{payment_id}` keeps the path

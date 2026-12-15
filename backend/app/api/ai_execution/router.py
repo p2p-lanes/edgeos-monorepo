@@ -47,7 +47,7 @@ def _tenant_id(current_user: CurrentOperator, x_tenant_id: str | None) -> uuid.U
     "/{tool_call_id}/claim",
     response_model=AIExecutionClaimResponse,
 )
-async def claim_ai_execution(
+def claim_ai_execution(
     tool_call_id: ToolCallId,
     request: AIExecutionClaimRequest,
     db: TenantSession,
@@ -67,7 +67,7 @@ async def claim_ai_execution(
 
 
 @router.post("/{tool_call_id}/complete", status_code=status.HTTP_204_NO_CONTENT)
-async def complete_ai_execution(
+def complete_ai_execution(
     tool_call_id: ToolCallId,
     request: AIExecutionCompleteRequest,
     db: TenantSession,

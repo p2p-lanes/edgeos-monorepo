@@ -143,11 +143,18 @@ class PopupsCRUD(BaseCRUD[Popups, PopupCreate, PopupUpdate]):
         tenant-scoped session, which keeps the list inside its tenant.
         """
         clause = popup_ended_clause(now) if ended else popup_open_clause(now)
-        statement = select(Popups).where(
-            Popups.visible_in_portal == True,  # noqa: E712
-            clause,
+        statement = (
+            select(Popups)
+            .where(
+                Popups.visible_in_portal == True,  # noqa: E712
+                clause,
+            )
+            # The default sorting's open-first key is constant on either side,
+            # so only its second key is left; repeating the open clause would
+            # double the cost of the query for nothing.
+            .order_by(Popups.start_date.desc().nulls_last())  # type: ignore[attr-defined]
+            .limit(limit)
         )
-        statement = self._apply_sorting(statement).limit(limit)
         return list(session.exec(statement).all())
 
     def list_open_popups(

@@ -13,20 +13,25 @@ export default function ProfileCompletionReminder() {
   const { t } = useTranslation()
   const { profile, isLoading } = useGetProfile()
   const city = useCityProvider().getCity()
+  const isProfileComplete = Boolean(
+    profile?.first_name?.trim() && profile?.last_name?.trim(),
+  )
+  // Only an incomplete profile can show the reminder, so only then is it
+  // worth asking whether the person holds a ticket.
   const ticketQuery = useQuery({
     queryKey: ["humans", "me", "popups", city?.id, "has-active-ticket"],
     queryFn: () =>
       HumansService.hasCurrentHumanActiveTicket({ popupId: city!.id }),
-    enabled: !!profile && !isLoading && !!city?.id,
+    enabled: !!profile && !isLoading && !!city?.id && !isProfileComplete,
     staleTime: 30_000,
   })
 
   if (
     isLoading ||
-    ticketQuery.isLoading ||
     !profile ||
     !city?.id ||
-    (profile.first_name?.trim() && profile.last_name?.trim()) ||
+    isProfileComplete ||
+    ticketQuery.isLoading ||
     ticketQuery.data !== true
   ) {
     return null

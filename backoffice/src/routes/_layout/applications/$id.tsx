@@ -35,7 +35,7 @@ function ViewApplicationContent({ applicationId }: { applicationId: string }) {
       queryKey: ["pending-reviews"],
     })
     queryClient.invalidateQueries({
-      queryKey: ["pending-reviews-count"],
+      queryKey: ["pending-reviews-summary"],
     })
     queryClient.invalidateQueries({
       queryKey: ["dashboard", "stats"],

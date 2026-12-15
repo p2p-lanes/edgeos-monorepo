@@ -21,7 +21,7 @@ router = APIRouter(prefix="/event-settings", tags=["event-settings"])
 
 
 @router.get("/{popup_id}", response_model=EventSettingsPublic)
-async def get_event_settings(
+def get_event_settings(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -36,7 +36,7 @@ async def get_event_settings(
 
 
 @router.put("/{popup_id}", response_model=EventSettingsPublic)
-async def upsert_event_settings(
+def upsert_event_settings(
     popup_id: uuid.UUID,
     settings_in: EventSettingsCreate,
     db: TenantSession,
@@ -81,7 +81,7 @@ async def upsert_event_settings(
 
 
 @router.patch("/{popup_id}", response_model=EventSettingsPublic)
-async def update_event_settings(
+def update_event_settings(
     popup_id: uuid.UUID,
     settings_in: EventSettingsUpdate,
     db: TenantSession,
@@ -103,7 +103,7 @@ async def update_event_settings(
 
 
 @router.get("/portal/settings/{popup_id}", response_model=EventSettingsPublic | None)
-async def get_portal_event_settings(
+def get_portal_event_settings(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,

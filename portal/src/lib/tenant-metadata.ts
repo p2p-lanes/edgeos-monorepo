@@ -1,33 +1,29 @@
 import { headers } from "next/headers"
+import { cache } from "react"
 import type { TenantPublic } from "@/client"
-import { fetchTenantBySlug } from "@/lib/tenant"
-import { resolveHostname } from "@/lib/tenant-resolution"
+import { resolveTenantForHost } from "@/lib/tenant-lookup"
+
+/**
+ * The current request's tenant, resolved once per server render (layout,
+ * `generateMetadata` and pages share it). Null when the host has no tenant
+ * or the backend could not answer.
+ */
+export const resolveRequestTenant = cache(
+  async (): Promise<TenantPublic | null> => {
+    const headersList = await headers()
+    const host = headersList.get("host") ?? ""
+    try {
+      return await resolveTenantForHost(host)
+    } catch (error) {
+      console.error("Failed to resolve tenant", { host, error })
+      return null
+    }
+  },
+)
 
 /** Resolve the active tenant for SSR metadata (root layout, share previews). */
-export async function resolveTenantForMetadata(): Promise<TenantPublic | null> {
-  const headersList = await headers()
-  const host = headersList.get("host") ?? ""
-  const { slug, isCustomDomain } = resolveHostname(host)
-  const middlewareSlug = isCustomDomain
-    ? (headersList.get("x-tenant-slug") ?? null)
-    : null
-
-  try {
-    return middlewareSlug != null
-      ? await fetchTenantBySlug(middlewareSlug)
-      : slug
-        ? await fetchTenantBySlug(slug)
-        : null
-  } catch (error) {
-    console.error("Failed to resolve tenant metadata", {
-      host,
-      slug,
-      middlewareSlug,
-      isCustomDomain,
-      error,
-    })
-    return null
-  }
+export function resolveTenantForMetadata(): Promise<TenantPublic | null> {
+  return resolveRequestTenant()
 }
 
 /** Absolute site origin for metadataBase (og:url resolution). */

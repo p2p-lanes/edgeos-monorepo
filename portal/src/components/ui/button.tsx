@@ -1,7 +1,6 @@
 "use client"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
-import { type MotionProps, motion } from "framer-motion"
 import { Loader2 } from "lucide-react"
 import React from "react"
 import { cn } from "@/lib/utils"
@@ -69,11 +68,15 @@ const ButtonAnimated: React.FC<ButtonAnimatedProps> = ({
   loading = false,
   ...props
 }) => {
+  // Hover lift, press and focus glow are plain CSS transitions: the same
+  // feedback the motion version gave, without shipping an animation library
+  // with every page that renders a button.
   return (
-    <motion.button
+    <button
+      {...props}
       disabled={loading || props.disabled}
       className={cn(
-        "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none",
+        "inline-flex items-center justify-center rounded-md text-sm font-medium transition-[color,background-color,border-color,box-shadow,scale] duration-200 hover:scale-[1.02] active:scale-[0.98] active:duration-100 focus:shadow-[0_0_0_2px_rgba(66,153,225,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none",
         {
           "bg-primary text-primary-foreground hover:bg-primary/90":
             variant === "default",
@@ -86,23 +89,10 @@ const ButtonAnimated: React.FC<ButtonAnimatedProps> = ({
         "h-10 py-2 px-4 gap-2 items-center",
         className,
       )}
-      whileHover={{
-        scale: 1.02,
-        transition: { duration: 0.2 },
-      }}
-      whileTap={{
-        scale: 0.98,
-        transition: { duration: 0.1 },
-      }}
-      whileFocus={{
-        boxShadow: "0 0 0 2px rgba(66, 153, 225, 0.4)",
-        transition: { duration: 0.2 },
-      }}
-      {...(props as MotionProps)}
     >
       {loading && <Loader2 className="size-4 animate-spin" />}
       {children}
-    </motion.button>
+    </button>
   )
 }
 

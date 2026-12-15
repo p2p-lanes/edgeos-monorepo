@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import i18n from "@/i18n/config"
+import i18n, { loadLanguage } from "@/i18n/config"
 import type { AttendeeCategoryForm, AttendeePassState } from "@/types/Attendee"
 import { AttendeeModal } from "./AttendeeModal"
 
@@ -74,6 +74,7 @@ describe("AttendeeModal", () => {
   })
 
   it("renders the assignment journey in Spanish", async () => {
+    await loadLanguage("es")
     await i18n.changeLanguage("es")
     const category = {
       id: "category-spouse",

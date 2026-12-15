@@ -47,10 +47,6 @@ import {
 import {
   ApplicationFilterBuilder,
   type CustomFilterField,
-  type FilterCondition,
-  type FilterMatch,
-  isCompleteCondition,
-  sanitizeFilterConditions,
 } from "@/components/applications/ApplicationFilterBuilder"
 import { ApplicationsGroupedView } from "@/components/applications/ApplicationsGroupedView"
 import {
@@ -66,6 +62,12 @@ import {
 } from "@/components/applications/reviewerGrouping"
 import { DataTable, SortableHeader } from "@/components/Common/DataTable"
 import { EmptyState } from "@/components/Common/EmptyState"
+import {
+  type FilterCondition,
+  type FilterMatch,
+  isCompleteCondition,
+  sanitizeFilterConditions,
+} from "@/components/Common/filterConditions"
 import { QueryErrorBoundary } from "@/components/Common/QueryErrorBoundary"
 import { SavedViewsMenu } from "@/components/Common/SavedViewsMenu"
 import { StatusBadge } from "@/components/Common/StatusBadge"

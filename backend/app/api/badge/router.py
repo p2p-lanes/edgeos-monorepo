@@ -148,7 +148,7 @@ def _badge_public(db: Session, badge: Badges) -> BadgePublic:
 
 
 @styles_router.get("", response_model=list[BadgeStylePublic])
-async def list_badge_styles(
+def list_badge_styles(
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
 ) -> list[BadgeStylePublic]:
@@ -158,7 +158,7 @@ async def list_badge_styles(
 @styles_router.post(
     "", response_model=BadgeStylePublic, status_code=status.HTTP_201_CREATED
 )
-async def create_badge_style(
+def create_badge_style(
     style_in: BadgeStyleCreate,
     db: AdminOrApiKeySession_BadgesWrite,
     current_user: AdminOrApiKey_BadgesWrite,
@@ -183,7 +183,7 @@ async def create_badge_style(
 
 
 @styles_router.patch("/{style_id}", response_model=BadgeStylePublic)
-async def update_badge_style(
+def update_badge_style(
     style_id: uuid.UUID,
     style_in: BadgeStyleUpdate,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -200,7 +200,7 @@ async def update_badge_style(
 
 
 @styles_router.post("/{style_id}/default", response_model=BadgeStylePublic)
-async def set_default_badge_style(
+def set_default_badge_style(
     style_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesWrite,
     _: AdminOrApiKey_BadgesWrite,
@@ -213,7 +213,7 @@ async def set_default_badge_style(
 
 
 @styles_router.delete("/{style_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_badge_style(
+def delete_badge_style(
     style_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesWrite,
     _: AdminOrApiKey_BadgesWrite,
@@ -245,7 +245,7 @@ async def delete_badge_style(
 
 
 @router.get("/awards", response_model=ListModel[BadgeAwardPublic])
-async def list_badge_awards(
+def list_badge_awards(
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
     human_id: uuid.UUID | None = None,
@@ -283,7 +283,7 @@ async def list_badge_awards(
 
 
 @router.post("/awards/{award_id}/revoke", response_model=BadgeAwardPublic)
-async def revoke_badge_award(
+def revoke_badge_award(
     award_id: uuid.UUID,
     body: BadgeAwardRevoke,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -313,7 +313,7 @@ async def revoke_badge_award(
     summary="List your badges",
     dependencies=[needs("portal:profile:read")],
 )
-async def list_my_badges(
+def list_my_badges(
     current_human: CurrentHuman,
     db: HumanTenantSession,
 ) -> list[MyBadge]:
@@ -326,7 +326,7 @@ async def list_my_badges(
     summary="List the badges you can give in a popup",
     dependencies=[needs("portal:profile:read")],
 )
-async def list_issuable_badges(
+def list_issuable_badges(
     popup_id: uuid.UUID,
     current_human: CurrentHuman,
     db: HumanTenantSession,
@@ -355,7 +355,7 @@ async def list_issuable_badges(
     summary="Give a badge to another attendee",
     dependencies=[needs("portal:badges:write")],
 )
-async def give_badge_as_human(
+def give_badge_as_human(
     body: PortalBadgeAwardCreate,
     current_human: CurrentHuman,
     db: HumanTenantSession,
@@ -423,7 +423,7 @@ async def give_badge_as_human(
     summary="List the badges you gave",
     dependencies=[needs("portal:profile:read")],
 )
-async def list_sent_badges(
+def list_sent_badges(
     current_human: CurrentHuman,
     db: HumanTenantSession,
     popup_id: uuid.UUID | None = None,
@@ -437,7 +437,7 @@ async def list_sent_badges(
 
 
 @router.get("", response_model=ListModel[BadgePublic])
-async def list_badges(
+def list_badges(
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
     include_archived: bool = False,
@@ -465,7 +465,7 @@ async def list_badges(
 
 
 @router.post("", response_model=BadgePublic, status_code=status.HTTP_201_CREATED)
-async def create_badge(
+def create_badge(
     badge_in: BadgeCreate,
     db: AdminOrApiKeySession_BadgesWrite,
     current_user: AdminOrApiKey_BadgesWrite,
@@ -528,7 +528,7 @@ async def create_badge(
 
 
 @router.get("/{badge_id}", response_model=BadgePublic)
-async def get_badge(
+def get_badge(
     badge_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
@@ -537,7 +537,7 @@ async def get_badge(
 
 
 @router.patch("/{badge_id}", response_model=BadgePublic)
-async def update_badge(
+def update_badge(
     badge_id: uuid.UUID,
     badge_in: BadgeUpdate,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -573,7 +573,7 @@ async def update_badge(
 
 
 @router.delete("/{badge_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_badge(
+def delete_badge(
     badge_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesWrite,
     _: AdminOrApiKey_BadgesWrite,
@@ -596,7 +596,7 @@ async def delete_badge(
 
 
 @router.put("/{badge_id}/images/{style_id}", response_model=BadgePublic)
-async def put_badge_image(
+def put_badge_image(
     badge_id: uuid.UUID,
     style_id: uuid.UUID,
     image_in: BadgeImageUpsert,
@@ -616,7 +616,7 @@ async def put_badge_image(
 
 
 @router.delete("/{badge_id}/images/{style_id}", response_model=BadgePublic)
-async def delete_badge_image(
+def delete_badge_image(
     badge_id: uuid.UUID,
     style_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -641,7 +641,7 @@ async def delete_badge_image(
     response_model=BadgeAwardPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def award_badge(
+def award_badge(
     badge_id: uuid.UUID,
     award_in: BadgeAwardCreate,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -679,7 +679,7 @@ async def award_badge(
     response_model=BadgeBulkAwardResult,
     status_code=status.HTTP_201_CREATED,
 )
-async def award_badge_bulk(
+def award_badge_bulk(
     badge_id: uuid.UUID,
     award_in: BadgeBulkAwardCreate,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -854,7 +854,7 @@ def _set_links(
 
 
 @policies_router.get("", response_model=list[BadgeIssuerPolicyPublic])
-async def list_issuer_policies(
+def list_issuer_policies(
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
     badge_id: uuid.UUID | None = None,
@@ -872,7 +872,7 @@ async def list_issuer_policies(
 @policies_router.post(
     "", response_model=BadgeIssuerPolicyPublic, status_code=status.HTTP_201_CREATED
 )
-async def create_issuer_policy(
+def create_issuer_policy(
     body: BadgeIssuerPolicyCreate,
     db: AdminOrApiKeySession_BadgesWrite,
     current_user: AdminOrApiKey_BadgesWrite,
@@ -919,7 +919,7 @@ def _add_policy(
 
 
 @policies_router.get("/{policy_id}", response_model=BadgeIssuerPolicyPublic)
-async def get_issuer_policy(
+def get_issuer_policy(
     policy_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
@@ -928,7 +928,7 @@ async def get_issuer_policy(
 
 
 @policies_router.patch("/{policy_id}", response_model=BadgeIssuerPolicyPublic)
-async def update_issuer_policy(
+def update_issuer_policy(
     policy_id: uuid.UUID,
     body: BadgeIssuerPolicyUpdate,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -984,7 +984,7 @@ async def update_issuer_policy(
 
 
 @policies_router.delete("/{policy_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_issuer_policy(
+def delete_issuer_policy(
     policy_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesWrite,
     _: AdminOrApiKey_BadgesWrite,
@@ -1086,7 +1086,7 @@ def _sorted_unique(values) -> list[str]:
 
 
 @rules_router.get("/options", response_model=BadgeRuleOptions)
-async def badge_rule_options(
+def badge_rule_options(
     popup_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
@@ -1116,7 +1116,7 @@ async def badge_rule_options(
 
 
 @rules_router.post("/preview", response_model=BadgeRulePreview)
-async def preview_badge_rule(
+def preview_badge_rule(
     body: BadgeRulePreviewRequest,
     db: AdminOrApiKeySession_BadgesRead,
     current_user: AdminOrApiKey_BadgesRead,
@@ -1160,7 +1160,7 @@ def _evaluate_quietly(db: Session, rule: BadgeRules) -> None:
 
 
 @rules_router.get("", response_model=list[BadgeRulePublic])
-async def list_badge_rules(
+def list_badge_rules(
     db: AdminOrApiKeySession_BadgesRead,
     _: AdminOrApiKey_BadgesRead,
     badge_id: uuid.UUID | None = None,
@@ -1174,7 +1174,7 @@ async def list_badge_rules(
 @rules_router.post(
     "", response_model=BadgeRulePublic, status_code=status.HTTP_201_CREATED
 )
-async def create_badge_rule(
+def create_badge_rule(
     body: BadgeRuleCreate,
     db: AdminOrApiKeySession_BadgesWrite,
     current_user: AdminOrApiKey_BadgesWrite,
@@ -1193,7 +1193,7 @@ async def create_badge_rule(
 
 
 @rules_router.patch("/{rule_id}", response_model=BadgeRulePublic)
-async def update_badge_rule(
+def update_badge_rule(
     rule_id: uuid.UUID,
     body: BadgeRuleUpdate,
     db: AdminOrApiKeySession_BadgesWrite,
@@ -1217,7 +1217,7 @@ async def update_badge_rule(
 
 
 @rules_router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_badge_rule(
+def delete_badge_rule(
     rule_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesWrite,
     _: AdminOrApiKey_BadgesWrite,
@@ -1228,7 +1228,7 @@ async def delete_badge_rule(
 
 
 @rules_router.post("/{rule_id}/evaluate", response_model=BadgeRuleEvaluation)
-async def evaluate_badge_rule(
+def evaluate_badge_rule(
     rule_id: uuid.UUID,
     db: AdminOrApiKeySession_BadgesWrite,
     _: AdminOrApiKey_BadgesWrite,

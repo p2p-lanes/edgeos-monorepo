@@ -1,6 +1,5 @@
 """Recipient identity repair must preserve parties, tickets and explicit links."""
 
-import asyncio
 import importlib
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -48,9 +47,7 @@ def _verify(db, human, *, origin="portal", code="123456"):
     db.add(human)
     db.commit()
     with patch("app.api.auth.crud.is_redis_available", return_value=False):
-        return asyncio.run(
-            authenticate_human(db, human.email, human.tenant_id, code, origin)
-        )
+        return authenticate_human(db, human.email, human.tenant_id, code, origin)
 
 
 @pytest.mark.parametrize("legacy_main", [False, True])
