@@ -2252,10 +2252,11 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         This implements purchase gating based on the approval strategy.
         """
         if application.status != ApplicationStatus.ACCEPTED.value:
+            # Expected client-side refusal (403), not a backend failure: keep it
+            # below ERROR so it stays out of error tracking.
             logger.warning(
-                "Application {} (human {}) is not accepted (status: {})",
+                "Purchase refused: application {} is not accepted (status: {})",
                 application.id,
-                application.human_id,
                 application.status,
             )
             raise HTTPException(
@@ -2302,7 +2303,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         valid_products = list(session.exec(statement).all())
 
         if {p.id for p in valid_products} != set(product_ids):
-            logger.error(
+            logger.warning(
                 "Some products are not available. Requested: {}, Valid: {}",
                 product_ids,
                 [p.id for p in valid_products],

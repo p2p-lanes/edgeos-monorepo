@@ -5,6 +5,7 @@ client logs only the method, the endpoint path (without query string), the
 status code and the resource id.
 """
 
+import uuid
 from types import SimpleNamespace
 
 import httpx
@@ -108,7 +109,9 @@ def test_non_retrying_request_logs_path_without_query(
     )
 
 
-def test_unaccepted_application_log_omits_email(captured_logs) -> None:
+def test_unaccepted_application_refusal_logs_warning_without_personal_data() -> None:
+    records: list = []
+    sink_id = logger.add(lambda message: records.append(message.record), level="DEBUG")
     application = SimpleNamespace(
         id="app-1",
         status="in review",
@@ -116,8 +119,37 @@ def test_unaccepted_application_log_omits_email(captured_logs) -> None:
         human=SimpleNamespace(email=BUYER_EMAIL),
     )
 
-    with pytest.raises(HTTPException):
-        payments_crud._validate_application(application)
+    try:
+        with pytest.raises(HTTPException) as exc_info:
+            payments_crud._validate_application(application)
+    finally:
+        logger.remove(sink_id)
 
-    _assert_no_personal_data(captured_logs)
-    assert any("app-1" in m and "human-1" in m for m in captured_logs)
+    assert exc_info.value.status_code == 403
+    messages = [r["message"] for r in records]
+    _assert_no_personal_data(messages)
+    refusals = [r for r in records if "app-1" in r["message"]]
+    assert len(refusals) == 1
+    # An expected 403 must stay below ERROR so it never becomes an error event.
+    assert refusals[0]["level"].name == "WARNING"
+    assert "in review" in refusals[0]["message"]
+    assert "human-1" not in refusals[0]["message"]
+
+
+def test_unavailable_products_refusal_logs_warning() -> None:
+    records: list = []
+    sink_id = logger.add(lambda message: records.append(message.record), level="DEBUG")
+    application = SimpleNamespace(id="app-1", popup_id="popup-1")
+    session = SimpleNamespace(exec=lambda _statement: SimpleNamespace(all=lambda: []))
+    requested = [SimpleNamespace(product_id=uuid.uuid4())]
+
+    try:
+        with pytest.raises(HTTPException) as exc_info:
+            payments_crud._validate_products(session, requested, application)
+    finally:
+        logger.remove(sink_id)
+
+    assert exc_info.value.status_code == 400
+    refusals = [r for r in records if "not available" in r["message"]]
+    assert len(refusals) == 1
+    assert refusals[0]["level"].name == "WARNING"
