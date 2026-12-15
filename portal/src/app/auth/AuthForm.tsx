@@ -1,15 +1,14 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { motion } from "framer-motion"
 import Image from "next/image"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { z } from "zod/v4"
 import { ApiError, AuthService } from "@/client"
 import { ButtonAnimated } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { isValidEmail, isValidLoginCode } from "@/lib/auth-validation"
 import { imageOptimization } from "@/lib/image-optimization"
 import { queryKeys } from "@/lib/query-keys"
 import { getSafeReturnTo } from "@/lib/safe-return-to"
@@ -21,12 +20,6 @@ export default function AuthForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
-
-  const emailSchema = z.email(t("auth.invalid_email"))
-  const codeSchema = z
-    .string()
-    .length(6, t("auth.code_must_be_6_digits"))
-    .regex(/^\d{6}$/)
 
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
@@ -110,9 +103,8 @@ export default function AuthForm() {
     e?.preventDefault()
     if (!tenantId) return
 
-    const result = emailSchema.safeParse(email)
-    if (!result.success) {
-      setError(result.error.issues[0].message)
+    if (!isValidEmail(email)) {
+      setError(t("auth.invalid_email"))
       return
     }
 
@@ -127,8 +119,7 @@ export default function AuthForm() {
     e.preventDefault()
     if (!tenantId) return
 
-    const result = codeSchema.safeParse(code)
-    if (!result.success) return
+    if (!isValidLoginCode(code)) return
 
     setError("")
     verifyCodeMutation.mutate({
@@ -158,39 +149,23 @@ export default function AuthForm() {
   const isLoading =
     requestCodeMutation.isPending || verifyCodeMutation.isPending
 
-  const animationFade = {
-    initial: { opacity: 0, y: 0 },
-    animate: { opacity: 1, y: 0 },
-  }
-
   return (
     <div className="flex flex-col justify-center w-full md:w-1/2 p-4">
       <div className="max-w-md w-full mx-auto space-y-8 md:my-12">
-        <motion.div
-          initial={{ y: 0 }}
-          animate={{ y: [0, 16, 0] }}
-          transition={{
-            duration: 4,
-            repeat: Infinity,
-            repeatType: "loop",
-            ease: "easeIn",
-          }}
-          // Keeps the logo on one stable compositing layer for the whole loop.
-          // Framer writes `transform: none` whenever y hits 0 (twice per cycle)
-          // and emits no will-change, so the browser promotes the element to a
-          // GPU layer and tears it down again on every pass — some drivers skip
-          // invalidating the vacated region and leave a grey trail behind it.
-          // translateZ(0) keeps the transform 3D (never `none`), and
-          // will-change promotes the layer up front instead of mid-animation.
-          transformTemplate={(_, generated) => `${generated} translateZ(0)`}
-          style={{ willChange: "transform", backfaceVisibility: "hidden" }}
+        <div
+          // Gentle float of the logo (CSS keyframes in globals.css). The
+          // keyframes keep a 3D transform at every step, so the browser keeps
+          // the logo on one compositing layer for the whole loop instead of
+          // promoting and tearing it down on each pass, which left a grey
+          // trail behind it on some drivers.
+          //
           // Fixed box so the reserved space never depends on the logo that
           // loads (no layout shift), but wider than it is tall and paired with
           // `object-contain`: tenant logos are usually wide wordmarks, and a
           // square box with `object-cover` sliced their left and right edges
           // off. Contain letterboxes instead, so tall, square and wide logos
           // all render whole at the largest size that fits.
-          className="relative h-[140px] w-full max-w-[220px] mx-auto mb-8"
+          className="relative h-[140px] w-full max-w-[220px] mx-auto mb-8 animate-auth-logo-float will-change-transform backface-hidden motion-reduce:animate-none"
         >
           {tenant?.logo_url ? (
             <Image
@@ -219,13 +194,8 @@ export default function AuthForm() {
               </svg>
             </div>
           )}
-        </motion.div>
-        <motion.div
-          initial="initial"
-          animate="animate"
-          variants={animationFade}
-          transition={{ duration: 0.6 }}
-        >
+        </div>
+        <div className="animate-auth-fade-in motion-reduce:animate-none">
           <div className="text-center max-w-md mx-auto mb-4">
             <h2
               className="mt-6 text-3xl font-bold text-foreground"
@@ -270,7 +240,7 @@ export default function AuthForm() {
               <ButtonAnimated
                 type="submit"
                 disabled={isLoading || !email}
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-background bg-foreground hover:bg-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
+                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-background bg-foreground hover:bg-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <svg
@@ -327,7 +297,7 @@ export default function AuthForm() {
               <ButtonAnimated
                 type="submit"
                 disabled={isLoading || code.length !== 6}
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-background bg-foreground hover:bg-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
+                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-background bg-foreground hover:bg-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <svg
@@ -379,7 +349,7 @@ export default function AuthForm() {
               </div>
             </form>
           )}
-        </motion.div>
+        </div>
       </div>
       {error && (
         <div className="mt-6 max-w-md mx-auto mb-4 p-4 bg-destructive/20 border-l-4 border-destructive rounded-md animate-fade-in-down">

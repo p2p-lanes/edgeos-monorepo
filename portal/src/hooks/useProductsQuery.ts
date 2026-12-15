@@ -4,10 +4,21 @@ import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { queryKeys } from "@/lib/query-keys"
 import type { ProductsPass } from "@/types/Products"
 
+export interface ProductsQueryOptions {
+  /**
+   * Keep the catalog fresh while it is on screen: refetch on mount and every
+   * 30 s, so stock and prices move under a buyer mid-purchase. Only purchase
+   * flows need this; elsewhere the query uses the client's default
+   * staleness and never polls.
+   */
+  live?: boolean
+}
+
 export function useProductsQuery(
   popupId: string | null,
   salesFlowId?: string | null,
   enabled = true,
+  { live = false }: ProductsQueryOptions = {},
 ) {
   const isAuthenticated = useIsAuthenticated()
   return useQuery({
@@ -25,7 +36,6 @@ export function useProductsQuery(
       }))
     },
     enabled: enabled && !!popupId && isAuthenticated,
-    staleTime: 0,
-    refetchInterval: 30_000,
+    ...(live ? { staleTime: 0, refetchInterval: 30_000 } : {}),
   })
 }
