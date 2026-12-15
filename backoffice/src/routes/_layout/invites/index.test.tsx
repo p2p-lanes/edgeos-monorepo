@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router", async () => {
   const actual = await vi.importActual<object>("@tanstack/react-router")
   return {
     ...actual,
-    createFileRoute: () => () => ({ useSearch: () => ({}) }),
+    getRouteApi: () => ({ useSearch: () => ({}) }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -39,7 +39,7 @@ import {
   getInvitesQueryOptions,
   InvitesTableContent,
   resetPaginationForIssuerChange,
-} from "./index"
+} from "./-InvitesTableContent"
 
 function Wrapper({ children }: { children: ReactNode }) {
   const queryClient = new QueryClient({

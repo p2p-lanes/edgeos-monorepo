@@ -1,15 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@tanstack/react-router", async () => {
-  const actual = await vi.importActual<object>("@tanstack/react-router")
-  return {
-    ...actual,
-    createFileRoute: () => () => ({}),
-  }
-})
-
-import { TicketingStepsHeader } from "@/routes/_layout/ticketing-steps"
+import { TicketingStepsHeader } from "./TicketingStepsHeader"
 
 describe("TicketingStepsHeader", () => {
   it("keeps preview in the header and renders flow scope as a separate row", () => {

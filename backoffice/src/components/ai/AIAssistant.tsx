@@ -33,7 +33,7 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
-import { PopupsService, TenantsService } from "@/client"
+import { TenantsService } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -55,7 +55,9 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
+import { popupListQueryOptions } from "@/lib/popupQueries"
 import { cn } from "@/lib/utils"
+import { AssistantLauncherButton } from "./AssistantLauncher"
 import { assistantContextForPath } from "./assistant-context"
 import {
   activeConversationId,
@@ -705,8 +707,13 @@ function ConversationWorkspace({
   )
 }
 
-export function AIAssistant() {
-  const [open, setOpen] = useState(false)
+export function AIAssistant({
+  defaultOpen = false,
+}: {
+  /** Mount with the panel open (used by the lazy launcher). */
+  defaultOpen?: boolean
+} = {}) {
+  const [open, setOpen] = useState(defaultOpen)
   const [panelWidth, setPanelWidth] = useState(safePanelWidth)
   const preferredPanelWidth = useRef(panelWidth)
   const desktop = useDesktopPanel()
@@ -730,8 +737,7 @@ export function AIAssistant() {
     enabled: isSuperadmin && Boolean(selectedTenantId),
   })
   const { data: popups } = useQuery({
-    queryKey: ["popups", effectiveTenantId],
-    queryFn: () => PopupsService.listPopups({ skip: 0, limit: 100 }),
+    ...popupListQueryOptions(effectiveTenantId),
     enabled: Boolean(effectiveTenantId),
   })
   const tenantName = tenants?.results.find(
@@ -925,19 +931,10 @@ export function AIAssistant() {
   return (
     <>
       {!open && (
-        <Button
+        <AssistantLauncherButton
           ref={triggerRef}
-          variant="outline"
-          size="sm"
-          className="gap-2 bg-card"
           onClick={() => setOpen(true)}
-          aria-label="Ask EdgeOS"
-          aria-expanded={false}
-          aria-controls="edgeos-assistant-panel"
-        >
-          <Sparkles className="text-primary" />
-          <span className="hidden lg:inline">Ask EdgeOS</span>
-        </Button>
+        />
       )}
       {typeof document !== "undefined" && panel
         ? createPortal(

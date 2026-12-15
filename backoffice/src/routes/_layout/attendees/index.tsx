@@ -20,16 +20,16 @@ import {
 import { ProductsCell } from "@/components/Attendees/ProductsCell"
 import { DataTable, SortableHeader } from "@/components/Common/DataTable"
 import { EmptyState } from "@/components/Common/EmptyState"
+import { FilterBuilder } from "@/components/Common/FilterBuilder"
 import {
   EMPTYABLE_TEXT_OPS,
-  FilterBuilder,
   type FilterCondition,
   type FilterFieldDef,
   type FilterMatch,
   FULL_TEXT_OPS,
   isCompleteCondition,
   sanitizeFilterConditions,
-} from "@/components/Common/FilterBuilder"
+} from "@/components/Common/filterConditions"
 import { QueryErrorBoundary } from "@/components/Common/QueryErrorBoundary"
 import { SavedViewsMenu } from "@/components/Common/SavedViewsMenu"
 import { WorkspaceAlert } from "@/components/Common/WorkspaceAlert"
