@@ -45,13 +45,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
 
-/**
- * localStorage key marking the onboarding as skipped for this browser.
- * Per-tenant so a superadmin hopping between workspaces doesn't dismiss it
- * globally. Shared by the `/` redirect and the `/onboarding` route.
- */
-export const onboardingDismissedKey = (tenantId: string) =>
-  `trial_onboarding_dismissed_${tenantId}`
+export { onboardingDismissedKey } from "./onboardingDismissedKey"
 
 interface OnboardingStep {
   key: string

@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "@tanstack/react-router"
 import { Calendar } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { PopupsService } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -24,6 +23,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import { unsavedChangesRef } from "@/hooks/useUnsavedChanges"
+import { popupListQueryOptions } from "@/lib/popupQueries"
 import {
   getWorkspaceFallbackPath,
   isWorkspaceExitRoute,
@@ -89,8 +89,7 @@ export function PopupSelector() {
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ["popups", effectiveTenantId],
-    queryFn: () => PopupsService.listPopups({ skip: 0, limit: 100 }),
+    ...popupListQueryOptions(effectiveTenantId),
     enabled: canFetchPopups,
   })
 
