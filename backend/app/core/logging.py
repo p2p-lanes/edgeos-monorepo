@@ -61,6 +61,22 @@ def get_request_id() -> str | None:
     return _request_id_var.get()
 
 
+# Time the current request waited for admission (see app.core.request_limit).
+# RequestContextMiddleware puts a holder here for each request; the limiter,
+# which runs inside it, fills it in, and the access line reports it apart from
+# the total, so a slow endpoint can be told from one that waited in line.
+_queue_wait_var: ContextVar[dict[str, float] | None] = ContextVar(
+    "queue_wait", default=None
+)
+
+
+def record_queue_wait(seconds: float) -> None:
+    """Note how long the current request waited before it was admitted."""
+    holder = _queue_wait_var.get()
+    if holder is not None:
+        holder["seconds"] = seconds
+
+
 _LOG_FORMAT = (
     "{time:YYYY-MM-DD HH:mm:ss.SSS} | "
     "{level: <8} | "
@@ -157,22 +173,35 @@ class RequestContextMiddleware:
                 message["headers"].append((b"x-request-id", request_id.encode()))
             await send(message)
 
+        queue_wait: dict[str, float] = {}
         start = time.perf_counter()
         token = _request_id_var.set(request_id)
+        wait_token = _queue_wait_var.set(queue_wait)
         with logger.contextualize(request_id=request_id, principal=principal):
             try:
                 await self.app(scope, receive, send_wrapper)
             finally:
                 _request_id_var.reset(token)
+                _queue_wait_var.reset(wait_token)
                 duration_ms = round((time.perf_counter() - start) * 1000, 1)
                 code = status_code["code"]
                 level = "ERROR" if code >= 500 else "WARNING" if code >= 400 else "INFO"
+                # The total stays in "(Nms)" so existing log queries keep
+                # working; "queued=" is the part of it spent waiting for
+                # admission, absent when the request did not go through the
+                # limiter.
+                queued = (
+                    f" queued={round(queue_wait['seconds'] * 1000, 1)}ms"
+                    if "seconds" in queue_wait
+                    else ""
+                )
                 logger.log(
                     level,
-                    "{} {} -> {} ({}ms) ip={}",
+                    "{} {} -> {} ({}ms) ip={}{}",
                     method,
                     path,
                     code,
                     duration_ms,
                     client_ip,
+                    queued,
                 )
