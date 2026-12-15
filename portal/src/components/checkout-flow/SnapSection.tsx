@@ -1,7 +1,54 @@
 "use client"
 
-import gsap from "gsap"
 import { useEffect, useRef, useState } from "react"
+
+type Gsap = typeof import("gsap").default
+
+// gsap only animates sections the buyer scrolls back into, so it is fetched
+// after the checkout renders instead of shipping in the checkout's first
+// bundle. Shared by every section; the first one to mount starts the fetch.
+let loadedGsap: Gsap | null = null
+let gsapRequest: Promise<Gsap> | null = null
+function loadGsap(): Promise<Gsap> {
+  gsapRequest ??= import("gsap").then((module) => {
+    loadedGsap = module.default
+    return loadedGsap
+  })
+  gsapRequest.catch(() => {
+    gsapRequest = null
+  })
+  return gsapRequest
+}
+
+// The hidden start state of the entrance animation, as plain inline styles
+// (what gsap.set would write), so a section can hide before gsap arrives.
+const HIDDEN_WATERMARK = {
+  opacity: "0",
+  transform: "translate(0px, 60px)",
+  filter: "blur(8px)",
+}
+const HIDDEN_TITLE = {
+  opacity: "0",
+  transform: "translate(-32px, 0px)",
+  filter: "",
+}
+const HIDDEN_SUBTITLE = {
+  opacity: "0",
+  transform: "translate(0px, 8px)",
+  filter: "",
+}
+
+function applyStyles(
+  elements: (HTMLElement | null)[],
+  styles: { opacity: string; transform: string; filter: string },
+) {
+  for (const el of elements) {
+    if (!el) continue
+    el.style.opacity = styles.opacity
+    el.style.transform = styles.transform
+    el.style.filter = styles.filter
+  }
+}
 
 export default function SnapSection({
   id,
@@ -39,9 +86,16 @@ export default function SnapSection({
   }, [])
 
   useEffect(() => {
+    loadGsap().catch(() => {
+      // Animations are decoration: without gsap sections simply stay visible.
+    })
+  }, [])
+
+  useEffect(() => {
     if (visible === null) return
     const el = ref.current
     if (!el) return
+    let cancelled = false
 
     const watermarkChars = Array.from(
       el.querySelectorAll<HTMLElement>("[data-watermark-char]"),
@@ -49,7 +103,7 @@ export default function SnapSection({
     const titleEl = el.querySelector<HTMLElement>("[data-section-title]")
     const subtitleEl = el.querySelector<HTMLElement>("[data-section-subtitle]")
 
-    if (visible && hasBeenHiddenRef.current) {
+    const animateIn = (gsap: Gsap) => {
       if (watermarkChars.length > 0) {
         gsap.fromTo(
           watermarkChars,
@@ -78,21 +132,48 @@ export default function SnapSection({
           { opacity: 1, y: 0, duration: 0.45, ease: "power1.out", delay: 0.3 },
         )
       }
+    }
+
+    if (visible && hasBeenHiddenRef.current) {
+      if (loadedGsap) {
+        animateIn(loadedGsap)
+      } else {
+        loadGsap()
+          .then((gsap) => {
+            if (!cancelled) animateIn(gsap)
+          })
+          .catch(() => {
+            // No gsap: show the section without the entrance animation.
+            if (cancelled) return
+            applyStyles([...watermarkChars, titleEl, subtitleEl], {
+              opacity: "",
+              transform: "",
+              filter: "",
+            })
+          })
+      }
     } else if (!visible) {
       hasBeenHiddenRef.current = true
-      if (watermarkChars.length > 0) {
-        gsap.set(watermarkChars, { opacity: 0, y: 60, filter: "blur(8px)" })
-      }
-      if (titleEl) {
-        gsap.set(titleEl, { opacity: 0, x: -32 })
-      }
-      if (subtitleEl) {
-        gsap.set(subtitleEl, { opacity: 0, y: 8 })
+      if (loadedGsap) {
+        if (watermarkChars.length > 0) {
+          loadedGsap.set(watermarkChars, {
+            opacity: 0,
+            y: 60,
+            filter: "blur(8px)",
+          })
+        }
+        if (titleEl) loadedGsap.set(titleEl, { opacity: 0, x: -32 })
+        if (subtitleEl) loadedGsap.set(subtitleEl, { opacity: 0, y: 8 })
+      } else {
+        applyStyles(watermarkChars, HIDDEN_WATERMARK)
+        applyStyles([titleEl], HIDDEN_TITLE)
+        applyStyles([subtitleEl], HIDDEN_SUBTITLE)
       }
     }
 
     return () => {
-      gsap.killTweensOf(
+      cancelled = true
+      loadedGsap?.killTweensOf(
         [...watermarkChars, titleEl, subtitleEl].filter(Boolean),
       )
     }

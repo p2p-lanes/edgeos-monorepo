@@ -1,6 +1,6 @@
-import { GeistMono } from "geist/font/mono"
 import { GeistSans } from "geist/font/sans"
 import type { Metadata, Viewport } from "next"
+import localFont from "next/font/local"
 import { headers } from "next/headers"
 import "./globals.css"
 import { Toaster } from "sonner"
@@ -14,6 +14,29 @@ import {
 } from "@/lib/tenant-metadata"
 import QueryProvider from "@/providers/queryProvider"
 import { TenantProvider } from "@/providers/tenantProvider"
+
+// Same face and options as `geist/font/mono`, minus the preload: the mono font
+// only dresses small text (codes, IDs), so preloading its 70 KB on every page
+// competed with the critical path for nothing. It now downloads the first
+// time something on screen uses it.
+const GeistMono = localFont({
+  src: "../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
+  variable: "--font-geist-mono",
+  adjustFontFallback: false,
+  fallback: [
+    "ui-monospace",
+    "SFMono-Regular",
+    "Roboto Mono",
+    "Menlo",
+    "Monaco",
+    "Liberation Mono",
+    "DejaVu Sans Mono",
+    "Courier New",
+    "monospace",
+  ],
+  weight: "100 900",
+  preload: false,
+})
 
 const FALLBACK_NAME = "Edge Portal"
 const FALLBACK_DESCRIPTION =

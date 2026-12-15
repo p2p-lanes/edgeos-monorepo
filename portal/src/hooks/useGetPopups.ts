@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { type PopupPublic, PopupsService } from "@/client"
@@ -25,15 +25,21 @@ const sortPopupsByUpcomingDate = (popups: PopupPublic[]) => {
   })
 }
 
-/** Authenticated query — uses HumanTenantSession (RLS-scoped) on the backend. */
-export function usePopupsQuery(enabled = true) {
-  const isAuthenticated = useIsAuthenticated()
-  return useQuery({
+/** The popups the person can see. Needs only the session token. */
+export const portalPopupsQueryOptions = () =>
+  queryOptions({
     queryKey: queryKeys.popups.portal(),
     queryFn: async () => {
       const result = await PopupsService.listPortalPopups()
       return visiblePortalPopups(result)
     },
+  })
+
+/** Authenticated query — uses HumanTenantSession (RLS-scoped) on the backend. */
+export function usePopupsQuery(enabled = true) {
+  const isAuthenticated = useIsAuthenticated()
+  return useQuery({
+    ...portalPopupsQueryOptions(),
     enabled: enabled && isAuthenticated,
   })
 }

@@ -113,11 +113,12 @@ describe("PassesProvider override query ownership", () => {
     expect(ApplicationsService.getMyPurchases).toHaveBeenCalledTimes(2)
   })
 
-  it("keeps normal product polling and stale-time behavior", async () => {
+  it("polls products and treats them as stale in a live purchase flow", async () => {
     vi.useFakeTimers()
-    const { result } = renderHook(() => useProductsQuery("popup-1", "flow-1"), {
-      wrapper: QueryWrapper,
-    })
+    const { result } = renderHook(
+      () => useProductsQuery("popup-1", "flow-1", true, { live: true }),
+      { wrapper: QueryWrapper },
+    )
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1)
     })
@@ -130,6 +131,21 @@ describe("PassesProvider override query ownership", () => {
     expect(
       client.getQueryData(queryKeys.products.byPopup("popup-1", "flow-1")),
     ).toEqual([])
+  })
+
+  it("does not poll products outside a live purchase flow", async () => {
+    vi.useFakeTimers()
+    renderHook(() => useProductsQuery("popup-1", null), {
+      wrapper: QueryWrapper,
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(ProductsService.listPortalProducts).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000)
+    })
+    expect(ProductsService.listPortalProducts).toHaveBeenCalledTimes(1)
   })
 
   it("allows an independent observer to fetch while a disabled observer shares its pending state", async () => {
