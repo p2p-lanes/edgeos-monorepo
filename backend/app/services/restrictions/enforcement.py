@@ -100,15 +100,18 @@ def filter_allowed_products(
     popup,  # noqa: ARG001
     products: list,
     context: PurchaseContext,
+    *,
+    enabled_steps: list | None = None,
 ) -> list:
     """Silent filter — call at every catalog-read call site. A failing
     restriction_rule filters the WHOLE catalog to empty (the rule gates the
     flow, not individual products); what the steps offer filters
-    per-product."""
+    per-product. ``enabled_steps`` saves reading the flow's enabled steps
+    when the caller already has them."""
     if not restriction_passes(flow, context):
         return []
 
     from app.services.restrictions.offering import offered_among
 
-    allowed_ids = offered_among(session, flow, products)
+    allowed_ids = offered_among(session, flow, products, enabled_steps=enabled_steps)
     return [p for p in products if p.id in allowed_ids]

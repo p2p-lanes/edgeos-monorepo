@@ -131,12 +131,20 @@ def flow_offered_product_ids(
     return flows_offered_product_ids(session, popup_id, [flow_id])[flow_id]
 
 
-def offered_among(session: Session, flow: Any, products: list[Any]) -> set[uuid.UUID]:
+def offered_among(
+    session: Session,
+    flow: Any,
+    products: list[Any],
+    *,
+    enabled_steps: list[Any] | None = None,
+) -> set[uuid.UUID]:
     """Which of ``products`` (loaded ``Products`` rows) ``flow`` offers.
 
     The same answer as intersecting their ids with
     ``flow_offered_product_ids``, but the category rule is checked on the rows
     in hand instead of reading every active product of the popup again.
+    ``enabled_steps``, when the caller already loaded them, are the flow's
+    enabled ticketing steps.
     """
     if not products:
         return set()
@@ -149,7 +157,11 @@ def offered_among(session: Session, flow: Any, products: list[Any]) -> set[uuid.
         and product.category
     ]
     offered = flows_offered_product_ids(
-        session, flow.popup_id, [flow.id], category_products=category_products
+        session,
+        flow.popup_id,
+        [flow.id],
+        steps_by_flow=None if enabled_steps is None else {flow.id: enabled_steps},
+        category_products=category_products,
     )[flow.id]
     return {product.id for product in products} & offered
 

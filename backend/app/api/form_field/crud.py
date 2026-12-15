@@ -191,12 +191,7 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         """The form fields of `flow_id` — the only way to read a flow's form
         (sdd/sales-flows-rediseno slice 3). Empty means the flow has no
         fields, never that it should borrow another flow's."""
-        statement = (
-            select(FormFields)
-            .outerjoin(FormSections, FormFields.section_id == FormSections.id)
-            .where(FormFields.sales_flow_id == flow_id)
-            .order_by(FormSections.order, FormFields.position)  # type: ignore[arg-type]
-        )
+        statement = self._flow_statement(flow_id)
 
         if search:
             search_term = f"%{search}%"
@@ -215,6 +210,22 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         results = list(session.exec(statement).all())
 
         return results, total
+
+    def list_by_flow(
+        self, session: Session, flow_id: uuid.UUID, limit: int = 1000
+    ) -> list[FormFields]:
+        """``find_by_flow``'s first page without counting the fields."""
+        statement = self._flow_statement(flow_id).limit(limit)
+        return list(session.exec(statement).all())
+
+    @staticmethod
+    def _flow_statement(flow_id: uuid.UUID):
+        return (
+            select(FormFields)
+            .outerjoin(FormSections, FormFields.section_id == FormSections.id)
+            .where(FormFields.sales_flow_id == flow_id)
+            .order_by(FormSections.order, FormFields.position)  # type: ignore[arg-type]
+        )
 
     def validate_base_fields(
         self,
@@ -556,6 +567,9 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         session: Session,
         popup_id: uuid.UUID,
         flow_id: uuid.UUID,
+        *,
+        fields: list[FormFields] | None = None,
+        sections: list[FormSections] | None = None,
     ) -> dict[str, Any]:
         """Build a JSON Schema-like structure for a sales flow's form.
 
@@ -570,8 +584,12 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         Each base field includes a `target` indicating where the data lives:
         - "human": stored on the Human entity
         - "application": stored on the Application entity
+
+        ``fields`` and ``sections``, when given, are the flow's rows as
+        ``list_by_flow`` returns them, already loaded by the caller.
         """
-        fields, _ = self.find_by_flow(session, flow_id, skip=0, limit=1000)
+        if fields is None:
+            fields = self.list_by_flow(session, flow_id)
 
         # Load popup for interpolating help_text
         popup = session.get(Popups, popup_id)
@@ -581,7 +599,11 @@ class FormFieldsCRUD(BaseCRUD[FormFields, FormFieldCreate, FormFieldUpdate]):
         from app.api.form_section.crud import form_sections_crud
         from app.api.sales_flow.resolver import config_for
 
-        db_sections, _ = form_sections_crud.find_by_flow(session, flow_id, limit=None)
+        db_sections = (
+            sections
+            if sections is not None
+            else form_sections_crud.list_by_flow(session, flow_id)
+        )
         flow_config = (
             config_for(session, sales_flow_id=flow_id, popup_id=popup.id)
             if popup
