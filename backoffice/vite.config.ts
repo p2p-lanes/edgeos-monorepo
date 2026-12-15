@@ -55,10 +55,21 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ["react", "react-dom"],
-          router: ["@tanstack/react-router", "@tanstack/react-query"],
-          editor: ["@monaco-editor/react"],
+        // Only long-lived libraries every screen needs get a named chunk, so
+        // they stay cached across deploys. Everything else is left to
+        // Rollup, which keeps route-only dependencies (dnd-kit, Recharts,
+        // Monaco...) out of the entry chunk.
+        manualChunks(id) {
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
+            return "vendor"
+          }
+          if (
+            /\/node_modules\/@tanstack\/(react-router|router-core|history|react-store|store|react-query|query-core)\//.test(
+              id,
+            )
+          ) {
+            return "router"
+          }
         },
       },
     },

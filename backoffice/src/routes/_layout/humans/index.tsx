@@ -7,15 +7,15 @@ import { Suspense, useCallback, useMemo, useState } from "react"
 import { type HumanPublic, type HumanRating, HumansService } from "@/client"
 import { DataTable, SortableHeader } from "@/components/Common/DataTable"
 import { EmptyState } from "@/components/Common/EmptyState"
+import { FilterBuilder } from "@/components/Common/FilterBuilder"
 import {
-  FilterBuilder,
   type FilterCondition,
   type FilterFieldDef,
   type FilterMatch,
   FULL_TEXT_OPS,
   isCompleteCondition,
   sanitizeFilterConditions,
-} from "@/components/Common/FilterBuilder"
+} from "@/components/Common/filterConditions"
 import { QueryErrorBoundary } from "@/components/Common/QueryErrorBoundary"
 import { StatusBadge } from "@/components/Common/StatusBadge"
 import { WorkspaceAlert } from "@/components/Common/WorkspaceAlert"

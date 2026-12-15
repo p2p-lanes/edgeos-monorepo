@@ -25,14 +25,14 @@ import {
 } from "@/client"
 import { DataTable, SortableHeader } from "@/components/Common/DataTable"
 import { EmptyState } from "@/components/Common/EmptyState"
+import { FilterBuilder } from "@/components/Common/FilterBuilder"
 import {
-  FilterBuilder,
   type FilterCondition,
   type FilterFieldDef,
   type FilterMatch,
   isCompleteCondition,
   sanitizeFilterConditions,
-} from "@/components/Common/FilterBuilder"
+} from "@/components/Common/filterConditions"
 import { QueryErrorBoundary } from "@/components/Common/QueryErrorBoundary"
 import { SavedViewsMenu } from "@/components/Common/SavedViewsMenu"
 import { StatusBadge } from "@/components/Common/StatusBadge"

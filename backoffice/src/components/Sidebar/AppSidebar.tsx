@@ -35,8 +35,8 @@ import {
 import { useMemo } from "react"
 
 import { ApplicationReviewsService, PaymentsService } from "@/client"
-import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
+import { SidebarAppearance } from "@/components/Common/SidebarAppearance"
 import { ReportBugButton } from "@/components/Tasks/ReportBugButton"
 import { Separator } from "@/components/ui/separator"
 import {

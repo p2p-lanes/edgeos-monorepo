@@ -55,7 +55,12 @@ const queryClient = new QueryClient({
   }),
 })
 
-const router = createRouter({ routeTree })
+const router = createRouter({
+  routeTree,
+  // Fetch a route's code (and run its loader) when a link is hovered or
+  // focused, so the click usually finds the chunk already downloaded.
+  defaultPreload: "intent",
+})
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router
