@@ -56,6 +56,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
+import { AssistantLauncherButton } from "./AssistantLauncher"
 import { assistantContextForPath } from "./assistant-context"
 import {
   activeConversationId,
@@ -705,8 +706,13 @@ function ConversationWorkspace({
   )
 }
 
-export function AIAssistant() {
-  const [open, setOpen] = useState(false)
+export function AIAssistant({
+  defaultOpen = false,
+}: {
+  /** Mount with the panel open (used by the lazy launcher). */
+  defaultOpen?: boolean
+} = {}) {
+  const [open, setOpen] = useState(defaultOpen)
   const [panelWidth, setPanelWidth] = useState(safePanelWidth)
   const preferredPanelWidth = useRef(panelWidth)
   const desktop = useDesktopPanel()
@@ -925,19 +931,10 @@ export function AIAssistant() {
   return (
     <>
       {!open && (
-        <Button
+        <AssistantLauncherButton
           ref={triggerRef}
-          variant="outline"
-          size="sm"
-          className="gap-2 bg-card"
           onClick={() => setOpen(true)}
-          aria-label="Ask EdgeOS"
-          aria-expanded={false}
-          aria-controls="edgeos-assistant-panel"
-        >
-          <Sparkles className="text-primary" />
-          <span className="hidden lg:inline">Ask EdgeOS</span>
-        </Button>
+        />
       )}
       {typeof document !== "undefined" && panel
         ? createPortal(

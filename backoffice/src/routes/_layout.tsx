@@ -19,7 +19,7 @@ import {
   TenantsService,
   UsersService,
 } from "@/client"
-import { AIAssistant } from "@/components/ai/AIAssistant"
+import { AssistantLauncher } from "@/components/ai/AssistantLauncher"
 import { CommandPalette } from "@/components/Common/CommandPalette"
 import { ShortcutsDialog } from "@/components/Common/ShortcutsDialog"
 import { TourOverlay } from "@/components/onboarding/TourOverlay"
@@ -340,7 +340,7 @@ function Layout() {
           <div className="ml-auto flex items-center gap-3">
             <ShortcutsHint />
             <WorkspaceIndicator />
-            {isOperatorOrAbove && <AIAssistant />}
+            {isOperatorOrAbove && <AssistantLauncher />}
           </div>
         </header>
         {/* Named container: wide pages size themselves with 100cqw so they
