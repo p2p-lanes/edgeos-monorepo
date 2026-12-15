@@ -9,11 +9,14 @@ routing, keeps queued requests from holding threads or connections, so the
 pools (sized in config against this limit) can never run dry.
 """
 
+import time
 from weakref import WeakKeyDictionary
 
 import anyio
 from anyio.lowlevel import current_token
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from app.core.logging import record_queue_wait
 
 
 class ConcurrencyLimitMiddleware:
@@ -46,5 +49,7 @@ class ConcurrencyLimitMiddleware:
         if scope["type"] != "http" or scope["path"].rstrip("/") in self.exempt_paths:
             await self.app(scope, receive, send)
             return
+        queued_at = time.perf_counter()
         async with self._semaphore():
+            record_queue_wait(time.perf_counter() - queued_at)
             await self.app(scope, receive, send)
