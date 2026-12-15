@@ -21,6 +21,7 @@ from app.api.sales_flow.schemas import (
     SalesFlowCheckoutConfig,
     SalesFlowCreate,
     SalesFlowPortalPublic,
+    SalesFlowPriceSummary,
     SalesFlowPublic,
     SalesFlowReadiness,
     SalesFlowReviewersMode,
@@ -53,7 +54,9 @@ from app.services.simplefi.account import (
 router = APIRouter(prefix="/sales-flows", tags=["sales-flows"])
 
 
-def _portal_flow_public(db: Session, flow: SalesFlows) -> SalesFlowPortalPublic:
+def _portal_flow_public(
+    flow: SalesFlows, price_summary: SalesFlowPriceSummary | None
+) -> SalesFlowPortalPublic:
     """Build the Portal allowlist without exposing sales-flow configuration."""
     return SalesFlowPortalPublic(
         id=flow.id,
@@ -61,11 +64,22 @@ def _portal_flow_public(db: Session, flow: SalesFlows) -> SalesFlowPortalPublic:
         name=flow.name,
         order=flow.order,
         type=flow.type,
-        price_summary=crud.sales_flows_crud.resolve_portal_price_summary(db, flow),
+        price_summary=price_summary,
         theme_config=parse_portal_theme_config(flow.theme_config),
         ticket_sales_status=flow.ticket_sales_status,
         coming_soon_title=flow.coming_soon_title,
         coming_soon_message=flow.coming_soon_message,
+    )
+
+
+def _portal_flows_listing(
+    db: Session, flows: list[SalesFlows]
+) -> ListModel[SalesFlowPortalPublic]:
+    """A portal listing of ``flows``, their prices read in one batch."""
+    summaries = crud.sales_flows_crud.resolve_portal_price_summaries(db, flows)
+    return ListModel[SalesFlowPortalPublic](
+        results=[_portal_flow_public(flow, summaries[flow.id]) for flow in flows],
+        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
     )
 
 
@@ -83,10 +97,7 @@ def list_portal_sales_flows(
     (see the checkout runtime and `resolve_flow`).
     """
     flows = crud.sales_flows_crud.find_portal_listed(db, popup_id)
-    return ListModel[SalesFlowPortalPublic](
-        results=[_portal_flow_public(db, flow) for flow in flows],
-        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
-    )
+    return _portal_flows_listing(db, flows)
 
 
 @router.get("/portal/application", response_model=SalesFlowApplicationEntryPublic)
@@ -121,7 +132,10 @@ def resolve_portal_application_flow(
         require_types={SalesFlowType.application},
     )
     return SalesFlowApplicationEntryPublic(
-        **_portal_flow_public(db, resolved).model_dump(),
+        **_portal_flow_public(
+            resolved,
+            crud.sales_flows_crud.resolve_portal_price_summary(db, resolved),
+        ).model_dump(),
         requires_application_fee=bool(resolved.requires_application_fee),
         application_fee_amount=resolved.application_fee_amount,
         application_layout=resolved.application_layout or ApplicationLayout.single_page,
@@ -147,10 +161,7 @@ def list_portal_upsale_flows(
     from app.api.application.crud import applications_crud  # noqa: PLC0415
 
     flows = applications_crud.resolve_upsale_catalog(db, current_human.id, popup_id)
-    return ListModel[SalesFlowPortalPublic](
-        results=[_portal_flow_public(db, flow) for flow in flows],
-        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
-    )
+    return _portal_flows_listing(db, flows)
 
 
 @router.get("/portal/direct", response_model=ListModel[SalesFlowPortalPublic])
@@ -163,10 +174,7 @@ def list_portal_direct_sales_flows(
     flows = crud.sales_flows_crud.find_portal_listed(
         db, popup_id, type=SalesFlowType.direct
     )
-    return ListModel[SalesFlowPortalPublic](
-        results=[_portal_flow_public(db, flow) for flow in flows],
-        paging=Paging(offset=0, limit=len(flows), total=len(flows)),
-    )
+    return _portal_flows_listing(db, flows)
 
 
 @router.get("/portal/checkout-config", response_model=SalesFlowCheckoutConfig)

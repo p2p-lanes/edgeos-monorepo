@@ -156,31 +156,14 @@ def _has_flow_of_type(
 
 
 def _application_price_product_ids(
-    session: Session, flow: SalesFlows
+    primary_category_id: uuid.UUID | None, steps: "list[Any]"
 ) -> set[uuid.UUID]:
-    """Return paid-ticket candidates explicitly visible to the primary attendee."""
-    from app.api.attendee_category.models import AttendeeCategories  # noqa: PLC0415
-    from app.api.ticketing_step.models import TicketingSteps  # noqa: PLC0415
+    """Return paid-ticket candidates explicitly visible to the primary attendee.
 
-    primary_category_id = session.exec(
-        select(AttendeeCategories.id)
-        .where(
-            AttendeeCategories.sales_flow_id == flow.id,
-            AttendeeCategories.is_primary == True,  # noqa: E712
-            AttendeeCategories.deleted_at.is_(None),  # type: ignore[union-attr]
-        )
-        .limit(1)
-    ).first()
+    ``steps`` are the flow's enabled ``ticket-select`` steps.
+    """
     if primary_category_id is None:
         return set()
-
-    steps = session.exec(
-        select(TicketingSteps).where(
-            TicketingSteps.sales_flow_id == flow.id,
-            TicketingSteps.is_enabled == True,  # noqa: E712
-            TicketingSteps.template == "ticket-select",
-        )
-    ).all()
 
     product_ids: set[uuid.UUID] = set()
     for step in steps:
@@ -357,61 +340,126 @@ class SalesFlowsCRUD(BaseCRUD[SalesFlows, SalesFlowCreate, SalesFlowUpdate]):
         self, session: Session, flow: SalesFlows
     ) -> SalesFlowPriceSummary | None:
         """Return the narrowest truthful price fact for a flow's catalog."""
+        return self.resolve_portal_price_summaries(session, [flow])[flow.id]
+
+    def resolve_portal_price_summaries(
+        self, session: Session, flows: list[SalesFlows]
+    ) -> dict[uuid.UUID, SalesFlowPriceSummary | None]:
+        """``resolve_portal_price_summary`` for many flows, without a query per flow.
+
+        Each table is read once for all ``flows``, so a portal listing costs
+        the same handful of queries however many flows a gathering has.
+
+        - Application flows price the paid, active tickets their
+          ``ticket-select`` steps show the primary attendee.
+        - Other flows price everything their enabled steps offer, and show no
+          price when that includes a patron product (its amount is chosen by
+          the buyer).
+        """
+        from app.api.attendee_category.models import (  # noqa: PLC0415
+            AttendeeCategories,
+        )
         from app.api.popup.models import Popups  # noqa: PLC0415
         from app.api.product.models import Products  # noqa: PLC0415
-
-        if flow.type == SalesFlowType.application:
-            product_ids = _application_price_product_ids(session, flow)
-            if not product_ids:
-                return None
-            prices = list(
-                session.exec(
-                    select(Products.price).where(
-                        Products.id.in_(product_ids),  # type: ignore[attr-defined]
-                        Products.popup_id == flow.popup_id,
-                        Products.category == "ticket",
-                        Products.is_active == True,  # noqa: E712
-                        Products.deleted_at.is_(None),  # type: ignore[attr-defined]
-                        Products.price > 0,
-                    )
-                ).all()
-            )
-        else:
-            from app.services.restrictions.offering import (  # noqa: PLC0415
-                flow_offered_product_ids,
-            )
-
-            offered_product_ids = flow_offered_product_ids(
-                session, flow.id, flow.popup_id
-            )
-            if not offered_product_ids:
-                return None
-            products = list(
-                session.exec(
-                    select(Products.price, Products.category).where(
-                        Products.id.in_(offered_product_ids),  # type: ignore[attr-defined]
-                        Products.is_active == True,  # noqa: E712
-                        Products.deleted_at.is_(None),  # type: ignore[attr-defined]
-                    )
-                ).all()
-            )
-            if not products or any(category == "patreon" for _, category in products):
-                return None
-            prices = [price for price, _ in products]
-
-        if not prices:
-            return None
-
-        popup = session.get(Popups, flow.popup_id)
-        if popup is None:
-            return None
-
-        amount = min(prices)
-        return SalesFlowPriceSummary(
-            amount=amount,
-            currency=popup.currency,
-            kind="fixed" if all(price == amount for price in prices) else "from",
+        from app.api.ticketing_step.models import TicketingSteps  # noqa: PLC0415
+        from app.services.restrictions.offering import (  # noqa: PLC0415
+            flows_offered_product_ids,
         )
+
+        summaries: dict[uuid.UUID, SalesFlowPriceSummary | None] = {
+            flow.id: None for flow in flows
+        }
+        candidates: dict[uuid.UUID, set[uuid.UUID]] = {}
+
+        application_ids = [
+            flow.id for flow in flows if flow.type == SalesFlowType.application
+        ]
+        if application_ids:
+            primary_by_flow: dict[uuid.UUID, uuid.UUID] = dict(
+                session.exec(
+                    select(
+                        AttendeeCategories.sales_flow_id, AttendeeCategories.id
+                    ).where(
+                        col(AttendeeCategories.sales_flow_id).in_(application_ids),
+                        AttendeeCategories.is_primary == True,  # noqa: E712
+                        AttendeeCategories.deleted_at.is_(None),  # type: ignore[union-attr]
+                    )
+                ).all()
+            )
+            steps_by_flow: dict[uuid.UUID, list[Any]] = {}
+            if primary_by_flow:
+                for step in session.exec(
+                    select(TicketingSteps).where(
+                        col(TicketingSteps.sales_flow_id).in_(list(primary_by_flow)),
+                        TicketingSteps.is_enabled == True,  # noqa: E712
+                        TicketingSteps.template == "ticket-select",
+                    )
+                ).all():
+                    steps_by_flow.setdefault(step.sales_flow_id, []).append(step)
+            for flow_id in application_ids:
+                candidates[flow_id] = _application_price_product_ids(
+                    primary_by_flow.get(flow_id), steps_by_flow.get(flow_id, [])
+                )
+
+        other_ids_by_popup: dict[uuid.UUID, list[uuid.UUID]] = {}
+        for flow in flows:
+            if flow.type != SalesFlowType.application:
+                other_ids_by_popup.setdefault(flow.popup_id, []).append(flow.id)
+        for popup_id, flow_ids in other_ids_by_popup.items():
+            candidates.update(flows_offered_product_ids(session, popup_id, flow_ids))
+
+        all_ids = set().union(*candidates.values())
+        if not all_ids:
+            return summaries
+        products = {
+            product_id: (popup_id, price, category)
+            for product_id, popup_id, price, category in session.exec(
+                select(
+                    Products.id, Products.popup_id, Products.price, Products.category
+                ).where(
+                    col(Products.id).in_(all_ids),
+                    Products.is_active == True,  # noqa: E712
+                    Products.deleted_at.is_(None),  # type: ignore[attr-defined]
+                )
+            ).all()
+        }
+
+        prices_by_flow: dict[uuid.UUID, list[Any]] = {}
+        for flow in flows:
+            rows = [products[i] for i in candidates[flow.id] if i in products]
+            if flow.type == SalesFlowType.application:
+                prices = [
+                    price
+                    for popup_id, price, category in rows
+                    if popup_id == flow.popup_id and category == "ticket" and price > 0
+                ]
+            else:
+                if any(category == "patreon" for _, _, category in rows):
+                    continue
+                prices = [price for _, price, _ in rows]
+            if prices:
+                prices_by_flow[flow.id] = prices
+        if not prices_by_flow:
+            return summaries
+
+        currencies: dict[uuid.UUID, str] = dict(
+            session.exec(
+                select(Popups.id, Popups.currency).where(
+                    col(Popups.id).in_({flow.popup_id for flow in flows})
+                )
+            ).all()
+        )
+        for flow in flows:
+            prices = prices_by_flow.get(flow.id)
+            if not prices or flow.popup_id not in currencies:
+                continue
+            amount = min(prices)
+            summaries[flow.id] = SalesFlowPriceSummary(
+                amount=amount,
+                currency=currencies[flow.popup_id],
+                kind="fixed" if all(price == amount for price in prices) else "from",
+            )
+        return summaries
 
     def find_by_popup(
         self,
