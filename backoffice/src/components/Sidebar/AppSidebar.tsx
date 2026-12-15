@@ -34,7 +34,7 @@ import {
 } from "lucide-react"
 import { useMemo } from "react"
 
-import { ApplicationReviewsService, PaymentsService } from "@/client"
+import { PaymentsService } from "@/client"
 import { Logo } from "@/components/Common/Logo"
 import { SidebarAppearance } from "@/components/Common/SidebarAppearance"
 import { ReportBugButton } from "@/components/Tasks/ReportBugButton"
@@ -50,6 +50,7 @@ import {
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
 import { useCurrentTenant } from "@/hooks/useCurrentTenant"
+import { usePendingReviews } from "@/hooks/usePendingReviews"
 import { type Item, Main } from "./Main"
 import { User as UserComponent } from "./User"
 import { WorkspaceSelector } from "./WorkspaceSelector"
@@ -145,13 +146,8 @@ export function AppSidebar() {
   const { isContextReady, selectedPopupId } = useWorkspace()
   const { data: tenant } = useCurrentTenant()
 
-  const { data: pendingReviews } = useQuery({
-    queryKey: ["pending-reviews-count", selectedPopupId],
-    queryFn: () =>
-      ApplicationReviewsService.listPendingReviews({
-        popupId: selectedPopupId!,
-        limit: 1,
-      }),
+  // Shared with the dashboard, which lists the first few of the same queue.
+  const { data: pendingReviews } = usePendingReviews({
     enabled: isContextReady && isOperatorOrAbove,
     staleTime: 60_000,
     refetchInterval: 60_000,

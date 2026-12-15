@@ -35,6 +35,7 @@ import {
 import { useWorkspace, WorkspaceProvider } from "@/contexts/WorkspaceContext"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
 import useGlobalShortcuts from "@/hooks/useGlobalShortcuts"
+import { popupListQueryOptions } from "@/lib/popupQueries"
 
 export const Route = createFileRoute("/_layout")({
   component: () => (
@@ -248,7 +249,8 @@ function Breadcrumbs() {
 }
 
 function WorkspaceIndicator() {
-  const { selectedPopupId, selectedTenantId } = useWorkspace()
+  const { selectedPopupId, selectedTenantId, effectiveTenantId } =
+    useWorkspace()
   const { isSuperadmin } = useAuth()
 
   const { data: tenants } = useQuery({
@@ -257,10 +259,10 @@ function WorkspaceIndicator() {
     enabled: isSuperadmin && !!selectedTenantId,
   })
 
+  // Same list (and cache entry) as the gathering selector in the sidebar.
   const { data: popups } = useQuery({
-    queryKey: ["popups", { page: 0, pageSize: 100 }],
-    queryFn: () => PopupsService.listPopups({ skip: 0, limit: 100 }),
-    enabled: !!selectedPopupId,
+    ...popupListQueryOptions(effectiveTenantId),
+    enabled: !!selectedPopupId && !!effectiveTenantId,
   })
 
   const tenantName = tenants?.results?.find(

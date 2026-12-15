@@ -5,7 +5,6 @@ import { Suspense, useEffect, useState } from "react"
 
 import {
   type ApplicationPublic,
-  ApplicationReviewsService,
   DashboardService,
   type PaymentPublic,
   PaymentsService,
@@ -32,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
 import { useCurrentTenant } from "@/hooks/useCurrentTenant"
+import { usePendingReviews } from "@/hooks/usePendingReviews"
 
 export const Route = createFileRoute("/_layout/")({
   component: HomePage,
@@ -133,8 +133,6 @@ function Dashboard() {
           <NeedsAttention
             inReview={enriched?.applications.in_review ?? 0}
             selectedPopupId={selectedPopupId}
-            isSuperadmin={isSuperadmin}
-            selectedTenantId={selectedTenantId}
           />
         )}
       </div>
@@ -217,23 +215,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 function NeedsAttention({
   inReview,
   selectedPopupId,
-  isSuperadmin,
-  selectedTenantId,
 }: {
   inReview: number
   selectedPopupId: string | null
-  isSuperadmin: boolean
-  selectedTenantId: string | null | undefined
 }) {
-  const { data: pendingReviews } = useQuery({
-    queryKey: ["pending-reviews-count", selectedPopupId],
-    queryFn: () =>
-      ApplicationReviewsService.listPendingReviews({
-        popupId: selectedPopupId || undefined,
-        skip: 0,
-        limit: 1,
-        xTenantId: isSuperadmin ? selectedTenantId : undefined,
-      }),
+  const { data: pendingReviews } = usePendingReviews({
     enabled: !!selectedPopupId,
   })
 
@@ -309,15 +295,9 @@ function RecentActivity({
 }) {
   const tenantHeader = isSuperadmin ? selectedTenantId : undefined
 
-  const { data: recentApps, isLoading: appsLoading } = useQuery({
-    queryKey: ["recent-applications", selectedPopupId],
-    queryFn: () =>
-      ApplicationReviewsService.listPendingReviews({
-        popupId: selectedPopupId,
-        skip: 0,
-        limit: 5,
-        xTenantId: tenantHeader,
-      }),
+  // Same query as the "Needs Attention" count and the sidebar badge.
+  const { data: recentApps, isLoading: appsLoading } = usePendingReviews({
+    enabled: true,
   })
 
   // Fetch only approved + pending payments (the ones that matter)

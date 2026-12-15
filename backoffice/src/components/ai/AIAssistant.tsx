@@ -33,7 +33,7 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
-import { PopupsService, TenantsService } from "@/client"
+import { TenantsService } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -55,6 +55,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
+import { popupListQueryOptions } from "@/lib/popupQueries"
 import { cn } from "@/lib/utils"
 import { AssistantLauncherButton } from "./AssistantLauncher"
 import { assistantContextForPath } from "./assistant-context"
@@ -736,8 +737,7 @@ export function AIAssistant({
     enabled: isSuperadmin && Boolean(selectedTenantId),
   })
   const { data: popups } = useQuery({
-    queryKey: ["popups", effectiveTenantId],
-    queryFn: () => PopupsService.listPopups({ skip: 0, limit: 100 }),
+    ...popupListQueryOptions(effectiveTenantId),
     enabled: Boolean(effectiveTenantId),
   })
   const tenantName = tenants?.results.find(
