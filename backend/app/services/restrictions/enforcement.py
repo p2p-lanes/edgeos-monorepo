@@ -108,5 +108,7 @@ def filter_allowed_products(
     if not restriction_passes(flow, context):
         return []
 
-    allowed_ids = _flow_allowed_product_ids(session, flow, [p.id for p in products])
+    from app.services.restrictions.offering import offered_among
+
+    allowed_ids = offered_among(session, flow, products)
     return [p for p in products if p.id in allowed_ids]
