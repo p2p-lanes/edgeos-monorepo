@@ -36,7 +36,7 @@ from app.core.dependencies.users import (
     AdminOrApiKey_GroupsWrite,
     AdminOrApiKeySession_GroupsRead,
     AdminOrApiKeySession_GroupsWrite,
-    CurrentHuman,
+    CurrentHumanMainSession,
     SessionDep,
 )
 from app.utils.utils import slugify
@@ -379,7 +379,7 @@ def remove_group_member_admin(
 @router.get("/my/groups", response_model=ListModel[MyGroupPublic])
 def list_my_groups(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
 ) -> ListModel[MyGroupPublic]:
@@ -406,7 +406,7 @@ def list_my_groups(
 def get_my_group(
     group_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> MyGroupWithMembers:
     """Get a group where current human is a leader or member (Portal, read-only for members)."""
     group = crud.groups_crud.get_with_members(db, group_id)
@@ -438,7 +438,7 @@ def update_my_group(
     group_id: uuid.UUID,
     group_in: GroupUpdate,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> GroupPublic:
     """Update a group where current human is a leader (Portal - limited fields)."""
     group = crud.groups_crud.get(db, group_id)
@@ -469,7 +469,7 @@ def add_group_member(
     group_id: uuid.UUID,
     member_in: GroupMemberInvite,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> AddMemberResult:
     """Add a member to a group by email (Portal - leader only).
 
@@ -588,7 +588,7 @@ def add_group_members_batch(
     group_id: uuid.UUID,
     batch: GroupMemberBatch,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> list[GroupMemberBatchResult]:
     """Add multiple members to a group (Portal - leader only)."""
     from loguru import logger
@@ -648,7 +648,7 @@ def update_group_member(
     human_id: uuid.UUID,
     member_in: GroupMemberUpdate,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> GroupMemberPublic:
     """Update a member in a group (Portal - leader only)."""
     from app.api.application.crud import applications_crud
@@ -729,7 +729,7 @@ def remove_group_member(
     group_id: uuid.UUID,
     human_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> None:
     """Remove a member from a group (Portal - leader only)."""
     from app.api.application.crud import applications_crud
@@ -920,7 +920,7 @@ def add_member_by_application_leader(
     group_id: uuid.UUID,
     request: AddMemberByApplicationRequest,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> GroupMemberPublic:
     """Add an existing approved human to a group without creating a duplicate application.
 

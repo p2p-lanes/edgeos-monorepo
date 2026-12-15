@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, and_, col, or_, select
 
 from app.api.translation.models import Translations
 
@@ -63,6 +63,35 @@ def get_translations_bulk(
     )
     results = session.exec(statement).all()
     return {t.entity_id: t.data for t in results}
+
+
+def get_translations_by_type(
+    session: Session,
+    entity_ids_by_type: dict[str, list[uuid.UUID]],
+    language: str,
+) -> dict[str, dict[uuid.UUID, dict]]:
+    """``get_translations_bulk`` for several entity types in one query.
+
+    Returns ``{entity_type: {entity_id: data}}`` with a (possibly empty)
+    entry for every type asked about.
+    """
+    result: dict[str, dict[uuid.UUID, dict]] = {t: {} for t in entity_ids_by_type}
+    clauses = [
+        and_(
+            Translations.entity_type == entity_type,
+            col(Translations.entity_id).in_(ids),
+        )
+        for entity_type, ids in entity_ids_by_type.items()
+        if ids
+    ]
+    if not clauses:
+        return result
+    statement = select(Translations).where(
+        Translations.language == language, or_(*clauses)
+    )
+    for translation in session.exec(statement).all():
+        result[translation.entity_type][translation.entity_id] = translation.data
+    return result
 
 
 def apply_translation_overlay(

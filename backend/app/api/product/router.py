@@ -456,8 +456,8 @@ def list_portal_products(
         if flow is not None and popup is not None:
             # rel-001/risk-002: filter-then-paginate so total is the
             # filtered count, not the raw pre-filter one.
-            all_products, _ = crud.products_crud.find_by_popup(
-                db, skip=0, limit=MAX_PAGE_LIMIT, **find_kwargs
+            all_products = crud.products_crud.list_by_popup(
+                db, limit=MAX_PAGE_LIMIT, **find_kwargs
             )
             context = build_context(db, popup, flow, human=current_human)
             filtered = filter_allowed_products(db, flow, popup, all_products, context)
@@ -488,14 +488,16 @@ def list_portal_products(
 
     results: list[ProductPublic] = []
     for p in products:
-        base_data = ProductPublic.model_validate(p).model_dump()
-        if lang:
-            base_data = apply_translation_overlay(
-                base_data,
-                translations_map.get(p.id),
-                TRANSLATABLE_FIELDS["product"],
+        product = ProductPublic.model_validate(p)
+        # Validated a second time only when there is something to overlay.
+        translation = translations_map.get(p.id)
+        if translation:
+            product = ProductPublic(
+                **apply_translation_overlay(
+                    product.model_dump(), translation, TRANSLATABLE_FIELDS["product"]
+                )
             )
-        results.append(ProductPublic(**base_data))
+        results.append(product)
 
     return ListModel[ProductPublic](
         results=results,

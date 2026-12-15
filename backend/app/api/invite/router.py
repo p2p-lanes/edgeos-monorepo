@@ -2,7 +2,7 @@
 
 Mounts at:
   /invites          — admin CRUD (get_admin guard + X-Tenant-Id header)
-  /invites/redeem/{token} — portal (GET: unauthenticated preview; POST: CurrentHuman)
+  /invites/redeem/{token} — portal (GET: unauthenticated preview; POST: CurrentHumanMainSession)
 
 Design: Decision 1c (module layout), API surface table for invites.
 Spec: REQ-GR-001..007 (invites), REQ-GR-026 (the invites gate, which
@@ -30,7 +30,7 @@ from app.api.invite.schemas import (
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.core.dependencies.users import (
     CurrentAdmin,
-    CurrentHuman,
+    CurrentHumanMainSession,
     OptionalHuman,
     SessionDep,
 )
@@ -262,7 +262,7 @@ def redeem_invite(
     token: str,
     body: InviteRedeemRequest,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> InviteRedeemResponse:
     """Portal redemption endpoint — requires authenticated human.
 
@@ -602,7 +602,7 @@ def delete_invite(
 @portal_router.get("", response_model=ListModel[InvitePublic])
 def list_my_links(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     popup_id: uuid.UUID | None = None,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
@@ -669,7 +669,7 @@ def _tenant_popup_or_404(
 @portal_router.get("/sharing", response_model=AttendeeSharingStatus)
 def get_my_sharing_status(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     popup_id: uuid.UUID,
 ) -> AttendeeSharingStatus:
     """Portal: whether this attendee may create their own link from a popup.
@@ -702,7 +702,7 @@ def get_my_sharing_status(
 )
 def list_cross_popup_targets(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     source_popup_id: uuid.UUID,
 ) -> list[CrossPopupReferralTarget]:
     """Portal: each accepting way into the tenant's other active popups.
@@ -770,7 +770,7 @@ def list_cross_popup_targets(
 )
 def create_my_link(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     body: InvitePortalCreate,
 ) -> InvitePublic:
     """Portal: create this attendee's link for a popup.
@@ -868,7 +868,7 @@ def create_my_link(
 def update_my_link(
     link_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     body: InvitePortalUpdate,
 ) -> InvitePublic:
     """Portal: update own link — only expires_at and max_uses are mutable."""
@@ -892,7 +892,7 @@ def update_my_link(
 def delete_my_link(
     link_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> None:
     """Portal: delete own link. 409 if it has already been used."""
     link = invites_crud.get_portal_created(db, link_id)
