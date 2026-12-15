@@ -2,15 +2,29 @@
 
 import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
+import { lazy, Suspense } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+
+// The calendar (react-day-picker) only renders inside the open popover, so it
+// is fetched on first use instead of shipping with every page that shows a
+// date field (the checkout's stay picker among them). Hovering or focusing
+// the trigger starts the fetch, usually before the popover opens.
+const loadCalendar = () => import("@/components/ui/calendar")
+const Calendar = lazy(() =>
+  loadCalendar().then((module) => ({ default: module.Calendar })),
+)
+const prefetchCalendar = () => {
+  loadCalendar().catch(() => {
+    // Retried by the lazy component when the popover opens.
+  })
+}
 
 type DayMatcher = (date: Date) => boolean
 
@@ -90,6 +104,8 @@ export function DatePicker({
           type="button"
           variant="outline"
           disabled={disabled}
+          onPointerEnter={prefetchCalendar}
+          onFocus={prefetchCalendar}
           className={cn(
             "w-full justify-start text-left font-normal",
             !date && "text-muted-foreground",
@@ -101,28 +117,35 @@ export function DatePicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          key={defaultMonth?.getTime()}
-          mode="single"
-          selected={date}
-          defaultMonth={date ?? defaultMonth}
-          onSelect={(newDate) => onChange(formatDate(newDate))}
-          disabled={disabledMatcher}
-          modifiers={closedDays ? { closed: closedDays } : undefined}
-          modifiersClassNames={
-            closedDays
-              ? {
-                  // `!` prefix forces these to win over the built-in
-                  // `disabled` modifier classes (text-muted-foreground /
-                  // opacity-50) regardless of CSS source order — the
-                  // Calendar concatenates classes without tailwind-merge.
-                  closed:
-                    "!text-destructive/80 !opacity-100 line-through hover:bg-transparent",
-                }
-              : undefined
+        <Suspense
+          fallback={
+            // Roughly a month grid, so the popover does not jump on load.
+            <div className="h-[18rem] w-[16rem]" aria-busy="true" />
           }
-          autoFocus
-        />
+        >
+          <Calendar
+            key={defaultMonth?.getTime()}
+            mode="single"
+            selected={date}
+            defaultMonth={date ?? defaultMonth}
+            onSelect={(newDate) => onChange(formatDate(newDate))}
+            disabled={disabledMatcher}
+            modifiers={closedDays ? { closed: closedDays } : undefined}
+            modifiersClassNames={
+              closedDays
+                ? {
+                    // `!` prefix forces these to win over the built-in
+                    // `disabled` modifier classes (text-muted-foreground /
+                    // opacity-50) regardless of CSS source order — the
+                    // Calendar concatenates classes without tailwind-merge.
+                    closed:
+                      "!text-destructive/80 !opacity-100 line-through hover:bg-transparent",
+                  }
+                : undefined
+            }
+            autoFocus
+          />
+        </Suspense>
       </PopoverContent>
     </Popover>
   )
