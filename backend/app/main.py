@@ -168,6 +168,24 @@ def handle_http_exception(
     )
 
 
+# Middleware added last runs outermost. Request order, outside in:
+# RequestContext -> GZip -> CORS -> ConcurrencyLimit -> routes.
+
+# Admits MAX_CONCURRENT_REQUESTS requests at a time, so queued requests hold
+# no thread or database connection (see app.core.request_limit). Inside the
+# request-context middleware so access logs include time spent queued.
+application.add_middleware(
+    ConcurrencyLimitMiddleware,  # type: ignore[arg-type]
+    limit=settings.MAX_CONCURRENT_REQUESTS,
+    exempt_paths=frozenset({"/health-check"}),
+)
+
+# Outside the request limit: preflights are answered here without waiting
+# for the request in flight. Every cross-origin API call from the apps sends
+# one (Authorization and X-Tenant-Id are not CORS-safelisted headers), so
+# inside the limit each call queued twice behind the one in flight.
+# ``max_age`` lets browsers reuse a preflight for two hours, the most
+# Chrome honours (Firefox allows 24 h); Starlette's default is 10 minutes.
 application.add_middleware(
     CORSMiddleware,  # type: ignore[arg-type]
     allow_origins=["*"],
@@ -187,6 +205,7 @@ application.add_middleware(
         # listed here, the preflight fails and the preview never loads.
         CHECKOUT_PREVIEW_TOKEN_HEADER,
     ],
+    max_age=7200,
 )
 
 # Compress responses for clients that advertise gzip support. Event/calendar
@@ -206,15 +225,6 @@ application.add_middleware(
     GZipMiddleware,  # type: ignore[arg-type]
     minimum_size=1000,
     compresslevel=6,
-)
-
-# Admits MAX_CONCURRENT_REQUESTS requests at a time, so queued requests hold
-# no thread or database connection (see app.core.request_limit). Inside the
-# request-context middleware so access logs include time spent queued.
-application.add_middleware(
-    ConcurrencyLimitMiddleware,  # type: ignore[arg-type]
-    limit=settings.MAX_CONCURRENT_REQUESTS,
-    exempt_paths=frozenset({"/health-check"}),
 )
 
 # Outermost middleware: assigns a request_id, binds it to all logs in the

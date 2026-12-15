@@ -137,3 +137,61 @@ def test_settings_reject_a_budget_the_pools_cannot_serve(overrides: dict) -> Non
 
 def test_default_budget_is_consistent() -> None:
     Settings.model_validate(settings.model_dump())
+
+
+def test_cors_preflight_is_answered_while_the_limit_is_full(monkeypatch) -> None:
+    """Preflights must not queue behind the request in flight.
+
+    Every cross-origin API call sends one, so inside the limit each call
+    waited twice. The app's CORS middleware sits outside the limiter.
+    """
+    from app.main import application
+
+    full = anyio.Semaphore(1)
+
+    async def main() -> tuple[httpx.Response, bool]:
+        await full.acquire()  # the one request in flight
+        monkeypatch.setattr(ConcurrencyLimitMiddleware, "_semaphore", lambda _: full)
+        transport = httpx.ASGITransport(app=application)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            queued = asyncio.create_task(c.get("/api/v1/does-not-exist"))
+            preflight = await asyncio.wait_for(
+                c.options(
+                    "/api/v1/popups/portal/list",
+                    headers={
+                        "Origin": "https://portal.example.com",
+                        "Access-Control-Request-Method": "GET",
+                        "Access-Control-Request-Headers": "authorization,x-tenant-id",
+                    },
+                ),
+                timeout=1,
+            )
+            await asyncio.sleep(0.05)
+            queued_waiting = not queued.done()
+            full.release()
+            await queued
+        return preflight, queued_waiting
+
+    preflight, queued_waiting = asyncio.run(main())
+    assert queued_waiting  # the limit was really full
+    assert preflight.status_code == 200
+    headers = preflight.headers
+    assert headers["access-control-allow-origin"] == "https://portal.example.com"
+    assert headers["access-control-allow-credentials"] == "true"
+    assert headers["access-control-max-age"] == "7200"
+    allowed = {
+        h.strip().lower() for h in headers["access-control-allow-headers"].split(",")
+    }
+    assert {"authorization", "x-tenant-id", "content-type"} <= allowed
+
+
+def test_cors_middleware_wraps_the_request_limit() -> None:
+    from starlette.middleware.cors import CORSMiddleware
+
+    from app.core.logging import RequestContextMiddleware
+    from app.main import application
+
+    # user_middleware is outermost first.
+    order = [m.cls for m in application.user_middleware]
+    assert order[0] is RequestContextMiddleware
+    assert order.index(CORSMiddleware) < order.index(ConcurrencyLimitMiddleware)
