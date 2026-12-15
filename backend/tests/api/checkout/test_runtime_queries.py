@@ -85,10 +85,12 @@ def _reference(
 
     return {
         "popup_name": (popup_tr or {}).get("name", popup.name),
-        "products": [
+        # The runtime does not order its catalog (neither did the old code),
+        # so the products are compared as a set.
+        "products": sorted(
             (str(p.id), (product_tr.get(p.id) or {}).get("name", p.name))
             for p in products
-        ],
+        ),
         "steps": [
             (str(s.id), (step_tr.get(s.id) or {}).get("title", s.title)) for s in steps
         ],
@@ -112,7 +114,7 @@ def _reference(
 def _actual(payload: dict) -> dict:
     return {
         "popup_name": payload["popup"]["name"],
-        "products": [(p["id"], p["name"]) for p in payload["products"]],
+        "products": sorted((p["id"], p["name"]) for p in payload["products"]),
         "steps": [(s["id"], s["title"]) for s in payload["ticketing_steps"]],
         "buyer_form": [
             (s["id"], s["label"], [(f["id"], f["label"]) for f in s["form_fields"]])
