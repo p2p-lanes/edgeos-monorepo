@@ -3,7 +3,7 @@ import uuid
 from collections.abc import Callable, Generator
 from typing import TYPE_CHECKING, Annotated
 
-from cachetools import TTLCache
+from cachetools import LRUCache, TTLCache
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlmodel import Session, func, select
@@ -119,23 +119,24 @@ def get_current_user(
     return fetch_authenticated_user(token_payload, db)
 
 
-def get_current_human(
-    token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
-    db: SessionDep,
-) -> "AuthenticatedHuman":
-    from app.api.human.models import Humans
-    from app.api.human.schemas import AuthenticatedHuman
+# Which tenant each human belongs to. A human never changes tenant and ids are
+# never reused, so an entry cannot go stale: it only names the tenant whose
+# connection the human is then looked up on. The human row itself is read on
+# every request (see get_current_human), so deleting a human takes effect at
+# once. Same locking rule as _user_cache.
+_human_tenant_cache: LRUCache[uuid.UUID, uuid.UUID] = LRUCache(maxsize=10_000)
+_human_tenant_cache_lock = threading.Lock()
 
-    # Only allow human tokens
+
+def _human_id(token_payload: TokenPayload) -> uuid.UUID:
     if token_payload.token_type != "human":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This endpoint requires a human token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
     try:
-        human_id = uuid.UUID(token_payload.sub)
+        return uuid.UUID(token_payload.sub)
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -143,16 +144,106 @@ def get_current_human(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    human = db.exec(select(Humans).where(Humans.id == human_id)).first()
 
-    if not human:
+def _human_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Human not found",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _human_tenant_id(db: Session, human_id: uuid.UUID) -> uuid.UUID:
+    from app.api.human.models import Humans
+
+    with _human_tenant_cache_lock:
+        tenant_id = _human_tenant_cache.get(human_id)
+    if tenant_id is not None:
+        return tenant_id
+    tenant_id = db.exec(select(Humans.tenant_id).where(Humans.id == human_id)).first()
+    if tenant_id is None:
+        raise _human_not_found()
+    with _human_tenant_cache_lock:
+        _human_tenant_cache[human_id] = tenant_id
+    return tenant_id
+
+
+def _portal_tenant_session(
+    token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
+) -> Generator[Session]:
+    """The tenant-scoped session of the human the token names, not yet used.
+
+    Shared by get_current_human and get_human_tenant_session (FastAPI resolves
+    it once per request), so a portal route authenticates its human and does
+    its work on one connection. The main database is only queried the first
+    time a worker sees a human or a tenant, to learn the human's tenant and
+    the tenant's credentials; a Session connects on its first query.
+    """
+    from app.api.shared.enums import CredentialType
+    from app.core.tenant_db import tenant_connection_manager
+
+    human_id = _human_id(token_payload)
+    with Session(engine) as db:
+        tenant_id = _human_tenant_id(db, human_id)
+        cached_cred = tenant_connection_manager.get_credential(
+            db, tenant_id, CredentialType.CRUD
+        )
+    if not cached_cred:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Human not found",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tenant credentials not configured",
         )
 
-    return AuthenticatedHuman.model_validate(human)
+    tenant_engine = tenant_connection_manager.get_engine(
+        tenant_id,
+        CredentialType.CRUD,
+        cached_cred.username,
+        cached_cred.password,
+    )
+
+    # expire_on_commit=False: portal write routes build their response from the
+    # in-memory object after commit. Re-reading expired attributes would issue a
+    # post-commit SELECT that races with concurrent deletes and, under RLS, fails
+    # with "Could not refresh instance".
+    with Session(tenant_engine, expire_on_commit=False) as tenant_session:
+        yield tenant_session
+
+
+def _load_human(session: Session, human_id: uuid.UUID) -> "AuthenticatedHuman":
+    from app.api.human.models import Humans
+    from app.api.human.schemas import AuthenticatedHuman
+
+    human = session.exec(select(Humans).where(Humans.id == human_id)).first()
+    if not human:
+        raise _human_not_found()
+    authenticated = AuthenticatedHuman.model_validate(human)
+    # Leave the route's session as if the lookup had not happened.
+    session.expunge(human)
+    return authenticated
+
+
+def get_current_human(
+    token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
+    tenant_db: Annotated[Session, Depends(_portal_tenant_session)],
+) -> "AuthenticatedHuman":
+    """Authenticate the human a portal token names, on its tenant's connection.
+
+    Read through row-level security, so the human must belong to the tenant
+    the connection is scoped to. Nothing about the human is cached.
+    """
+    return _load_human(tenant_db, _human_id(token_payload))
+
+
+def get_current_human_main_session(
+    token_payload: Annotated[TokenPayload, Depends(get_token_payload)],
+    db: SessionDep,
+) -> "AuthenticatedHuman":
+    """get_current_human for routes that work on the main session.
+
+    Looking the human up there keeps those routes on one connection instead
+    of opening a tenant connection just to authenticate.
+    """
+    return _load_human(db, _human_id(token_payload))
 
 
 _optional_oauth2_scheme = OAuth2PasswordBearer(
@@ -255,6 +346,9 @@ def get_check_in_operator(
 
 CurrentUser = Annotated["UserPublic", Depends(get_current_user)]
 CurrentHuman = Annotated["AuthenticatedHuman", Depends(get_current_human)]
+CurrentHumanMainSession = Annotated[
+    "AuthenticatedHuman", Depends(get_current_human_main_session)
+]
 OptionalHuman = Annotated["AuthenticatedHuman | None", Depends(get_optional_human)]
 CurrentSuperadmin = Annotated["UserPublic", Depends(get_superadmin)]
 CurrentAdmin = Annotated["UserPublic", Depends(get_admin)]
@@ -456,46 +550,15 @@ TenantSession = Annotated[Session, Depends(get_tenant_session)]
 
 
 def get_human_tenant_session(
-    current_human: CurrentHuman,
-    db: SessionDep,
-) -> Generator[Session]:
-    """Yield a tenant-scoped DB session for portal (human) routes.
+    current_human: CurrentHuman,  # noqa: ARG001 — authenticates the human first
+    tenant_db: Annotated[Session, Depends(_portal_tenant_session)],
+) -> Session:
+    """The tenant-scoped DB session (with RLS) for portal (human) routes.
 
-    Uses the human's tenant_id to obtain a CRUD-scoped engine with RLS,
-    mirroring the pattern used by get_tenant_session for backoffice users.
+    The same session get_current_human looked the human up on, so the route
+    adds no connection of its own.
     """
-    from app.api.shared.enums import CredentialType
-    from app.core.tenant_db import tenant_connection_manager
-
-    if not current_human.tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Human has no tenant assigned",
-        )
-
-    cached_cred = tenant_connection_manager.get_credential(
-        db, current_human.tenant_id, CredentialType.CRUD
-    )
-
-    if not cached_cred:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tenant credentials not configured",
-        )
-
-    tenant_engine = tenant_connection_manager.get_engine(
-        current_human.tenant_id,
-        CredentialType.CRUD,
-        cached_cred.username,
-        cached_cred.password,
-    )
-
-    # expire_on_commit=False: portal write routes build their response from the
-    # in-memory object after commit. Re-reading expired attributes would issue a
-    # post-commit SELECT that races with concurrent deletes and, under RLS, fails
-    # with "Could not refresh instance".
-    with Session(tenant_engine, expire_on_commit=False) as tenant_session:
-        yield tenant_session
+    return tenant_db
 
 
 HumanTenantSession = Annotated[Session, Depends(get_human_tenant_session)]

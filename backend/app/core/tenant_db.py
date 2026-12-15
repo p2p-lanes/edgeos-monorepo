@@ -128,17 +128,23 @@ class TenantConnectionManager:
             pool_timeout=settings.DB_POOL_TIMEOUT_SECONDS,
         )
 
-        @event.listens_for(engine, "checkout")
+        # Row-level security reads app.tenant_id. Every connection of this
+        # engine belongs to one tenant, so it is set once, when the connection
+        # is opened, and committed so that it lasts for the connection's life.
+        # It used to be set on every checkout, inside the transaction the
+        # request then rolled back: one extra round trip per request, undone
+        # each time. Nothing else sets app.tenant_id on these connections.
+        @event.listens_for(engine, "connect")
         def set_tenant_context(
             dbapi_connection,
             connection_record,  # noqa: ARG001
-            connection_proxy,  # noqa: ARG001
         ):
             cursor = dbapi_connection.cursor()
             cursor.execute(
                 SQL("SET app.tenant_id = {}").format(Literal(str(tenant_id)))
             )
             cursor.close()
+            dbapi_connection.commit()
 
         with self._lock:
             # Double-check after acquiring lock (another thread may have created it)

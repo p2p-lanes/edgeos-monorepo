@@ -20,7 +20,7 @@ from app.core.dependencies.users import (
     AdminOrApiKey_CouponsWrite,
     AdminOrApiKeySession_CouponsRead,
     AdminOrApiKeySession_CouponsWrite,
-    CurrentHuman,
+    CurrentHumanMainSession,
     SessionDep,
 )
 from app.core.rate_limit import RateLimit
@@ -155,7 +155,7 @@ def _resolve_coupon_flow_id(
 def validate_coupon(
     coupon_in: CouponValidate,
     db: SessionDep,
-    _: CurrentHuman,
+    _: CurrentHumanMainSession,
 ) -> CouponPublic:
     """
     Validate a coupon code (Portal - Human only).
