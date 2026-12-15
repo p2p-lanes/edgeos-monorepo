@@ -13,7 +13,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart"
-import { Skeleton } from "@/components/ui/skeleton"
+import { CumulativeTrendsChartsSkeleton } from "./ChartSkeletons"
 
 const ticketChartConfig = {
   cumulative: {
@@ -60,28 +60,7 @@ export function CumulativeTrendsCharts({
   currency = "USD",
 }: CumulativeTrendsChartsProps) {
   if (isLoading || !data) {
-    return (
-      <div className="grid gap-4 @2xl/dashboard:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-3 w-56" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-[260px] w-full" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-3 w-56" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-[260px] w-full" />
-          </CardContent>
-        </Card>
-      </div>
-    )
+    return <CumulativeTrendsChartsSkeleton />
   }
 
   const tickets = data.tickets ?? []
