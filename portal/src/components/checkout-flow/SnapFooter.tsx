@@ -247,7 +247,7 @@ export default function SnapFooter({
       ? sections[activeIndex + 1]
       : undefined
   const nextSectionLabel = nextSection
-    ? (getStepShortLabel(nextSection.id) ?? nextSection.label)
+    ? nextSection.label.trim() || getStepShortLabel(nextSection.id)
     : undefined
 
   const footer = {
