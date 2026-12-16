@@ -3,9 +3,17 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    HttpUrl,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import Boolean, Column, Integer, Numeric, Text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel, String
@@ -212,6 +220,59 @@ class PopupHomePublic(SQLModel):
     html: str
     version: int = Field(ge=1)
     updated_at: datetime
+
+
+class PopupSidebarLink(BaseModel):
+    id: str = Field(min_length=1)
+    label: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+    ]
+    url: str = Field(max_length=2048)
+    icon: Literal["house", "calendar", "map-pin", "link"] | None = None
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        message = "Use an absolute HTTPS URL without credentials"
+        if (
+            not re.match(r"^https://[^/?#]", value, re.IGNORECASE)
+            or "\\" in value
+            or any(
+                char.isspace() or ord(char) < 32 or 127 <= ord(char) <= 159
+                for char in value
+            )
+        ):
+            raise ValueError(message)
+        try:
+            authority = urlsplit(value).netloc
+            parsed = HttpUrl(value)
+        except ValueError as exc:
+            raise ValueError(message) from exc
+        if not parsed.host or "@" in authority:
+            raise ValueError(message)
+        return value
+
+
+class PopupSidebarSection(BaseModel):
+    id: str
+    type: Literal["section"]
+    title: str | None = None
+    group: Literal["commerce", "checkouts", "community"] | None = None
+    items: list[str]
+    links: list[PopupSidebarLink]
+
+
+class PopupSidebarItem(BaseModel):
+    id: str
+    type: Literal["item"]
+    resource: str
+
+
+class PopupSidebarConfig(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    layout: list[PopupSidebarSection | PopupSidebarItem]
+    hidden_items: list[str] = Field(default_factory=list)
 
 
 ALLOWED_CURRENCIES = ("USD", "ARS", "EUR")
@@ -550,7 +611,7 @@ class PopupCreate(SQLModel):
     requires_application_fee: bool = False
     application_fee_amount: Decimal | None = None
     theme_config: dict | None = None
-    sidebar_config: dict | None = None
+    sidebar_config: PopupSidebarConfig | None = None
     favicon_url: str | None = None
     default_language: str = "en"
     supported_languages: list[str] = ["en"]
@@ -693,7 +754,7 @@ class PopupUpdate(SQLModel):
     requires_application_fee: bool | None = None
     application_fee_amount: Decimal | None = None
     theme_config: dict | None = None
-    sidebar_config: dict | None = None
+    sidebar_config: PopupSidebarConfig | None = None
     favicon_url: str | None = None
     default_language: str | None = None
     supported_languages: list[str] | None = None

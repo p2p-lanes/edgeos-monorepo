@@ -26151,14 +26151,12 @@ export const PopupCreateSchema = {
         sidebar_config: {
             anyOf: [
                 {
-                    additionalProperties: true,
-                    type: 'object'
+                    '$ref': '#/components/schemas/PopupSidebarConfig'
                 },
                 {
                     type: 'null'
                 }
-            ],
-            title: 'Sidebar Config'
+            ]
         },
         favicon_url: {
             anyOf: [
@@ -27148,6 +27146,147 @@ export const PopupReviewerUpdateSchema = {
     description: 'Schema for updating a popup reviewer.'
 } as const;
 
+export const PopupSidebarConfigSchema = {
+    properties: {
+        layout: {
+            items: {
+                anyOf: [
+                    {
+                        '$ref': '#/components/schemas/PopupSidebarSection'
+                    },
+                    {
+                        '$ref': '#/components/schemas/PopupSidebarItem'
+                    }
+                ]
+            },
+            type: 'array',
+            title: 'Layout'
+        },
+        hidden_items: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Hidden Items'
+        }
+    },
+    additionalProperties: true,
+    type: 'object',
+    required: ['layout'],
+    title: 'PopupSidebarConfig'
+} as const;
+
+export const PopupSidebarItemSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        type: {
+            type: 'string',
+            const: 'item',
+            title: 'Type'
+        },
+        resource: {
+            type: 'string',
+            title: 'Resource'
+        }
+    },
+    type: 'object',
+    required: ['id', 'type', 'resource'],
+    title: 'PopupSidebarItem'
+} as const;
+
+export const PopupSidebarLinkSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            minLength: 1,
+            title: 'Id'
+        },
+        label: {
+            type: 'string',
+            maxLength: 80,
+            minLength: 1,
+            title: 'Label'
+        },
+        url: {
+            type: 'string',
+            maxLength: 2048,
+            title: 'Url'
+        },
+        icon: {
+            anyOf: [
+                {
+                    type: 'string',
+                    enum: ['house', 'calendar', 'map-pin', 'link']
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Icon'
+        }
+    },
+    type: 'object',
+    required: ['id', 'label', 'url'],
+    title: 'PopupSidebarLink'
+} as const;
+
+export const PopupSidebarSectionSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        type: {
+            type: 'string',
+            const: 'section',
+            title: 'Type'
+        },
+        title: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Title'
+        },
+        group: {
+            anyOf: [
+                {
+                    type: 'string',
+                    enum: ['commerce', 'checkouts', 'community']
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Group'
+        },
+        items: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Items'
+        },
+        links: {
+            items: {
+                '$ref': '#/components/schemas/PopupSidebarLink'
+            },
+            type: 'array',
+            title: 'Links'
+        }
+    },
+    type: 'object',
+    required: ['id', 'type', 'items', 'links'],
+    title: 'PopupSidebarSection'
+} as const;
+
 export const PopupStatusSchema = {
     type: 'string',
     enum: ['draft', 'active', 'archived', 'ended'],
@@ -27583,14 +27722,12 @@ export const PopupUpdateSchema = {
         sidebar_config: {
             anyOf: [
                 {
-                    additionalProperties: true,
-                    type: 'object'
+                    '$ref': '#/components/schemas/PopupSidebarConfig'
                 },
                 {
                     type: 'null'
                 }
-            ],
-            title: 'Sidebar Config'
+            ]
         },
         favicon_url: {
             anyOf: [

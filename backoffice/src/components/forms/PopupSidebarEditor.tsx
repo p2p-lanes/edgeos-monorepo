@@ -1,12 +1,90 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+
+export const SIDEBAR_LINK_ICON_OPTIONS = [
+  { key: "house", label: "House" },
+  { key: "calendar", label: "Calendar" },
+  { key: "map-pin", label: "Map pin" },
+  { key: "link", label: "Link" },
+] as const
+
+export type SidebarLinkIcon = (typeof SIDEBAR_LINK_ICON_OPTIONS)[number]["key"]
 
 export interface SidebarLink {
   id: string
   label: string
   url: string
+  icon?: SidebarLinkIcon | null
+}
+
+const LINK_LABEL_MAX = 80
+const LINK_URL_MAX = 2048
+
+export const normalizeSidebarLink = (link: SidebarLink): SidebarLink => ({
+  ...link,
+  label: link.label.trim(),
+  url: link.url.trim(),
+})
+
+export function validateSidebarLink(link: SidebarLink): {
+  label?: string
+  url?: string
+} {
+  const errors: { label?: string; url?: string } = {}
+  const label = link.label.trim()
+  if (!label) errors.label = "Enter a link name."
+  else if (label.length > LINK_LABEL_MAX)
+    errors.label = `Link name must be ${LINK_LABEL_MAX} characters or fewer.`
+
+  const url = link.url.trim()
+  if (!url) errors.url = "Enter a URL."
+  else if (url.length > LINK_URL_MAX)
+    errors.url = `URL must be ${LINK_URL_MAX} characters or fewer.`
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters
+  else if (/[\s\\\u0000-\u001f\u007f-\u009f]/.test(url))
+    errors.url = "URL can't contain spaces or backslashes."
+  else {
+    const authority = /^https:\/\/([^/?#]+)/i.exec(url)?.[1]
+    let parsed: URL | null = null
+    try {
+      parsed = new URL(url)
+    } catch {
+      parsed = null
+    }
+    if (!authority || !parsed?.hostname)
+      errors.url = "Enter a full URL starting with https://."
+    else if (authority.includes("@"))
+      errors.url = "URL can't include a username or password."
+  }
+  return errors
+}
+
+export function hasInvalidSidebarLinks(config: PopupSidebarConfig | null) {
+  return (
+    config?.layout.some(
+      (block) =>
+        block.type === "section" &&
+        block.links.some((link) => {
+          const { label, url } = validateSidebarLink(link)
+          return Boolean(label || url)
+        }),
+    ) ?? false
+  )
+}
+
+export function normalizeSidebarConfigLinks(
+  config: PopupSidebarConfig,
+): PopupSidebarConfig {
+  return {
+    ...config,
+    layout: config.layout.map((block) =>
+      block.type === "section"
+        ? { ...block, links: block.links.map(normalizeSidebarLink) }
+        : block,
+    ),
+  }
 }
 
 export type SidebarResourceKey =
@@ -106,6 +184,122 @@ export const DEFAULT_POPUP_SIDEBAR_CONFIG: PopupSidebarConfig = {
   hidden_items: [],
 }
 
+const emptyLink = (): SidebarLink => ({
+  id: crypto.randomUUID(),
+  label: "",
+  url: "",
+})
+
+function IconSelect({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string
+  value: SidebarLinkIcon | null | undefined
+  disabled: boolean
+  onChange: (icon: SidebarLinkIcon | null) => void
+}) {
+  return (
+    <select
+      aria-label={label}
+      className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+      value={value ?? ""}
+      disabled={disabled}
+      onChange={(event) =>
+        onChange((event.target.value || null) as SidebarLinkIcon | null)
+      }
+    >
+      <option value="">No icon</option>
+      {SIDEBAR_LINK_ICON_OPTIONS.map((option) => (
+        <option key={option.key} value={option.key}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function LinkFields({
+  idPrefix,
+  groupLabel,
+  labelAria,
+  urlAria,
+  iconAria,
+  link,
+  errors,
+  disabled,
+  onChange,
+  children,
+}: {
+  idPrefix: string
+  groupLabel?: string
+  labelAria: string
+  urlAria: string
+  iconAria: string
+  link: SidebarLink
+  errors: { label?: string; url?: string }
+  disabled: boolean
+  onChange: (patch: Partial<SidebarLink>) => void
+  children: ReactNode
+}) {
+  return (
+    <fieldset aria-label={groupLabel} className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label={labelAria}
+          placeholder="Link name"
+          className="w-40"
+          value={link.label}
+          disabled={disabled}
+          aria-invalid={errors.label ? true : undefined}
+          aria-describedby={
+            errors.label ? `${idPrefix}-label-error` : undefined
+          }
+          onChange={(event) => onChange({ label: event.target.value })}
+        />
+        <Input
+          inputMode="url"
+          aria-label={urlAria}
+          placeholder="https://"
+          className="w-64"
+          value={link.url}
+          disabled={disabled}
+          aria-invalid={errors.url ? true : undefined}
+          aria-describedby={errors.url ? `${idPrefix}-url-error` : undefined}
+          onChange={(event) => onChange({ url: event.target.value })}
+        />
+        <IconSelect
+          label={iconAria}
+          value={link.icon}
+          disabled={disabled}
+          onChange={(icon) => onChange({ icon })}
+        />
+        {children}
+      </div>
+      {errors.label && (
+        <p
+          id={`${idPrefix}-label-error`}
+          role="alert"
+          className="text-sm text-destructive"
+        >
+          {errors.label}
+        </p>
+      )}
+      {errors.url && (
+        <p
+          id={`${idPrefix}-url-error`}
+          role="alert"
+          className="text-sm text-destructive"
+        >
+          {errors.url}
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
 export function PopupSidebarEditor({
   value,
   onChange,
@@ -116,6 +310,9 @@ export function PopupSidebarEditor({
   disabled: boolean
 }) {
   const [linkDrafts, setLinkDrafts] = useState<Record<string, SidebarLink>>({})
+  const [draftAttempted, setDraftAttempted] = useState<Record<string, boolean>>(
+    {},
+  )
   const layout = value?.layout ?? DEFAULT_POPUP_SIDEBAR_CONFIG.layout
   const hiddenItems = value?.hidden_items ?? []
   const assignedResources = new Set(
@@ -357,114 +554,133 @@ export function PopupSidebarEditor({
                   ))}
                 </div>
 
-                {block.links.map((link) => (
-                  <div key={link.id} className="flex flex-wrap gap-2">
-                    <Input
-                      aria-label="Link name"
-                      placeholder="Link name"
-                      value={link.label}
+                {block.links.map((link, linkIndex) => {
+                  const name = link.label.trim() || `link ${linkIndex + 1}`
+                  const updateLink = (patch: Partial<SidebarLink>) =>
+                    updateSection(index, {
+                      links: block.links.map((item) =>
+                        item.id === link.id ? { ...item, ...patch } : item,
+                      ),
+                    })
+                  const moveLink = (offset: number) => {
+                    const links = [...block.links]
+                    const target = linkIndex + offset
+                    ;[links[linkIndex], links[target]] = [
+                      links[target],
+                      links[linkIndex],
+                    ]
+                    updateSection(index, { links })
+                  }
+                  return (
+                    <LinkFields
+                      key={link.id}
+                      idPrefix={link.id}
+                      groupLabel={`External link ${name}`}
+                      labelAria={`Link name for ${name}`}
+                      urlAria={`Link URL for ${name}`}
+                      iconAria={`Icon for ${name}`}
+                      link={link}
+                      errors={validateSidebarLink(link)}
                       disabled={disabled}
-                      onChange={(event) =>
-                        updateSection(index, {
-                          links: block.links.map((item) =>
-                            item.id === link.id
-                              ? { ...item, label: event.target.value }
-                              : item,
-                          ),
-                        })
+                      onChange={updateLink}
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Move ${name} up`}
+                        disabled={disabled || linkIndex === 0}
+                        onClick={() => moveLink(-1)}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Move ${name} down`}
+                        disabled={
+                          disabled || linkIndex === block.links.length - 1
+                        }
+                        onClick={() => moveLink(1)}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${name}`}
+                        disabled={disabled}
+                        onClick={() =>
+                          updateSection(index, {
+                            links: block.links.filter(
+                              (item) => item.id !== link.id,
+                            ),
+                          })
+                        }
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </LinkFields>
+                  )
+                })}
+                {(() => {
+                  const draft = linkDrafts[block.id] ?? emptyLink()
+                  return (
+                    <LinkFields
+                      idPrefix={`${block.id}-new`}
+                      labelAria="New link name"
+                      urlAria="New link URL"
+                      iconAria="New link icon"
+                      link={draft}
+                      errors={
+                        draftAttempted[block.id]
+                          ? validateSidebarLink(draft)
+                          : {}
                       }
-                    />
-                    <Input
-                      aria-label="Link URL"
-                      placeholder="URL"
-                      value={link.url}
                       disabled={disabled}
-                      onChange={(event) =>
-                        updateSection(index, {
-                          links: block.links.map((item) =>
-                            item.id === link.id
-                              ? { ...item, url: event.target.value }
-                              : item,
-                          ),
-                        })
-                      }
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Delete external link"
-                      disabled={disabled}
-                      onClick={() =>
-                        updateSection(index, {
-                          links: block.links.filter(
-                            (item) => item.id !== link.id,
-                          ),
-                        })
+                      onChange={(patch) =>
+                        setLinkDrafts((drafts) => ({
+                          ...drafts,
+                          [block.id]: { ...draft, ...patch },
+                        }))
                       }
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ))}
-                <div className="flex flex-wrap gap-2">
-                  <Input
-                    placeholder="Link name"
-                    aria-label="New link name"
-                    value={linkDrafts[block.id]?.label ?? ""}
-                    disabled={disabled}
-                    onChange={(event) =>
-                      setLinkDrafts((drafts) => ({
-                        ...drafts,
-                        [block.id]: {
-                          id: drafts[block.id]?.id ?? crypto.randomUUID(),
-                          label: event.target.value,
-                          url: drafts[block.id]?.url ?? "",
-                        },
-                      }))
-                    }
-                  />
-                  <Input
-                    placeholder="URL"
-                    aria-label="New link URL"
-                    value={linkDrafts[block.id]?.url ?? ""}
-                    disabled={disabled}
-                    onChange={(event) =>
-                      setLinkDrafts((drafts) => ({
-                        ...drafts,
-                        [block.id]: {
-                          id: drafts[block.id]?.id ?? crypto.randomUUID(),
-                          label: drafts[block.id]?.label ?? "",
-                          url: event.target.value,
-                        },
-                      }))
-                    }
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={
-                      disabled ||
-                      !linkDrafts[block.id]?.label ||
-                      !linkDrafts[block.id]?.url
-                    }
-                    onClick={() => {
-                      const link = linkDrafts[block.id]
-                      if (!link) return
-                      updateSection(index, { links: [...block.links, link] })
-                      setLinkDrafts((drafts) => ({
-                        ...drafts,
-                        [block.id]: {
-                          id: crypto.randomUUID(),
-                          label: "",
-                          url: "",
-                        },
-                      }))
-                    }}
-                  >
-                    Add link
-                  </Button>
-                </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={disabled}
+                        onClick={() => {
+                          const { label, url } = validateSidebarLink(draft)
+                          if (label || url) {
+                            setDraftAttempted((attempted) => ({
+                              ...attempted,
+                              [block.id]: true,
+                            }))
+                            return
+                          }
+                          updateSection(index, {
+                            links: [
+                              ...block.links,
+                              normalizeSidebarLink(draft),
+                            ],
+                          })
+                          setLinkDrafts((drafts) => ({
+                            ...drafts,
+                            [block.id]: emptyLink(),
+                          }))
+                          setDraftAttempted((attempted) => ({
+                            ...attempted,
+                            [block.id]: false,
+                          }))
+                        }}
+                      >
+                        Add link
+                      </Button>
+                    </LinkFields>
+                  )
+                })()}
               </div>
             )}
           </li>

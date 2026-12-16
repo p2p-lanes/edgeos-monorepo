@@ -13,14 +13,20 @@ Scenarios:
 import uuid
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from app.api.approval_strategy.models import ApprovalStrategies
 from app.api.base_field_config.models import BaseFieldConfigs
 from app.api.form_section.models import FormSections
+from app.api.human.models import Humans
+from app.api.popup.schemas import PopupCreate, PopupUpdate
 from app.api.sales_flow.models import SalesFlows
 from app.api.shared.enums import SaleType
+from app.api.tenant.models import Tenants
+from app.core.security import create_access_token
 
 
 def _admin_headers(token: str) -> dict[str, str]:
@@ -67,34 +73,78 @@ def test_create_popup_409_on_same_tenant_slug_conflict(
     assert "slug" in body["detail"].lower()
 
 
+def _sidebar_config(*links: dict) -> dict:
+    return {
+        "layout": [
+            {
+                "id": "useful-links",
+                "type": "section",
+                "title": "Useful links",
+                "items": [],
+                "links": list(links),
+            }
+        ],
+        "hidden_items": [],
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"url": "javascript:alert(1)"},
+        {"url": "http://example.com"},
+        {"url": "//example.com"},
+        {"url": "https:///example.com"},
+        {"url": "https://user:secret@example.com"},
+        {"url": "https://@example.com"},
+        {"url": "https://example.com:99999"},
+        {"url": "https://example.com\\other.example"},
+        {"url": "https://example.com/\npage"},
+        {"url": "https://example.com/" + "a" * 2048},
+        {"label": "   "},
+        {"label": "a" * 81},
+        {"icon": "unsupported"},
+    ],
+)
+def test_sidebar_links_validate_on_create_and_update(changes: dict) -> None:
+    link = {"id": "housing", "label": "Housing", "url": "https://example.com"}
+    config = _sidebar_config(link | changes)
+
+    with pytest.raises(ValidationError):
+        PopupCreate(
+            **_create_popup_payload("Sidebar validation"), sidebar_config=config
+        )
+    with pytest.raises(ValidationError):
+        PopupUpdate(sidebar_config=config)
+
+
 def test_sidebar_config_is_admin_only(
     client: TestClient,
     admin_token_tenant_a: str,
     operator_token_tenant_a: str,
+    admin_token_tenant_b: str,
+    tenant_a: Tenants,
+    db: Session,
 ) -> None:
     popup = client.post(
         "/api/v1/popups",
         headers=_admin_headers(admin_token_tenant_a),
-        json=_create_popup_payload(f"Sidebar {uuid.uuid4().hex[:8]}"),
+        json={
+            **_create_popup_payload(f"Sidebar {uuid.uuid4().hex[:8]}"),
+            "status": "active",
+        },
     )
     assert popup.status_code == 201, popup.text
     popup_id = popup.json()["id"]
-    config = {
-        "sections": [
-            {
-                "id": "venue-links",
-                "kind": "external",
-                "title": "Explore",
-                "links": [
-                    {
-                        "id": "venue-site",
-                        "label": "Venue website",
-                        "url": "https://example.com",
-                    }
-                ],
-            }
-        ]
-    }
+    config = _sidebar_config(
+        {
+            "id": "housing",
+            "label": "Housing",
+            "url": "https://housing.example.com/?popup=test#listings",
+            "icon": "house",
+        },
+        {"id": "venue", "label": "Venue", "url": "https://example.com"},
+    )
 
     operator_response = client.patch(
         f"/api/v1/popups/{popup_id}",
@@ -102,6 +152,24 @@ def test_sidebar_config_is_admin_only(
         json={"sidebar_config": config},
     )
     assert operator_response.status_code == 403, operator_response.text
+
+    wrong_tenant_response = client.patch(
+        f"/api/v1/popups/{popup_id}",
+        headers=_admin_headers(admin_token_tenant_b),
+        json={"sidebar_config": config},
+    )
+    assert wrong_tenant_response.status_code == 404, wrong_tenant_response.text
+
+    invalid_response = client.patch(
+        f"/api/v1/popups/{popup_id}",
+        headers=_admin_headers(admin_token_tenant_a),
+        json={
+            "sidebar_config": _sidebar_config(
+                {"id": "bad", "label": "Invalid", "url": "http://example.com"}
+            )
+        },
+    )
+    assert invalid_response.status_code == 422, invalid_response.text
 
     admin_response = client.patch(
         f"/api/v1/popups/{popup_id}",
@@ -117,6 +185,19 @@ def test_sidebar_config_is_admin_only(
     )
     assert reload_response.status_code == 200, reload_response.text
     assert reload_response.json()["sidebar_config"] == config
+
+    human = Humans(tenant_id=tenant_a.id, email=f"{uuid.uuid4().hex}@test.com")
+    db.add(human)
+    db.commit()
+    portal_response = client.get(
+        f"/api/v1/popups/portal/{popup.json()['slug']}",
+        headers=_admin_headers(
+            create_access_token(subject=human.id, token_type="human")
+        ),
+    )
+    assert portal_response.status_code == 200, portal_response.text
+    assert portal_response.json()["custom_home_enabled"] is False
+    assert portal_response.json()["sidebar_config"] == config
 
 
 def test_create_popup_201_on_cross_tenant_slug(
