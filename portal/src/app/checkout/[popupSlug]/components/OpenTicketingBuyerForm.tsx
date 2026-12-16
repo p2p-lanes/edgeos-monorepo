@@ -322,6 +322,7 @@ export function OpenTicketingBuyerForm({
                 return (
                   <div
                     key={name}
+                    data-checkout-invalid={inlineError ? "true" : undefined}
                     onBlurCapture={() => markTouched(name)}
                     className={
                       field.type === "textarea" || field.type === "multiselect"
