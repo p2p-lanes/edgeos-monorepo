@@ -139,7 +139,17 @@ def test_listing_matches_the_per_step_rules(
 
     body, _ = _get(client, seeded, params, lang)
 
-    assert body == _reference(db, seeded, params, lang)
+    # The listing has no defined order (the portal sorts products itself), so
+    # two reads of the same catalog can return it in a different order. A page
+    # is checked against the whole filtered catalog instead of a page of it.
+    reference = _reference(db, seeded, {**params, "skip": 0, "limit": 1000}, lang)
+    assert body["paging"]["total"] == reference["paging"]["total"]
+    skip, limit = params.get("skip", 0), params.get("limit", 100)
+    assert len(body["results"]) == len(reference["results"][skip : skip + limit])
+    by_id = {p["id"]: p for p in reference["results"]}
+    for product in body["results"]:
+        assert product == by_id[product["id"]]
+    assert len({p["id"] for p in body["results"]}) == len(body["results"])
     assert body["results"]
 
 
