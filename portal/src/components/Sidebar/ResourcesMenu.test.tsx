@@ -353,7 +353,7 @@ describe("ResourcesMenu", () => {
     ).toEqual(["Home", "Application", "Passes", "Payments"])
     expect(
       screen
-        .getByRole("link", { name: "Venue website" })
+        .getByRole("link", { name: /^Venue website/ })
         .getAttribute("target"),
     ).toBe("_blank")
     const navigation = screen.getByRole("navigation", {
@@ -408,9 +408,9 @@ describe("ResourcesMenu", () => {
 
     const links = screen.getAllByRole("link")
     expect(links.map((link) => link.textContent)).toEqual([
-      "Map",
-      "Plain",
-      "Cal",
+      "Map (opens in a new tab)",
+      "Plain (opens in a new tab)",
+      "Cal (opens in a new tab)",
     ])
     for (const link of links) {
       expect(link.getAttribute("target")).toBe("_blank")
@@ -420,8 +420,30 @@ describe("ResourcesMenu", () => {
     expect(links[0].querySelector("svg")?.getAttribute("aria-hidden")).toBe(
       "true",
     )
-    expect(links[1].querySelector("svg")).toBeNull()
-    expect(container.querySelectorAll("svg")).toHaveLength(2)
+    // Every link renders a leading icon (default: link) and a trailing indicator.
+    for (const link of links) {
+      const svgs = link.querySelectorAll("svg")
+      expect(svgs).toHaveLength(2)
+      for (const svg of svgs) {
+        expect(svg.getAttribute("aria-hidden")).toBe("true")
+      }
+      const indicator = svgs[1]
+      expect(indicator.getAttribute("class")).toContain("ml-auto")
+      expect(indicator.getAttribute("class")).toContain(
+        "group-data-[collapsible=icon]:hidden",
+      )
+      expect(link.querySelector(".sr-only")?.textContent).toBe(
+        " (opens in a new tab)",
+      )
+    }
+    // Links without an icon fall back to the "link" icon; chosen icons win.
+    expect(links[1].querySelector("svg")?.getAttribute("class")).toContain(
+      "lucide-link",
+    )
+    expect(links[0].querySelector("svg")?.getAttribute("class")).toContain(
+      "lucide-map-pin",
+    )
+    expect(container.querySelectorAll("svg")).toHaveLength(6)
   })
 
   it("closes the mobile sheet on external link click without intercepting navigation", () => {
@@ -440,7 +462,7 @@ describe("ResourcesMenu", () => {
     render(<ResourcesMenu />)
 
     const notPrevented = fireEvent.click(
-      screen.getByRole("link", { name: "Venue" }),
+      screen.getByRole("link", { name: /^Venue/ }),
     )
 
     expect(notPrevented).toBe(true)
@@ -464,7 +486,7 @@ describe("ResourcesMenu", () => {
 
     render(<ResourcesMenu />)
 
-    expect(screen.getByRole("link", { name: "Venue" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: /^Venue/ })).toBeTruthy()
     expect(screen.queryByRole("link", { name: "Home" })).toBeNull()
   })
 

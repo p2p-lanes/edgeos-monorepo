@@ -1,4 +1,4 @@
-import { Calendar, House, Link, MapPin } from "lucide-react"
+import { ArrowUpRight, Calendar, House, Link, MapPin } from "lucide-react"
 import type { ComponentType } from "react"
 import {
   SidebarMenuButton,
@@ -53,7 +53,7 @@ const SidebarExternalLink: React.FC<{ link: SidebarExternalLinkConfig }> = ({
 }) => {
   const { setOpenMobile } = useSidebar()
   const Icon =
-    link.icon && Object.hasOwn(ICONS, link.icon) ? ICONS[link.icon] : undefined
+    link.icon && Object.hasOwn(ICONS, link.icon) ? ICONS[link.icon] : Link
 
   return (
     <SidebarMenuItem>
@@ -64,8 +64,15 @@ const SidebarExternalLink: React.FC<{ link: SidebarExternalLinkConfig }> = ({
           rel="noopener noreferrer"
           onClick={() => setOpenMobile(false)}
         >
-          {Icon && <Icon aria-hidden="true" />}
-          <span>{link.label}</span>
+          <Icon aria-hidden="true" />
+          <span className="truncate">
+            {link.label}
+            <span className="sr-only"> (opens in a new tab)</span>
+          </span>
+          <ArrowUpRight
+            aria-hidden="true"
+            className="ml-auto !size-3.5 text-muted-foreground group-data-[collapsible=icon]:hidden"
+          />
         </a>
       </SidebarMenuButton>
     </SidebarMenuItem>
