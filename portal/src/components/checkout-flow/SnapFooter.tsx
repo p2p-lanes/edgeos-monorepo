@@ -242,12 +242,18 @@ export default function SnapFooter({
   }
 
   const activeIndex = sections?.findIndex((s) => s.id === activeSection) ?? -1
-  const nextSection =
-    sections && activeIndex >= 0 && activeIndex < sections.length - 1
+  const confirmIndex = sections?.findIndex((s) => s.id === "confirm") ?? -1
+  // Review can precede FAQs, galleries, and other informational sections.
+  // Keep their footer connected to checkout instead of advancing to a dead end.
+  const returnToReview = confirmIndex >= 0 && activeIndex > confirmIndex
+  const nextSection = returnToReview
+    ? sections?.[confirmIndex]
+    : sections && activeIndex >= 0 && activeIndex < sections.length - 1
       ? sections[activeIndex + 1]
       : undefined
+  const onContinue = returnToReview ? onGoToConfirm : onGoToNextSection
   const nextSectionLabel = nextSection
-    ? (getStepShortLabel(nextSection.id) ?? nextSection.label)
+    ? nextSection.label.trim() || getStepShortLabel(nextSection.id)
     : undefined
 
   const footer = {
@@ -256,7 +262,7 @@ export default function SnapFooter({
         onPay={onPay}
         onBack={onBack}
         nextSectionLabel={nextSectionLabel}
-        onContinue={onGoToNextSection}
+        onContinue={onContinue}
         onPrevious={onGoToPreviousSection}
         onScrollToStep={onScrollToStep}
         isLastSection={isOnConfirm}
@@ -271,7 +277,7 @@ export default function SnapFooter({
         itemCount={itemCount}
         isOnConfirm={isOnConfirm}
         onGoToConfirm={onGoToConfirm}
-        onGoToNextSection={onGoToNextSection}
+        onGoToNextSection={onContinue}
         nextSectionLabel={nextSectionLabel}
       />
     ),
