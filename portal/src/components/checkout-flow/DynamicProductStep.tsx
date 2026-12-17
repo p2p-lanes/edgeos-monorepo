@@ -40,10 +40,10 @@ export default function DynamicProductStep({
     if (filtered.length > 0) {
       return (
         <div className="flex flex-col items-center justify-center py-12 text-center">
-          <p className="text-gray-500 mb-2">
+          <p className="text-muted-foreground mb-2">
             {t("checkout.step_config_error")}
           </p>
-          <p className="text-xs text-gray-400 mb-6">
+          <p className="text-xs text-muted-foreground mb-6">
             {t("checkout.step_config_error_detail")}
           </p>
           <Button variant="outline" onClick={onSkip}>
@@ -70,7 +70,7 @@ export default function DynamicProductStep({
 
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
-        <p className="text-gray-500 mb-6">{message}</p>
+        <p className="text-muted-foreground mb-6">{message}</p>
         <Button variant="outline" onClick={onSkip}>
           {t("common.continue")}
         </Button>

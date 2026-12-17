@@ -188,6 +188,7 @@ function AmanitaField({
             </svg>
           </div>
           <input
+            data-edgeos-part="input"
             id={id}
             type="tel"
             inputMode="numeric"
@@ -281,6 +282,7 @@ function AmanitaField({
         {label}
       </label>
       <input
+        data-edgeos-part="input"
         id={id}
         type={
           field.type === "email"

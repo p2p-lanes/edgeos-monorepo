@@ -69,6 +69,9 @@ importers:
       '@edgeos/shared-form-ui':
         specifier: workspace:*
         version: link:../packages/shared-form-ui
+      '@edgeos/shared-theme':
+        specifier: workspace:*
+        version: link:../packages/shared-theme
       '@fontsource-variable/geist':
         specifier: ^5.2.9
         version: 5.2.9
@@ -459,6 +462,15 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  packages/shared-theme:
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/debug@4.1.13)(@types/node@24.10.15)(jiti@2.6.1)(jsdom@29.1.1(@noble/hashes@1.8.0))(lightningcss@1.31.1)(msw@2.12.10(@types/node@24.10.15)(typescript@5.9.3))(tsx@4.21.0)
+
   portal:
     dependencies:
       '@edgeos/shared-events':
@@ -467,6 +479,9 @@ importers:
       '@edgeos/shared-form-ui':
         specifier: workspace:*
         version: link:../packages/shared-form-ui
+      '@edgeos/shared-theme':
+        specifier: workspace:*
+        version: link:../packages/shared-theme
       '@radix-ui/react-avatar':
         specifier: ^1.1.1
         version: 1.1.11(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)

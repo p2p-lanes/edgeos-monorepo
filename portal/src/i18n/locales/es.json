@@ -354,7 +354,8 @@
       "confirm_title": "Revisar y Confirmar",
       "confirm_subtitle": "Revisá tu orden antes de pagar",
       "confirm_empty_title": "Nada para revisar todavía",
-      "confirm_empty_subtitle": "Volvé atrás y seleccioná algunos pases — van a aparecer acá cuando los sumes al carrito."
+      "confirm_empty_subtitle": "Volvé atrás y seleccioná algunos pases — van a aparecer acá cuando los sumes al carrito.",
+      "confirm_empty_cta": "Elegir pases"
     },
     "to_pay": "A pagar",
     "credit_label": "Crédito: {{amount}}",
@@ -627,7 +628,8 @@
       "catalog_add_one_aria": "Agregar uno más de {{product}}",
       "catalog_remove_one_aria": "Quitar uno de {{product}}"
     },
-    "toast_guest_details_incomplete": "Faltan datos de los huéspedes para completar la reserva."
+    "toast_guest_details_incomplete": "Faltan datos de los huéspedes para completar la reserva.",
+    "back_to_portal": "Volver al portal"
   },
   "openCheckout": {
     "loading": "Cargando checkout...",

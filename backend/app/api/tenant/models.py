@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Index, Text, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlmodel import Column, DateTime, Field, Relationship
 
 from app.api.tenant.schemas import TenantBase
@@ -31,6 +31,9 @@ class Tenants(TenantBase, table=True):
         Index("ix_tenants_active", "slug", postgresql_where=text("deleted = false")),
     )
 
+    theme_draft_config: dict | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         sa_column=Column(

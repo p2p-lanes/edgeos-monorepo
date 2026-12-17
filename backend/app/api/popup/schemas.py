@@ -18,6 +18,7 @@ from app.api.shared.enums import (
     SimpleFiSuccessBehavior,
     derive_checkout_mode,
 )
+from app.api.shared.theme_schemas import ValidatedTheme
 from app.core.config import settings
 from app.utils.calendar_date import CalendarDate
 from app.utils.utils import slugify
@@ -549,7 +550,7 @@ class PopupCreate(SQLModel):
     currency: str = Field(default="USD", max_length=3)
     requires_application_fee: bool = False
     application_fee_amount: Decimal | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
     sidebar_config: dict | None = None
     favicon_url: str | None = None
     default_language: str = "en"
@@ -692,7 +693,7 @@ class PopupUpdate(SQLModel):
     currency: str | None = Field(default=None, max_length=3)
     requires_application_fee: bool | None = None
     application_fee_amount: Decimal | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
     sidebar_config: dict | None = None
     favicon_url: str | None = None
     default_language: str | None = None
@@ -852,6 +853,7 @@ class PopupPublic(SQLModel):
     # stored. The defaults match what a popup with no doors used to imply.
     takes_applications: bool = True
     sells_directly: bool = False
+    visible_in_portal: bool = True
     start_date: date | None = None
     end_date: date | None = None
     # Read-only: the IANA timezone the gathering's calendar days are read in

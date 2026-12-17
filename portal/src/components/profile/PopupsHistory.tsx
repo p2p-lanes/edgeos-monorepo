@@ -48,7 +48,7 @@ function PopupThumb({
         className,
       )}
     >
-      <span className="text-3xl font-bold text-neutral-400">
+      <span className="text-3xl font-bold text-muted-foreground">
         {name?.charAt(0).toUpperCase() ?? "?"}
       </span>
     </div>

@@ -26598,6 +26598,11 @@ export const PopupPublicSchema = {
             title: 'Sells Directly',
             default: false
         },
+        visible_in_portal: {
+            type: 'boolean',
+            title: 'Visible In Portal',
+            default: true
+        },
         start_date: {
             anyOf: [
                 {
@@ -34456,6 +34461,18 @@ export const TemplateVariableSchema = {
 
 export const TenantAnonymousPublicSchema = {
     properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        },
         name: {
             type: 'string',
             maxLength: 255,
@@ -34860,6 +34877,18 @@ export const TenantCredentialResponseSchema = {
 
 export const TenantPublicSchema = {
     properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        },
         name: {
             type: 'string',
             maxLength: 255,
@@ -35164,6 +35193,18 @@ export const TenantSmtpTestResponseSchema = {
 
 export const TenantUpdateSchema = {
     properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        },
         name: {
             anyOf: [
                 {
@@ -35425,6 +35466,98 @@ export const TenantUpdateSchema = {
     },
     type: 'object',
     title: 'TenantUpdate'
+} as const;
+
+export const ThemeDraftUpdateSchema = {
+    properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        }
+    },
+    type: 'object',
+    required: ['theme_config'],
+    title: 'ThemeDraftUpdate'
+} as const;
+
+export const ThemeStateResponseSchema = {
+    properties: {
+        published: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Published'
+        },
+        draft: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Draft'
+        },
+        inherited: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Inherited'
+        },
+        effective_published: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Effective Published'
+        },
+        effective_draft: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Effective Draft'
+        },
+        has_unpublished_changes: {
+            type: 'boolean',
+            title: 'Has Unpublished Changes'
+        }
+    },
+    type: 'object',
+    required: ['published', 'draft', 'inherited', 'effective_published', 'effective_draft', 'has_unpublished_changes'],
+    title: 'ThemeStateResponse'
 } as const;
 
 export const ThirdPartyAppCreateSchema = {

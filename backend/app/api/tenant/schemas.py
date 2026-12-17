@@ -4,9 +4,11 @@ from datetime import datetime
 from typing import Self
 
 from pydantic import EmailStr, model_validator
-from sqlmodel import Field, SQLModel
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Column, Field, SQLModel
 
 from app.api.shared.enums import LandingMode
+from app.api.shared.theme_schemas import ValidatedTheme
 from app.utils.utils import slugify
 
 
@@ -40,6 +42,9 @@ def _normalize_smtp_host(smtp_host: str | None) -> str | None:
 
 
 class TenantBase(SQLModel):
+    theme_config: dict | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
     name: str = Field(max_length=255)
     slug: str = Field(unique=True, index=True, max_length=255)
     deleted: bool = False
@@ -125,6 +130,7 @@ class TenantCreate(SQLModel):
 
 
 class TenantUpdate(SQLModel):
+    theme_config: ValidatedTheme = None
     name: str | None = None
     sender_email: EmailStr | None = None
     sender_name: str | None = None

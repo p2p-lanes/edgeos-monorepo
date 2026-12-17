@@ -62,4 +62,15 @@ describe("HelpButton", () => {
     render(<HelpButton />)
     expect(screen.getByRole("button", { name: "help.aria_label" })).toBeTruthy()
   })
+
+  it("marks itself for the shell and lifts above a page's mobile bottom bar", () => {
+    tenantState = { help_enabled: true, help_email: "support@acme.com" }
+    render(<HelpButton />)
+    const button = screen.getByRole("button", { name: "help.aria_label" })
+    // The portal footer keeps its text clear of the button through this mark.
+    expect(button.hasAttribute("data-portal-help-button")).toBe(true)
+    expect(button.className).toContain(
+      "max-lg:[body:has([data-portal-bottom-bar])_&]:bottom-24",
+    )
+  })
 })
