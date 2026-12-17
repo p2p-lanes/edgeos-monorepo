@@ -1,6 +1,12 @@
 "use client"
 
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react"
+import {
+  type CSSProperties,
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { cn } from "@/lib/utils"
 import type { WatermarkStyle } from "./ScrollySectionNav"
 
@@ -170,10 +176,24 @@ function SnapSectionHeader({
               aria-label={title}
               className="relative text-2xl sm:text-4xl font-bold tracking-tight text-checkout-title z-10 drop-shadow-[0_0_12px_rgba(255,255,255,0.9)]"
             >
-              {title.split("").map((char, i) => (
-                <span key={i} style={{ display: "inline-block" }}>
-                  {char === " " ? "\u00A0" : char}
-                </span>
+              {/* One inline-block per letter keeps icon fonts from forming
+                  ligatures. Letters are grouped per word so a long title
+                  wraps between words, never inside one. */}
+              {title.split(" ").map((word, w) => (
+                <Fragment key={w}>
+                  {w > 0 && " "}
+                  <span className="whitespace-nowrap">
+                    {word.split("").map((char, i) => (
+                      <span
+                        key={i}
+                        data-title-char
+                        style={{ display: "inline-block" }}
+                      >
+                        {char}
+                      </span>
+                    ))}
+                  </span>
+                </Fragment>
               ))}
             </h2>
           )}

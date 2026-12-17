@@ -11,8 +11,10 @@ export default function SnapDotNav({
   activeSection: string
   onDotClick: (index: number) => void
 }) {
+  // Below md the cards span the full width and the step tabs at the top
+  // already show progress, so the dots would only sit on top of the cards.
   return (
-    <div className="fixed right-4 top-1/2 -translate-y-1/2 z-50 flex flex-col gap-2">
+    <div className="fixed right-4 top-1/2 -translate-y-1/2 z-50 hidden flex-col gap-2 md:flex">
       {sections.map(({ id, label }, index) => (
         <button
           key={id}

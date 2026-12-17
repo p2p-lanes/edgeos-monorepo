@@ -81,6 +81,7 @@ export function OrdersContent({
     >
       <div>
         <h1
+          data-edgeos-part="page-title"
           id="orders-title"
           className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
         >

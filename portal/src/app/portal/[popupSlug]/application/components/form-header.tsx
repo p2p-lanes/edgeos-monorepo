@@ -47,7 +47,10 @@ export function FormHeader() {
         </div>
       )}
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-heading">
+        <h1
+          data-edgeos-part="page-title"
+          className="text-3xl font-bold tracking-tight text-heading"
+        >
           {city.name}
         </h1>
         <p className="text-md text-heading-secondary">{city.tagline}</p>

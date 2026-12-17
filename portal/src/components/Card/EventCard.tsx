@@ -132,7 +132,9 @@ function Image() {
     <div
       data-edgeos-part="event-card-image"
       data-fit={heroImageFit}
-      className="relative sm:h-auto sm:hidden lg:inline-block lg:w-1/3"
+      // The side image only has room from lg up; below that it never had a
+      // height, so hide it outright instead of leaving an empty 0x0 box.
+      className="relative hidden lg:inline-block lg:w-1/3"
     >
       {popup.image_url ? (
         heroImageFit === "contain" ? (

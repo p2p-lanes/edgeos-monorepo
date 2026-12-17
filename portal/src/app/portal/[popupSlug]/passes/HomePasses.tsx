@@ -283,7 +283,10 @@ export default function HomePasses() {
       <div className="mb-8 flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <ShoppingBag className="size-6 text-pass-text" />
-          <h1 className="text-3xl font-bold tracking-tight text-pass-title">
+          <h1
+            data-edgeos-part="page-title"
+            className="text-3xl font-bold tracking-tight text-pass-title"
+          >
             {t("passes.your_purchases")}
           </h1>
         </div>

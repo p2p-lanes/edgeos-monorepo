@@ -8,8 +8,22 @@ describe("SectionHeader", () => {
 
     const title = screen.getByRole("heading", { name: "Meals Plan" })
 
-    expect(title.querySelectorAll("span")).toHaveLength("Meals Plan".length)
-    expect(title.textContent).toBe("Meals\u00A0Plan")
+    expect(title.querySelectorAll("[data-title-char]")).toHaveLength(
+      "MealsPlan".length,
+    )
+    expect(title.textContent).toBe("Meals Plan")
+  })
+
+  it("keeps each word of the title on one line", () => {
+    render(<SectionHeader title="Select your Passes" variant="snap" />)
+
+    const title = screen.getByRole("heading", { name: "Select your Passes" })
+    const words = title.querySelectorAll(":scope > span.whitespace-nowrap")
+    expect(Array.from(words, (word) => word.textContent)).toEqual([
+      "Select",
+      "your",
+      "Passes",
+    ])
   })
 
   it("renders the configured title and watermark exactly once each", () => {
