@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import ScrollyCheckoutFlow from "./ScrollyCheckoutFlow"
 
@@ -13,6 +13,9 @@ let flowConfig: {
   coming_soon_message?: string | null
 } | null = null
 let isInitialLoading = false
+let availableSteps = ["passes"]
+const emptyStepConfigs: never[] = []
+const mockMarkStepVisited = vi.fn()
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ popupSlug: "popup-a" }),
@@ -27,13 +30,14 @@ vi.mock("@/hooks/usePaymentRedirect", () => ({
 
 vi.mock("@/providers/checkoutProvider", () => ({
   useCheckout: () => ({
-    availableSteps: ["passes"],
+    availableSteps,
     submitPayment: vi.fn().mockResolvedValue({ success: true }),
-    stepConfigs: [],
+    stepConfigs: emptyStepConfigs,
     flowConfig,
     flowConfigError,
     retryFlowConfig,
     isInitialLoading,
+    markStepVisited: mockMarkStepVisited,
   }),
 }))
 
@@ -68,7 +72,14 @@ vi.mock("./SnapDotNav", () => ({
 }))
 
 vi.mock("./SnapFooter", () => ({
-  default: () => <div>footer</div>,
+  default: ({ onGoToNextSection }: { onGoToNextSection?: () => void }) => (
+    <div>
+      footer
+      <button type="button" onClick={onGoToNextSection}>
+        continue-next
+      </button>
+    </div>
+  ),
 }))
 
 vi.mock("./SnapSection", () => ({
@@ -79,6 +90,10 @@ vi.mock("./SnapSection", () => ({
 
 vi.mock("./steps/PassSelectionSection", () => ({
   default: () => <div>pass-step</div>,
+}))
+
+vi.mock("./steps/ConfirmStep", () => ({
+  default: () => <div>confirm-step</div>,
 }))
 
 vi.mock("./registries/stepRegistry", () => ({
@@ -94,6 +109,7 @@ describe("ScrollyCheckoutFlow", () => {
     flowConfigError = null
     flowConfig = null
     isInitialLoading = false
+    availableSteps = ["passes"]
     mockUseSearchParams.mockReturnValue({ get: () => null })
   })
 
@@ -153,5 +169,111 @@ describe("ScrollyCheckoutFlow", () => {
       expect(mockReadAndClearPendingPaymentRedirectState).not.toHaveBeenCalled()
       expect(mockRouterReplace).not.toHaveBeenCalled()
     })
+  })
+
+  it("suspends mandatory scroll-snap while gliding to the next section and restores it on finish", () => {
+    availableSteps = ["passes", "confirm"]
+    const origIO = globalThis.IntersectionObserver
+    const origRO = globalThis.ResizeObserver
+    const origMatchMedia = window.matchMedia
+    class MockObserver {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    globalThis.IntersectionObserver =
+      MockObserver as unknown as typeof IntersectionObserver
+    globalThis.ResizeObserver = MockObserver as unknown as typeof ResizeObserver
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+    }) as unknown as typeof window.matchMedia
+
+    let now = 1000
+    const perfSpy = vi.spyOn(performance, "now").mockImplementation(() => now)
+    const rafQueue: FrameRequestCallback[] = []
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        rafQueue.push(cb)
+        return rafQueue.length
+      })
+    const cancelSpy = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation(() => {})
+
+    try {
+      const { container } = render(
+        <div style={{ overflowY: "auto" }} data-testid="scroller">
+          <ScrollyCheckoutFlow />
+        </div>,
+      )
+      const scroller = container.querySelector(
+        '[data-testid="scroller"]',
+      ) as HTMLElement
+      Object.defineProperty(scroller, "scrollHeight", {
+        value: 2000,
+        configurable: true,
+      })
+      Object.defineProperty(scroller, "clientHeight", {
+        value: 800,
+        configurable: true,
+      })
+      scroller.scrollTop = 0
+
+      const confirmEl = document.getElementById("confirm") as HTMLElement
+      vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({
+        top: 0,
+        bottom: 800,
+        left: 0,
+        right: 390,
+        width: 390,
+        height: 800,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      })
+      vi.spyOn(confirmEl, "getBoundingClientRect").mockReturnValue({
+        top: 800,
+        bottom: 1600,
+        left: 0,
+        right: 390,
+        width: 390,
+        height: 800,
+        x: 0,
+        y: 800,
+        toJSON: () => {},
+      })
+
+      expect(scroller.style.scrollSnapType).toBe("y mandatory")
+
+      fireEvent.click(screen.getByRole("button", { name: "continue-next" }))
+
+      // During the animation, mandatory snap is suspended so the browser cannot
+      // snap intermediate frames back or teleport straight to the destination.
+      expect(scroller.style.scrollSnapType).toBe("none")
+      expect(rafQueue.length).toBeGreaterThan(0)
+
+      // Mid-animation frame: scrollTop is partway down (neither 0 nor 800).
+      now = 1180
+      rafQueue.shift()?.(now)
+      expect(scroller.scrollTop).toBeGreaterThan(0)
+      expect(scroller.scrollTop).toBeLessThan(800)
+      expect(scroller.style.scrollSnapType).toBe("none")
+
+      // Final frame: lands at destination and restores mandatory snap.
+      now = 2000
+      act(() => {
+        rafQueue.shift()?.(now)
+      })
+      expect(scroller.scrollTop).toBe(800)
+      expect(scroller.style.scrollSnapType).toBe("y mandatory")
+    } finally {
+      globalThis.IntersectionObserver = origIO
+      globalThis.ResizeObserver = origRO
+      window.matchMedia = origMatchMedia
+      perfSpy.mockRestore()
+      rafSpy.mockRestore()
+      cancelSpy.mockRestore()
+    }
   })
 })

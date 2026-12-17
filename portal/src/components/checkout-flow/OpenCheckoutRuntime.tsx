@@ -10,6 +10,7 @@ import {
   CouponsService,
   type ProductPublic,
 } from "@/client"
+import { CheckoutBackToPortalLink } from "@/components/checkout-flow/CheckoutBackToPortalLink"
 import FaviconOverride from "@/components/checkout-flow/FaviconOverride"
 import { OpenCheckoutQuoteStatus } from "@/components/checkout-flow/OpenCheckoutQuoteStatus"
 import ScrollyCheckoutFlow from "@/components/checkout-flow/ScrollyCheckoutFlow"
@@ -48,6 +49,10 @@ interface OpenCheckoutRuntimeProps {
   }
   showQuoteStatus?: boolean
   returnContext?: "direct" | "portal"
+  /** Standalone checkout only: where the nav's "Back to portal" link goes.
+   *  Null/omitted renders no link (embedded portal checkout, checkout-only
+   *  tenants, gatherings not listed in the portal, previews). */
+  portalBackHref?: string | null
   /** Renders for the backoffice live preview instead of a real buyer: no
    *  payment, no analytics, no attribution, no favicon takeover. */
   previewMode?: boolean
@@ -153,6 +158,7 @@ export function OpenCheckoutRuntime({
   prefilledBuyer,
   showQuoteStatus = false,
   returnContext = "direct",
+  portalBackHref = null,
   previewMode = false,
   previewToken = null,
 }: OpenCheckoutRuntimeProps) {
@@ -325,6 +331,11 @@ export function OpenCheckoutRuntime({
                   />
                 )}
                 <Flow
+                  navStartContent={
+                    portalBackHref && !previewMode ? (
+                      <CheckoutBackToPortalLink href={portalBackHref} />
+                    ) : undefined
+                  }
                   navExtraContent={
                     <div className="flex items-center gap-3">
                       {showQuoteStatus && (

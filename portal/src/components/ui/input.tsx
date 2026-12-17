@@ -30,6 +30,7 @@ const Input = React.forwardRef<
   ) => {
     return (
       <input
+        data-edgeos-part="input"
         type={type}
         className={cn(
           inputVariants.base,

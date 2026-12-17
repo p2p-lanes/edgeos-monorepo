@@ -21,7 +21,10 @@ const GroupsResources = ({
   return (
     <div className="ml-2 flex flex-col">
       {filteredGroups.length > 0 && (
-        <p className="mb-2 text-xs font-medium text-nav-text-secondary">
+        <p
+          data-edgeos-part="eyebrow"
+          className="mb-2 text-xs font-medium text-sidebar-foreground/70"
+        >
           {t("sidebar.groups")}
         </p>
       )}

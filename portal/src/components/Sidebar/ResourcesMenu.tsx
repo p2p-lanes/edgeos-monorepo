@@ -22,12 +22,12 @@ import {
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
 
 const statusColor = (status: string) => {
-  if (status === "pending") return "bg-yellow-100 text-yellow-800"
-  if (status === "in review") return "bg-blue-100 text-blue-800"
-  if (status === "accepted") return "bg-green-100 text-green-800"
-  if (status === "rejected") return "bg-red-100 text-red-800"
-  if (status === "withdrawn") return "bg-slate-300 text-slate-700"
-  return "bg-gray-100 text-gray-800"
+  if (status === "pending") return "bg-warning-muted text-warning"
+  if (status === "in review") return "bg-info-muted text-info"
+  if (status === "accepted") return "bg-success-muted text-success"
+  if (status === "rejected") return "bg-destructive/15 text-destructive"
+  // Withdrawn and unknown statuses share the neutral chip.
+  return "bg-sidebar-foreground/10 text-sidebar-foreground/70"
 }
 
 const resourceGroups: ResourceGroup[] = ["commerce", "checkouts", "community"]
@@ -163,7 +163,8 @@ const ResourcesMenu = () => {
         <SidebarGroupLabel asChild>
           <h2
             id={groupLabelId}
-            className="px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/60 uppercase"
+            data-edgeos-part="eyebrow"
+            className="portal-eyebrow px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/70 uppercase"
           >
             {group === "general" && doorName ? doorName : t(`sidebar.${group}`)}
           </h2>
@@ -235,7 +236,8 @@ const ResourcesMenu = () => {
         <SidebarGroupLabel asChild>
           <h2
             id={labelId}
-            className="px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/60 uppercase"
+            data-edgeos-part="eyebrow"
+            className="portal-eyebrow px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/70 uppercase"
           >
             {section.title?.trim() ||
               (section.group ? t(`sidebar.${section.group}`) : "Section")}
@@ -247,7 +249,12 @@ const ResourcesMenu = () => {
             {links.map((link) => (
               <SidebarMenuItem key={link.id}>
                 <SidebarMenuButton asChild tooltip={link.label}>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer">
+                  <a
+                    data-edgeos-part="nav-item"
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     <span>{link.label}</span>
                   </a>
                 </SidebarMenuButton>

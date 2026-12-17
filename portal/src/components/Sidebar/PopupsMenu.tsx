@@ -50,7 +50,10 @@ const PopupsMenu = () => {
   if (popupsLoaded && popups.length === 0) return null
 
   return (
-    <SidebarHeader className="border-b border-sidebar-border p-2">
+    <SidebarHeader
+      data-edgeos-part="sidebar-header"
+      className="border-b border-sidebar-border p-2"
+    >
       <SidebarMenu>
         <SidebarMenuItem>
           <DropdownMenu>
@@ -62,18 +65,19 @@ const PopupsMenu = () => {
               >
                 {!popups.length || !city ? (
                   <div className="flex items-center gap-3">
-                    <div className="flex aspect-square size-8 animate-pulse items-center justify-center rounded-lg bg-gray-200" />
+                    <div className="flex aspect-square size-8 animate-pulse items-center justify-center rounded-lg bg-sidebar-accent" />
                     {!isCollapsed && (
                       <div className="flex flex-col gap-0.5">
-                        <div className="h-4 w-24 animate-pulse rounded bg-gray-200" />
+                        <div className="h-4 w-24 animate-pulse rounded bg-sidebar-accent" />
                       </div>
                     )}
                   </div>
                 ) : (
                   <div className="flex min-w-0 items-center gap-3">
                     <div
+                      data-edgeos-part="popup-switcher-icon"
                       className={cn(
-                        "relative shrink-0 rounded-lg ring-1 ring-sidebar-border",
+                        "relative shrink-0 rounded-lg",
                         isCollapsed ? "size-8" : "size-12",
                       )}
                     >
@@ -89,7 +93,7 @@ const PopupsMenu = () => {
                       ) : (
                         <div
                           className={cn(
-                            "flex items-center justify-center rounded-lg bg-neutral-200 font-bold text-neutral-500",
+                            "flex items-center justify-center rounded-lg bg-sidebar-primary font-bold text-sidebar-primary-foreground",
                             isCollapsed ? "size-8 text-sm" : "size-12 text-lg",
                           )}
                         >
@@ -99,14 +103,14 @@ const PopupsMenu = () => {
                     </div>
                     {!isCollapsed && (
                       <div className="flex min-w-0 flex-col gap-0.5 overflow-hidden text-sm">
-                        <span className="truncate font-semibold text-nav-text">
+                        <span className="truncate font-semibold text-sidebar-foreground">
                           {city.name}
                         </span>
-                        <span className="text-xs text-nav-text-secondary">
+                        <span className="text-xs text-sidebar-foreground/70">
                           {city.location}
                         </span>
                         {cityDate && (
-                          <span className="text-xs text-nav-text-secondary">
+                          <span className="text-xs text-sidebar-foreground/70">
                             {cityDate}
                           </span>
                         )}

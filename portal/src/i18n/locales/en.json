@@ -354,7 +354,8 @@
       "confirm_title": "Review & Confirm",
       "confirm_subtitle": "Review your order before payment",
       "confirm_empty_title": "Nothing to review yet",
-      "confirm_empty_subtitle": "Head back and pick some passes — they'll show up here once they're in your cart."
+      "confirm_empty_subtitle": "Head back and pick some passes — they'll show up here once they're in your cart.",
+      "confirm_empty_cta": "Pick passes"
     },
     "to_pay": "To Pay",
     "credit_label": "Credit: {{amount}}",
@@ -627,7 +628,8 @@
       "catalog_add_one_aria": "Add one more {{product}}",
       "catalog_remove_one_aria": "Remove one {{product}}"
     },
-    "toast_guest_details_incomplete": "Some guest details are missing before this booking can be paid."
+    "toast_guest_details_incomplete": "Some guest details are missing before this booking can be paid.",
+    "back_to_portal": "Back to portal"
   },
   "openCheckout": {
     "loading": "Loading checkout...",

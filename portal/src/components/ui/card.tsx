@@ -8,8 +8,11 @@ const Card = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
+    data-edgeos-part="card"
     className={cn(
-      "rounded-[var(--border-radius)] border bg-card text-card-foreground shadow",
+      // `portal-theme-card` hooks into the theme's `data-card-style`
+      // (flat / bordered / elevated / glass / brutalist) in globals.css.
+      "portal-theme-card rounded-[var(--border-radius)] border bg-card text-card-foreground shadow",
       className,
     )}
     {...props}

@@ -26,6 +26,9 @@ describe("Loader", () => {
     }
     expect(loader.classList.contains("w-full")).toBe(true)
     expect(loader.classList.contains("min-h-[50vh]")).toBe(true)
+    // Transparent: an opaque box cut a seam into the theme's portal
+    // background around the spinner.
+    expect(loader.classList.contains("bg-background")).toBe(false)
     expect(loader.querySelector(".animate-spin")).not.toBeNull()
   })
 

@@ -330,7 +330,8 @@
       "confirm_title": "Yfirfara og staðfesta",
       "confirm_subtitle": "Yfirfarið pöntunina áður en þú greiðir",
       "confirm_empty_title": "Ekkert til að yfirfara enn",
-      "confirm_empty_subtitle": "Farðu til baka og veldu nokkra passa — þeir birtast hér þegar þeir eru komnir í körfu."
+      "confirm_empty_subtitle": "Farðu til baka og veldu nokkra passa — þeir birtast hér þegar þeir eru komnir í körfu.",
+      "confirm_empty_cta": "Velja passa"
     },
     "to_pay": "Til greiðslu",
     "credit_label": "Inneign: {{amount}}",
@@ -499,7 +500,8 @@
     "payment_cancel_failed": "Okkur tókst ekki að afgreiða greiðsluna. Reyndu aftur.",
     "flow_restriction_violated": "Þú uppfyllir ekki skilyrði til að kaupa í gegnum þessa leið.",
     "product_not_in_flow": "Þessi vara er ekki í boði í gegnum þessa leið.",
-    "toast_guest_details_incomplete": "Það vantar upplýsingar um gesti áður en hægt er að greiða."
+    "toast_guest_details_incomplete": "Það vantar upplýsingar um gesti áður en hægt er að greiða.",
+    "back_to_portal": "Aftur á gáttina"
   },
   "openCheckout": {
     "loading": "Hleður greiðslu...",

@@ -301,7 +301,6 @@ export default function HomePasses() {
             <YourPasses
               attendees={section.attendees}
               inlineCta={passSections.length > 1}
-              footerSpacer={otherProducts.length === 0}
               onSwitchToBuy={section.onSwitchToBuy}
               readOnly={isPopupEnded(city)}
               salesFlowId={section.salesFlowId}
@@ -314,8 +313,6 @@ export default function HomePasses() {
           <div
             className={cn(
               passSections.length > 0 && "mt-10 border-t border-border pt-10",
-              // A single pass section keeps its sticky buy footer on mobile.
-              passSections.length === 1 && "pb-24 lg:pb-0",
             )}
           >
             <OtherPurchasedProducts

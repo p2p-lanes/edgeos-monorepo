@@ -39,7 +39,7 @@ export function FormHeader() {
         </div>
       ) : (
         <div className="flex items-center justify-center w-full md:min-h-[190px] md:w-[20vw] md:max-w-[240px] rounded-2xl bg-gradient-to-br from-neutral-200 to-neutral-300">
-          <span className="text-4xl font-bold text-neutral-400">
+          <span className="text-4xl font-bold text-muted-foreground">
             {city.name?.charAt(0) ?? "?"}
           </span>
         </div>

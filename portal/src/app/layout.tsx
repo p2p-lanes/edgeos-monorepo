@@ -1,3 +1,4 @@
+import { buildCustomCssStyleSheet } from "@edgeos/shared-theme"
 import { GeistSans } from "geist/font/sans"
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
@@ -6,12 +7,20 @@ import "./globals.css"
 import { Toaster } from "sonner"
 import { MetaPixel } from "@/components/MetaPixel"
 import GoogleAnalytics from "@/components/utils/GoogleAnalytics"
+import { TENANT_CUSTOM_CSS_ELEMENT_ID } from "@/lib/custom-css"
 import { buildShareMetadata } from "@/lib/share-metadata"
 import {
   getMetadataBase,
   resolveRequestTenant,
   resolveTenantForMetadata,
 } from "@/lib/tenant-metadata"
+import { PREVIEW_ORIGINS_META_NAME } from "@/lib/theme-preview"
+import {
+  buildThemeStyleSheet,
+  getTenantThemeConfig,
+  resolveThemeRuntime,
+  TENANT_THEME_ELEMENT_ID,
+} from "@/lib/theme-runtime"
 import QueryProvider from "@/providers/queryProvider"
 import { TenantProvider } from "@/providers/tenantProvider"
 
@@ -121,8 +130,67 @@ export default async function RootLayout({
     ? (headersList.get("x-active-popup-slug") ?? null)
     : null
 
+  // The tenant's theme is painted from the server so every page — login,
+  // coming soon, popup picker — is branded on first paint instead of flashing
+  // the EdgeOS defaults until ThemeProvider hydrates. ThemeProvider then
+  // layers the gathering on top on the client (a live preview replaces the
+  // whole stack and mutes this tag).
+  const tenantThemeConfig = getTenantThemeConfig(initialTenant)
+  const tenantTheme = resolveThemeRuntime(tenantThemeConfig)
+  const tenantThemeCss = buildThemeStyleSheet(tenantTheme.vars)
+  // The organization's Custom CSS, sanitized, so overrides keyed on the
+  // `data-edgeos-part` hooks apply on first paint too. ThemeProvider takes
+  // over on the client (gathering CSS, live preview, kill-switch).
+  const tenantCustomCss = buildCustomCssStyleSheet(
+    tenantThemeConfig?.custom_css,
+    tenantThemeConfig?.custom_css_enabled !== false,
+  )
+
+  // Read at request time, so the backoffice that may drive the Theme Studio
+  // preview is configured per environment without rebuilding the image.
+  const backofficeOrigins = process.env.BACKOFFICE_URL?.trim()
+
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={tenantTheme.isDark ? "dark" : undefined}
+      {...tenantTheme.dataAttributes}
+    >
+      <head>
+        {backofficeOrigins && (
+          <meta name={PREVIEW_ORIGINS_META_NAME} content={backofficeOrigins} />
+        )}
+        {tenantThemeCss && (
+          <style
+            id={TENANT_THEME_ELEMENT_ID}
+            // Built by themeCssVarsToStyleString, which keeps only
+            // `--[a-z0-9-]+` keys and values free of `;{}<>\\`.
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized CSS custom properties
+            dangerouslySetInnerHTML={{ __html: tenantThemeCss }}
+          />
+        )}
+        {tenantCustomCss && (
+          <style
+            id={TENANT_CUSTOM_CSS_ELEMENT_ID}
+            // Sanitized by buildCustomCssStyleSheet (no `</style`, `<script`,
+            // `@import`, script URIs or off-origin url()).
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized custom CSS
+            dangerouslySetInnerHTML={{ __html: tenantCustomCss }}
+          />
+        )}
+        {tenantTheme.googleFontsUrl && (
+          <>
+            <link rel="preconnect" href="https://fonts.googleapis.com" />
+            <link
+              rel="preconnect"
+              href="https://fonts.gstatic.com"
+              crossOrigin="anonymous"
+            />
+            <link rel="stylesheet" href={tenantTheme.googleFontsUrl} />
+          </>
+        )}
+      </head>
       <body
         className={`${GeistSans.variable} ${GeistSans.className} ${GeistMono.variable} antialiased`}
         suppressHydrationWarning

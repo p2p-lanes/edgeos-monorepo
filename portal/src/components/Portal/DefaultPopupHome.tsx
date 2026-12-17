@@ -73,7 +73,7 @@ export default function DefaultPopupHome() {
   if (!nobodyApplies && participation?.type === "companion") {
     return (
       <section className="container mx-auto">
-        <div className="space-y-6 max-w-5xl p-6 mx-auto">
+        <div className="mx-auto max-w-5xl space-y-[var(--portal-section-gap)] p-[var(--portal-card-padding)]">
           <CompanionView
             participation={participation as CompanionParticipation}
           />
@@ -90,7 +90,7 @@ export default function DefaultPopupHome() {
   if (!nobodyApplies && doors.length > 1) {
     return (
       <section className="container mx-auto">
-        <div className="mx-auto max-w-5xl space-y-6 p-6">
+        <div className="mx-auto max-w-5xl space-y-[var(--portal-section-gap)] p-[var(--portal-card-padding)]">
           {feeBanner}
           <EventCard popup={city} status="not_started">
             <EventCard.Image />
@@ -158,7 +158,7 @@ export default function DefaultPopupHome() {
 
   return (
     <section className="container mx-auto">
-      <div className="space-y-6 max-w-5xl p-6 mx-auto">
+      <div className="mx-auto max-w-5xl space-y-[var(--portal-section-gap)] p-[var(--portal-card-padding)]">
         {feeBanner}
         <EventCard popup={city} status={status}>
           <EventCard.Image />

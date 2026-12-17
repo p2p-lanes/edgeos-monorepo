@@ -22,8 +22,8 @@ export default function SnapDotNav({
           className={cn(
             "w-2 h-2 rounded-full transition-all duration-200",
             activeSection === id
-              ? "bg-gray-900 scale-150"
-              : "bg-gray-300 hover:bg-gray-500",
+              ? "bg-primary scale-150"
+              : "bg-muted-foreground/30 hover:bg-muted-foreground/60",
           )}
         />
       ))}

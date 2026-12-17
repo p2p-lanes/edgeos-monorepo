@@ -331,6 +331,7 @@ function SimpleQuantityVariant({
           <div
             key={attendee.id}
             id={`attendee-card-${attendee.id}`}
+            data-edgeos-part="checkout-card"
             className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
           >
             <div className="border-b border-border bg-muted px-5 py-3">
@@ -405,6 +406,7 @@ function StackedVariant({
         return (
           <div
             key={category}
+            data-edgeos-part="checkout-card"
             className="bg-card rounded-2xl shadow-sm border border-border overflow-hidden"
           >
             {/* Category Header */}
