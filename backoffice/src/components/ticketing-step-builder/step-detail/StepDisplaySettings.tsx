@@ -16,6 +16,7 @@ import { CollapsibleSection } from "./CollapsibleSection"
 interface StepDisplaySettingsProps {
   stepType: string
   template: string
+  title: string
   description: string
   onDescriptionChange: (value: string) => void
   watermark: string
@@ -36,6 +37,7 @@ interface StepDisplaySettingsProps {
 export function StepDisplaySettings({
   stepType,
   template,
+  title,
   description,
   onDescriptionChange,
   watermark,
@@ -80,11 +82,11 @@ export function StepDisplaySettings({
             id="step-watermark"
             value={watermark}
             onChange={(e) => onWatermarkChange(e.target.value)}
-            placeholder="Short text shown as background watermark (e.g., Passes)"
+            placeholder={title.trim() || "Same as the step title"}
           />
           <p className="text-xs text-muted-foreground">
             Large decorative text shown behind the section header in snap
-            layout.
+            layout. Leave empty to use the title.
           </p>
         </div>
 
