@@ -61,6 +61,32 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = Field(...)
     POSTGRES_DB: str = ""
     POSTGRES_SSL_MODE: str = "require"
+    # Concurrency budget, per uvicorn worker. Every limit derives from
+    # MAX_CONCURRENT_REQUESTS, the requests admitted at once (the rest queue
+    # before routing, holding nothing; see app.core.request_limit).
+    # - A request uses one thread at a time, so THREADPOOL_MAX_WORKERS needs
+    #   the limit plus room for the exempt health check.
+    # - A request can hold two connections on the same engine (its dependency
+    #   session plus a nested Session(engine) in some handlers, API-key lookups
+    #   and email logging), so each pool must reach 2 x limit, plus room for
+    #   the health check and fire-and-forget webhook bookkeeping.
+    # _check_concurrency_budget enforces both, so the pools cannot run dry.
+    # The default is 1: in a CPU-limited container (docker `cpus`), threads
+    # that run Python on more than one core contend for the GIL and burn the
+    # CPU quota. Measured on a 1-CPU container, limits of 2 and 3 cut the
+    # throughput of query-heavy endpoints by 40-45% and of a mixed load by
+    # about 45%, while 1 matched or beat the previous behaviour with no pool
+    # timeouts. Scale with uvicorn workers (processes) instead, and raise the
+    # limit only where measurements on that host show a gain, e.g. when
+    # requests mostly wait on the network rather than run Python.
+    MAX_CONCURRENT_REQUESTS: int = Field(default=1, ge=1)
+    THREADPOOL_MAX_WORKERS: int = Field(default=8, ge=1)
+    DB_POOL_SIZE: int = Field(default=5, ge=1)
+    DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
+    # One pool per tenant and credential type.
+    TENANT_DB_POOL_SIZE: int = Field(default=5, ge=1)
+    TENANT_DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
+    DB_POOL_TIMEOUT_SECONDS: int = Field(default=30, ge=1)
     # Advertised to tenant clients only; never used by internal connections.
     TENANT_DB_PUBLIC_HOST: str | None = Field(
         default=None,
@@ -92,6 +118,26 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = None
     SENDER_EMAIL: EmailStr | None = None
     SENDER_NAME: str | None = None
+
+    @model_validator(mode="after")
+    def _check_concurrency_budget(self) -> Self:
+        limit = self.MAX_CONCURRENT_REQUESTS
+        if self.THREADPOOL_MAX_WORKERS < limit + 2:
+            raise ValueError(
+                "THREADPOOL_MAX_WORKERS must be at least MAX_CONCURRENT_REQUESTS + 2"
+            )
+        connections = 2 * limit + 2
+        pools = {
+            "DB": self.DB_POOL_SIZE + self.DB_MAX_OVERFLOW,
+            "TENANT_DB": self.TENANT_DB_POOL_SIZE + self.TENANT_DB_MAX_OVERFLOW,
+        }
+        for name, size in pools.items():
+            if size < connections:
+                raise ValueError(
+                    f"{name}_POOL_SIZE + {name}_MAX_OVERFLOW must be at least "
+                    f"2 x MAX_CONCURRENT_REQUESTS + 2 ({connections})"
+                )
+        return self
 
     @model_validator(mode="after")
     def _set_default_sender_name(self) -> Self:

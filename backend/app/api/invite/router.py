@@ -2,7 +2,7 @@
 
 Mounts at:
   /invites          — admin CRUD (get_admin guard + X-Tenant-Id header)
-  /invites/redeem/{token} — portal (GET: unauthenticated preview; POST: CurrentHuman)
+  /invites/redeem/{token} — portal (GET: unauthenticated preview; POST: CurrentHumanMainSession)
 
 Design: Decision 1c (module layout), API surface table for invites.
 Spec: REQ-GR-001..007 (invites), REQ-GR-026 (the invites gate, which
@@ -30,7 +30,7 @@ from app.api.invite.schemas import (
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.core.dependencies.users import (
     CurrentAdmin,
-    CurrentHuman,
+    CurrentHumanMainSession,
     OptionalHuman,
     SessionDep,
 )
@@ -57,7 +57,7 @@ portal_router = APIRouter(prefix="/portal/invites", tags=["invites"])
     response_model=InvitePublicPreview,
     summary="Preview invite (unauthenticated)",
 )
-async def preview_invite(
+def preview_invite(
     token: str,
     db: SessionDep,
     response: Response,
@@ -157,7 +157,7 @@ async def preview_invite(
     response_model=InvitePublicPreview,
     summary="Preview any access link (unauthenticated)",
 )
-async def preview_link(
+def preview_link(
     token: str,
     db: SessionDep,
     response: Response,
@@ -258,11 +258,11 @@ async def preview_link(
     response_model=InviteRedeemResponse,
     summary="Redeem invite (portal human)",
 )
-async def redeem_invite(
+def redeem_invite(
     token: str,
     body: InviteRedeemRequest,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> InviteRedeemResponse:
     """Portal redemption endpoint — requires authenticated human.
 
@@ -406,7 +406,7 @@ async def redeem_invite(
 
 
 @router.get("", response_model=ListModel[InvitePublic])
-async def list_invites(
+def list_invites(
     db: SessionDep,
     _: CurrentAdmin,
     popup_id: uuid.UUID | None = None,
@@ -496,7 +496,7 @@ def _resolve_invite_flow_id(
 
 
 @router.post("", response_model=InvitePublic, status_code=status.HTTP_201_CREATED)
-async def create_invite(
+def create_invite(
     db: SessionDep,
     current_user: CurrentAdmin,
     body: InviteCreate,
@@ -543,7 +543,7 @@ async def create_invite(
 
 
 @router.get("/{invite_id}", response_model=InvitePublic)
-async def get_invite(
+def get_invite(
     invite_id: uuid.UUID,
     db: SessionDep,
     _: CurrentAdmin,
@@ -558,7 +558,7 @@ async def get_invite(
 
 
 @router.patch("/{invite_id}", response_model=InvitePublic)
-async def update_invite(
+def update_invite(
     invite_id: uuid.UUID,
     db: SessionDep,
     _: CurrentAdmin,
@@ -580,7 +580,7 @@ async def update_invite(
 
 
 @router.delete("/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_invite(
+def delete_invite(
     invite_id: uuid.UUID,
     db: SessionDep,
     _: CurrentAdmin,
@@ -600,9 +600,9 @@ async def delete_invite(
 
 
 @portal_router.get("", response_model=ListModel[InvitePublic])
-async def list_my_links(
+def list_my_links(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     popup_id: uuid.UUID | None = None,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
@@ -667,9 +667,9 @@ def _tenant_popup_or_404(
 
 
 @portal_router.get("/sharing", response_model=AttendeeSharingStatus)
-async def get_my_sharing_status(
+def get_my_sharing_status(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     popup_id: uuid.UUID,
 ) -> AttendeeSharingStatus:
     """Portal: whether this attendee may create their own link from a popup.
@@ -700,9 +700,9 @@ async def get_my_sharing_status(
 @portal_router.get(
     "/cross-popup-targets", response_model=list[CrossPopupReferralTarget]
 )
-async def list_cross_popup_targets(
+def list_cross_popup_targets(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     source_popup_id: uuid.UUID,
 ) -> list[CrossPopupReferralTarget]:
     """Portal: each accepting way into the tenant's other active popups.
@@ -715,7 +715,7 @@ async def list_cross_popup_targets(
 
     from app.api.invite.models import Invites
     from app.api.popup.models import Popups
-    from app.api.popup.schemas import PopupStatus
+    from app.api.popup.status import popup_open_clause
 
     source = _tenant_popup_or_404(db, source_popup_id, current_human.tenant_id)
     if current_human.red_flag:
@@ -728,7 +728,8 @@ async def list_cross_popup_targets(
         select(Popups)
         .where(
             Popups.tenant_id == current_human.tenant_id,
-            Popups.status == PopupStatus.active.value,
+            # Active and not past its last day.
+            popup_open_clause(),
             Popups.id != source.id,
         )
         .order_by(
@@ -767,9 +768,9 @@ async def list_cross_popup_targets(
 @portal_router.post(
     "", response_model=InvitePublic, status_code=status.HTTP_201_CREATED
 )
-async def create_my_link(
+def create_my_link(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     body: InvitePortalCreate,
 ) -> InvitePublic:
     """Portal: create this attendee's link for a popup.
@@ -864,10 +865,10 @@ async def create_my_link(
 
 
 @portal_router.patch("/{link_id}", response_model=InvitePublic)
-async def update_my_link(
+def update_my_link(
     link_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     body: InvitePortalUpdate,
 ) -> InvitePublic:
     """Portal: update own link — only expires_at and max_uses are mutable."""
@@ -888,10 +889,10 @@ async def update_my_link(
 
 
 @portal_router.delete("/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_my_link(
+def delete_my_link(
     link_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> None:
     """Portal: delete own link. 409 if it has already been used."""
     link = invites_crud.get_portal_created(db, link_id)

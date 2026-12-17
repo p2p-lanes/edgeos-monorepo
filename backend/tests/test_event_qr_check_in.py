@@ -498,6 +498,24 @@ class TestCheckInEligibility:
         assert resp.status_code == 403, resp.text
         assert _rows(db, event.id, human.id) == []
 
+    def test_popup_past_its_last_day_still_takes_check_ins(
+        self, client: TestClient, db: Session, tenant_a: Tenants
+    ) -> None:
+        # A last-day event can run past local midnight: the popup then reads
+        # as ended, but the event's own window decides whether it is open.
+        popup = _make_popup(db, tenant_a)
+        popup.end_date = (datetime.now(UTC) - timedelta(days=2)).date()
+        db.add(popup)
+        db.commit()
+        event = _make_event(db, tenant_a, popup)
+        human = _make_human(db, tenant_a)
+        _give_ticket(db, tenant_a, popup, human)
+
+        resp = _check_in(client, human, event)
+
+        assert resp.status_code == 200, resp.text
+        assert len(_rows(db, event.id, human.id)) == 1
+
     def test_disabled_events_module_is_rejected(
         self, client: TestClient, db: Session, tenant_a: Tenants
     ) -> None:

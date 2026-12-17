@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { imageOptimization } from "@/lib/image-optimization"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import { CollaboratorsField } from "../components/CollaboratorsField"
 import { EventScheduleFields } from "../components/EventScheduleFields"
@@ -101,7 +102,7 @@ export default function NewPortalEventPage() {
     )
   }
   // Ended popups are read-only: no new events, whatever the settings say.
-  if (city?.status === "ended") {
+  if (isPopupEnded(city)) {
     return (
       <GatedMessage
         title={t("events.form.popup_ended_heading")}

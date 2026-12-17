@@ -134,14 +134,16 @@ class ProductsCRUD(BaseCRUD[Products, ProductCreate, ProductUpdate]):
     ) -> tuple[list[Products], int]:
         """Find live products, excluding those of ended (read-only) popups.
 
+        Ended is ``app.api.popup.status.is_popup_ended``.
+
         Mirrors :meth:`find` (filters, search, sorting) with an extra join
         that hides products belonging to ended popups.
         """
-        from sqlalchemy import or_
+        from sqlalchemy import not_, or_
         from sqlmodel import func
 
         from app.api.popup.models import Popups
-        from app.api.popup.schemas import PopupStatus
+        from app.api.popup.status import popup_ended_clause
 
         statement = (
             select(Products)
@@ -150,7 +152,8 @@ class ProductsCRUD(BaseCRUD[Products, ProductCreate, ProductUpdate]):
                 col(Products.deleted_at).is_(None),
                 # Accommodation shadow products are never listed (see find()).
                 col(Products.managed_by).is_(None),
-                Popups.status != PopupStatus.ended,
+                # Stored as ended, or active and past its last day.
+                not_(popup_ended_clause()),
             )
         )
         for field, value in filters.items():
@@ -233,19 +236,14 @@ class ProductsCRUD(BaseCRUD[Products, ProductCreate, ProductUpdate]):
             )
         return normalized
 
-    def find_by_popup(
+    def _popup_statement(
         self,
-        session: Session,
         popup_id: uuid.UUID,
-        skip: int = 0,
-        limit: int = 100,
         is_active: bool | None = None,
         category: str | None = None,
         search: str | None = None,
-        sort_by: str | None = None,
-        sort_order: str = "desc",
-    ) -> tuple[list[Products], int]:
-        """Find live (non-deleted) products by popup_id with optional filters."""
+    ):
+        """Live (non-deleted) products of a popup, with optional filters."""
         # Shadow products (products.managed_by) back an accommodation and are
         # written only by app/api/accommodation/crud.py. They are never listed:
         # an admin must not edit one by hand, and the portal reaches them
@@ -270,19 +268,57 @@ class ProductsCRUD(BaseCRUD[Products, ProductCreate, ProductUpdate]):
                     col(Products.slug).ilike(search_term),
                 )
             )
+        return statement
+
+    def find_by_popup(
+        self,
+        session: Session,
+        popup_id: uuid.UUID,
+        skip: int = 0,
+        limit: int = 100,
+        is_active: bool | None = None,
+        category: str | None = None,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_order: str = "desc",
+    ) -> tuple[list[Products], int]:
+        """Find live (non-deleted) products by popup_id with optional filters."""
+        statement = self._popup_statement(popup_id, is_active, category, search)
 
         from sqlmodel import func
 
         count_statement = select(func.count()).select_from(statement.subquery())
         total = session.exec(count_statement).one()
 
+        return self._page(session, statement, skip, limit, sort_by, sort_order), total
+
+    def list_by_popup(
+        self,
+        session: Session,
+        popup_id: uuid.UUID,
+        limit: int = 100,
+        is_active: bool | None = None,
+        category: str | None = None,
+    ) -> list[Products]:
+        """``find_by_popup``'s first page without counting the matches, for
+        callers that filter the rows further and count what is left."""
+        statement = self._popup_statement(popup_id, is_active, category)
+        return self._page(session, statement, 0, limit, None, "desc")
+
+    def _page(
+        self,
+        session: Session,
+        statement,
+        skip: int,
+        limit: int,
+        sort_by: str | None,
+        sort_order: str,
+    ) -> list[Products]:
         validated_sort = sort_by if sort_by in SORT_FIELDS else None
         statement = self._apply_sorting(statement, validated_sort, sort_order)
 
         statement = statement.offset(skip).limit(limit)
-        results = list(session.exec(statement).all())
-
-        return results, total
+        return list(session.exec(statement).all())
 
     def get_by_ids(
         self, session: Session, ids: list[uuid.UUID]

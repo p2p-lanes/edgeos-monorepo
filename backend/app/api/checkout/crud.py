@@ -24,7 +24,8 @@ from app.api.form_field.models import FormFields
 from app.api.form_section.crud import form_sections_crud
 from app.api.form_section.models import FormSections
 from app.api.popup.models import Popups
-from app.api.popup.schemas import PopupPublic, PopupStatus
+from app.api.popup.schemas import PopupPublic
+from app.api.popup.status import is_popup_open, popup_open_clause
 from app.api.product.models import Products
 from app.api.sales_flow.eligibility import (
     assert_application_flow_eligible,
@@ -38,8 +39,7 @@ from app.api.translation.service import (
     TRANSLATABLE_FIELDS,
     apply_ticketing_step_overlay,
     apply_translation_overlay,
-    get_translations_bulk,
-    get_translations_for_entity,
+    get_translations_by_type,
 )
 
 
@@ -71,7 +71,8 @@ def resolve_active_direct_popup_slug(db: Session, tenant_id: uuid.UUID) -> str |
         .join(SalesFlows, SalesFlows.popup_id == Popups.id)  # type: ignore[arg-type]
         .where(
             Popups.tenant_id == tenant_id,
-            Popups.status == PopupStatus.active,
+            # Active and not past its last day.
+            popup_open_clause(),
             SalesFlows.is_default == True,  # noqa: E712
             SalesFlows.type == SalesFlowType.direct.value,
         )
@@ -117,7 +118,8 @@ def get_open_ticketing_popup(
     if preview:
         return popup
 
-    if popup.status != PopupStatus.active.value:
+    # Active and not past its last day: a gathering that is over sells nothing.
+    if not is_popup_open(popup):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Popup is not active",
@@ -243,21 +245,28 @@ def runtime_for_slug(
     if products and not restriction_passes(flow, restriction_context):
         empty_catalog_reason = RESTRICTION_RULE_VIOLATED
 
-    products = filter_allowed_products(
-        session, flow, popup, products, restriction_context
-    )
-
-    sections, _ = form_sections_crud.find_by_flow(session, flow.id, limit=None)
-    fields, _ = form_fields_crud.find_by_flow(session, flow.id, skip=0, limit=1000)
-    fields_by_section: dict[uuid.UUID | None, list[FormFields]] = {}
-    for f in fields:
-        fields_by_section.setdefault(f.section_id, []).append(f)
-
+    # The buyer sees the flow's enabled steps, which are also what decides
+    # the catalog: read them once for both. A preview shows disabled steps
+    # too, so the filter reads the enabled ones itself there.
     ticketing_steps = (
         ticketing_steps_crud.find_by_flow(session, flow.id, limit=1000)[0]
         if preview
         else ticketing_steps_crud.find_portal_by_flow(session, flow.id)
     )
+    products = filter_allowed_products(
+        session,
+        flow,
+        popup,
+        products,
+        restriction_context,
+        enabled_steps=None if preview else ticketing_steps,
+    )
+
+    sections = form_sections_crud.list_by_flow(session, flow.id)
+    fields = form_fields_crud.list_by_flow(session, flow.id)
+    fields_by_section: dict[uuid.UUID | None, list[FormFields]] = {}
+    for f in fields:
+        fields_by_section.setdefault(f.section_id, []).append(f)
 
     attendee_categories = attendee_categories_crud.list_by_flow(session, flow.id)
 
@@ -269,23 +278,26 @@ def runtime_for_slug(
     field_translations: dict[uuid.UUID, dict] = {}
     section_translations: dict[uuid.UUID, dict] = {}
     if lang:
+        translations = get_translations_by_type(
+            session,
+            {
+                "popup": [popup.id],
+                "product": [p.id for p in products],
+                "ticketing_step": [s.id for s in ticketing_steps],
+                "form_field": [f.id for f in fields],
+                "form_section": [s.id for s in sections],
+            },
+            lang,
+        )
         popup_data = apply_translation_overlay(
             popup_data,
-            get_translations_for_entity(session, "popup", popup.id, lang),
+            translations["popup"].get(popup.id),
             TRANSLATABLE_FIELDS["popup"],
         )
-        product_translations = get_translations_bulk(
-            session, "product", [p.id for p in products], lang
-        )
-        step_translations = get_translations_bulk(
-            session, "ticketing_step", [s.id for s in ticketing_steps], lang
-        )
-        field_translations = get_translations_bulk(
-            session, "form_field", [f.id for f in fields], lang
-        )
-        section_translations = get_translations_bulk(
-            session, "form_section", [s.id for s in sections], lang
-        )
+        product_translations = translations["product"]
+        step_translations = translations["ticketing_step"]
+        field_translations = translations["form_field"]
+        section_translations = translations["form_section"]
 
     def _product(p: Products) -> CheckoutRuntimeProduct:
         data = {**p.model_dump(), "currency": popup.currency}
@@ -324,7 +336,9 @@ def runtime_for_slug(
             **data, form_fields=[_field(f) for f in section_fields]
         )
 
-    form_schema = form_fields_crud.build_schema_for_flow(session, popup.id, flow.id)
+    form_schema = form_fields_crud.build_schema_for_flow(
+        session, popup.id, flow.id, fields=fields, sections=sections
+    )
     if lang:
         for f in fields:
             if f.id in field_translations:

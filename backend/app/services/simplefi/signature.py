@@ -23,11 +23,9 @@ import binascii
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from pydantic import AfterValidator
 
 SIGNATURE_HEADER = "X-SimpleFi-Signature"
 SIGNATURE_VERSION = "v2"
@@ -71,7 +69,7 @@ def parse_public_key(value: str) -> Ed25519PublicKey:
 
 
 def normalize_public_key(value: str | None) -> str | None:
-    """Validator for the stored column: blank clears it, anything else must parse."""
+    """A public key as stored: blank is None, anything else must parse."""
     if value is None:
         return None
     value = value.strip()
@@ -80,16 +78,8 @@ def normalize_public_key(value: str | None) -> str | None:
     try:
         parse_public_key(value)
     except ValueError as exc:
-        raise ValueError(
-            f"SimpleFi webhook public key {exc}. Copy it from My account → API "
-            "in the SimpleFi backoffice."
-        ) from None
+        raise ValueError(f"SimpleFi webhook public key {exc}.") from None
     return value
-
-
-# Input type for the stored key on create and update schemas: a malformed key
-# is a 422 on save instead of a notification that can never be checked.
-SimpleFiWebhookPublicKey = Annotated[str | None, AfterValidator(normalize_public_key)]
 
 
 def signed_payload(timestamp: int, body: bytes) -> bytes:

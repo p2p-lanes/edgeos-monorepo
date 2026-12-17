@@ -22,7 +22,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart"
-import { Skeleton } from "@/components/ui/skeleton"
+import { DistributionChartsSkeleton } from "./ChartSkeletons"
 
 const CHART_COLORS = [
   "var(--chart-1)",
@@ -44,20 +44,7 @@ export function DistributionCharts({
   isLoading,
 }: DistributionChartsProps) {
   if (isLoading || !data) {
-    return (
-      <div className="grid gap-4 @2xl/dashboard:grid-cols-2 @5xl/dashboard:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Card key={`dist-skeleton-${i.toString()}`}>
-            <CardHeader>
-              <Skeleton className="h-5 w-32" />
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-[200px] w-full" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    )
+    return <DistributionChartsSkeleton />
   }
 
   const ticketsByDuration = data.tickets_by_duration ?? []

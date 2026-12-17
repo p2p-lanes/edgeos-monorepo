@@ -12,6 +12,7 @@ import type {
 } from "@/client"
 import { compareOptionalDates, formatDateRange } from "@/helpers/dates"
 import { imageOptimization } from "@/lib/image-optimization"
+import { popupEffectiveStatus } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -133,7 +134,7 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
         start_date: popup.start_date ?? null,
         end_date: popup.end_date ?? null,
         timezone: popup.timezone,
-        popup_status: popup.status,
+        popup_status: popupEffectiveStatus(popup),
         total_days: 0,
         // LEGACY: location removed from API – review for deletion
         location: null,

@@ -59,7 +59,7 @@ HumanCanManageApiKeys = Annotated[None, Depends(_require_human_can_manage_api_ke
     summary="List your API keys",
     dependencies=[needs("portal:api_keys:manage")],
 )
-async def list_api_keys(
+def list_api_keys(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     _: JwtOnly,
@@ -76,7 +76,7 @@ async def list_api_keys(
     summary="Create an API key",
     dependencies=[needs("portal:api_keys:manage")],
 )
-async def create_api_key(
+def create_api_key(
     payload: ApiKeyCreate,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -113,7 +113,7 @@ async def create_api_key(
     # exist within the caller's tenant (RLS hides foreign popups → 404).
     from app.api.application.crud import applications_crud
     from app.api.popup.crud import popups_crud
-    from app.api.popup.schemas import PopupStatus
+    from app.api.popup.status import is_popup_ended
 
     popup = popups_crud.get(db, payload.popup_id)
     if popup is None:
@@ -133,7 +133,7 @@ async def create_api_key(
 
     # Ended popups are recap/read-only: keys may still be minted for queries,
     # but never with write capability.
-    if popup.status == PopupStatus.ended and any(
+    if is_popup_ended(popup) and any(
         scope.endswith(":write") for scope in payload.scopes
     ):
         raise HTTPException(
@@ -168,7 +168,7 @@ async def create_api_key(
     summary="Revoke an API key",
     dependencies=[needs("portal:api_keys:manage")],
 )
-async def revoke_api_key(
+def revoke_api_key(
     key_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,

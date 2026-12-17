@@ -21,6 +21,8 @@ ARG VITE_PORTAL_DOMAIN
 ENV NODE_ENV=production
 
 RUN pnpm --filter backoffice run build
+# gzip -9 copies for nginx's gzip_static (see nginx.conf).
+RUN node backoffice/scripts/precompress.mjs backoffice/dist
 
 
 # Stage 1, based on Nginx, to have only the compiled app, ready for production with Nginx

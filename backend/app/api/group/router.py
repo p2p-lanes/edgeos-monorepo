@@ -36,7 +36,7 @@ from app.core.dependencies.users import (
     AdminOrApiKey_GroupsWrite,
     AdminOrApiKeySession_GroupsRead,
     AdminOrApiKeySession_GroupsWrite,
-    CurrentHuman,
+    CurrentHumanMainSession,
     SessionDep,
 )
 from app.utils.utils import slugify
@@ -98,7 +98,7 @@ def _build_members(group: Groups) -> list[GroupMemberPublic]:
 
 
 @router.get("", response_model=ListModel[GroupPublic])
-async def list_groups(
+def list_groups(
     db: AdminOrApiKeySession_GroupsRead,
     _: AdminOrApiKey_GroupsRead,
     popup_id: uuid.UUID | None = None,
@@ -199,7 +199,7 @@ def _resolve_group_flow_id(
 
 
 @router.post("", response_model=GroupPublic, status_code=status.HTTP_201_CREATED)
-async def create_group(
+def create_group(
     group_in: GroupCreate,
     db: AdminOrApiKeySession_GroupsWrite,
     current_user: AdminOrApiKey_GroupsWrite,
@@ -243,7 +243,7 @@ async def create_group(
 
 
 @router.patch("/{group_id}", response_model=GroupPublic)
-async def update_group(
+def update_group(
     group_id: uuid.UUID,
     group_in: GroupAdminUpdate,
     db: AdminOrApiKeySession_GroupsWrite,
@@ -272,7 +272,7 @@ async def update_group(
 
 
 @router.delete("/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_group(
+def delete_group(
     group_id: uuid.UUID,
     db: AdminOrApiKeySession_GroupsWrite,
     _current_user: AdminOrApiKey_GroupsWrite,
@@ -295,7 +295,7 @@ async def delete_group(
     response_model=GroupWithMembers,
     status_code=status.HTTP_201_CREATED,
 )
-async def assign_group_leader(
+def assign_group_leader(
     group_id: uuid.UUID,
     body: GroupLeaderAssign,
     db: AdminOrApiKeySession_GroupsWrite,
@@ -329,7 +329,7 @@ async def assign_group_leader(
     "/{group_id}/leaders/{human_id}",
     response_model=GroupWithMembers,
 )
-async def remove_group_leader(
+def remove_group_leader(
     group_id: uuid.UUID,
     human_id: uuid.UUID,
     db: AdminOrApiKeySession_GroupsWrite,
@@ -353,7 +353,7 @@ async def remove_group_leader(
 
 
 @router.delete("/{group_id}/members/{human_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_group_member_admin(
+def remove_group_member_admin(
     group_id: uuid.UUID,
     human_id: uuid.UUID,
     db: AdminOrApiKeySession_GroupsWrite,
@@ -377,9 +377,9 @@ async def remove_group_member_admin(
 
 
 @router.get("/my/groups", response_model=ListModel[MyGroupPublic])
-async def list_my_groups(
+def list_my_groups(
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
 ) -> ListModel[MyGroupPublic]:
@@ -403,10 +403,10 @@ async def list_my_groups(
 
 
 @router.get("/my/{group_id}", response_model=MyGroupWithMembers)
-async def get_my_group(
+def get_my_group(
     group_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> MyGroupWithMembers:
     """Get a group where current human is a leader or member (Portal, read-only for members)."""
     group = crud.groups_crud.get_with_members(db, group_id)
@@ -434,11 +434,11 @@ async def get_my_group(
 
 
 @router.patch("/my/{group_id}", response_model=GroupPublic)
-async def update_my_group(
+def update_my_group(
     group_id: uuid.UUID,
     group_in: GroupUpdate,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> GroupPublic:
     """Update a group where current human is a leader (Portal - limited fields)."""
     group = crud.groups_crud.get(db, group_id)
@@ -465,11 +465,11 @@ async def update_my_group(
     response_model=AddMemberResult,
     status_code=status.HTTP_201_CREATED,
 )
-async def add_group_member(
+def add_group_member(
     group_id: uuid.UUID,
     member_in: GroupMemberInvite,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> AddMemberResult:
     """Add a member to a group by email (Portal - leader only).
 
@@ -584,11 +584,11 @@ async def add_group_member(
     response_model=list[GroupMemberBatchResult],
     status_code=status.HTTP_207_MULTI_STATUS,
 )
-async def add_group_members_batch(
+def add_group_members_batch(
     group_id: uuid.UUID,
     batch: GroupMemberBatch,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> list[GroupMemberBatchResult]:
     """Add multiple members to a group (Portal - leader only)."""
     from loguru import logger
@@ -611,7 +611,7 @@ async def add_group_members_batch(
     for member in batch.members:
         try:
             # Use the same logic as single member add
-            result = await add_group_member(group_id, member, db, current_human)
+            result = add_group_member(group_id, member, db, current_human)
             results.append(
                 GroupMemberBatchResult(
                     **result.model_dump(),
@@ -643,12 +643,12 @@ async def add_group_members_batch(
 
 
 @router.put("/my/{group_id}/members/{human_id}", response_model=GroupMemberPublic)
-async def update_group_member(
+def update_group_member(
     group_id: uuid.UUID,
     human_id: uuid.UUID,
     member_in: GroupMemberUpdate,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> GroupMemberPublic:
     """Update a member in a group (Portal - leader only)."""
     from app.api.application.crud import applications_crud
@@ -725,11 +725,11 @@ async def update_group_member(
 @router.delete(
     "/my/{group_id}/members/{human_id}", status_code=status.HTTP_204_NO_CONTENT
 )
-async def remove_group_member(
+def remove_group_member(
     group_id: uuid.UUID,
     human_id: uuid.UUID,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> None:
     """Remove a member from a group (Portal - leader only)."""
     from app.api.application.crud import applications_crud
@@ -879,7 +879,7 @@ def _add_member_by_application_logic(
     status_code=status.HTTP_201_CREATED,
     summary="Add an approved human to a group by application (admin)",
 )
-async def add_member_by_application_admin(
+def add_member_by_application_admin(
     group_id: uuid.UUID,
     request: AddMemberByApplicationRequest,
     db: AdminOrApiKeySession_GroupsWrite,
@@ -916,11 +916,11 @@ async def add_member_by_application_admin(
     status_code=status.HTTP_201_CREATED,
     summary="Add an approved human to a group by application (leader)",
 )
-async def add_member_by_application_leader(
+def add_member_by_application_leader(
     group_id: uuid.UUID,
     request: AddMemberByApplicationRequest,
     db: SessionDep,
-    current_human: CurrentHuman,
+    current_human: CurrentHumanMainSession,
 ) -> GroupMemberPublic:
     """Add an existing approved human to a group without creating a duplicate application.
 
@@ -949,7 +949,7 @@ async def add_member_by_application_leader(
 
 
 @router.get("/public/{group_slug}", response_model=GroupPublic)
-async def get_group_public(
+def get_group_public(
     group_slug: str,
     db: SessionDep,
 ) -> GroupPublic:
@@ -985,7 +985,7 @@ portal_router = APIRouter(prefix="/portal", tags=["portal"])
     response_model=GroupSlugResolution,
     summary="Resolve group slug or invite token (URL compat layer)",
 )
-async def resolve_group_slug(
+def resolve_group_slug(
     slug: str,
     popup_id: uuid.UUID,
     db: SessionDep,
@@ -1056,7 +1056,7 @@ async def resolve_group_slug(
     response_model=None,
     summary="Canonical invite forward endpoint (redirect to redeem preview)",
 )
-async def canonical_invite_forward(
+def canonical_invite_forward(
     token: str,
     db: SessionDep,
 ) -> "InvitePublicPreview":

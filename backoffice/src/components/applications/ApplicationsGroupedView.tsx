@@ -9,12 +9,12 @@ import {
   type ApplicationPublic,
   ApplicationsService,
 } from "@/client"
+import { DataTable } from "@/components/Common/DataTable"
 import {
   type FilterCondition,
   type FilterMatch,
   isCompleteCondition,
-} from "@/components/applications/ApplicationFilterBuilder"
-import { DataTable } from "@/components/Common/DataTable"
+} from "@/components/Common/filterConditions"
 import { StatusBadge } from "@/components/Common/StatusBadge"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { TableColumnPrefs } from "@/hooks/useTableColumnPrefs"

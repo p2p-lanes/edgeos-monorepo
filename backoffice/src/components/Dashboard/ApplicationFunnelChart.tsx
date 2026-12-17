@@ -13,7 +13,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ApplicationFunnelChartSkeleton } from "./ChartSkeletons"
 
 const FUNNEL_COLORS = [
   "oklch(0.65 0.15 260)", // draft — blue-ish
@@ -41,17 +41,7 @@ export function ApplicationFunnelChart({
   isLoading,
 }: ApplicationFunnelChartProps) {
   if (isLoading || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-3 w-56" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[220px] w-full" />
-        </CardContent>
-      </Card>
-    )
+    return <ApplicationFunnelChartSkeleton />
   }
 
   const draft = data.draft ?? 0

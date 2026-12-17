@@ -201,7 +201,7 @@ def _admin_headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_popup_rejects_a_malformed_public_key_with_422(
+def test_the_public_key_is_not_set_by_hand(
     client: TestClient, admin_token_tenant_a: str
 ) -> None:
     created = client.post(
@@ -210,31 +210,14 @@ def test_popup_rejects_a_malformed_public_key_with_422(
         json={"name": f"Signature popup {uuid.uuid4().hex[:8]}"},
     )
     assert created.status_code == 201, created.text
-    url = f"/api/v1/popups/{created.json()['id']}"
 
-    bad = client.patch(
-        url,
+    response = client.patch(
+        f"/api/v1/popups/{created.json()['id']}",
         headers=_admin_headers(admin_token_tenant_a),
-        json={"simplefi_webhook_public_key": "sfwhpk_abc"},
+        json={"simplefi_webhook_public_key": PUBLIC},
     )
-    assert bad.status_code == 422, bad.text
-    assert "SimpleFi webhook public key" in bad.text
 
-    good = client.patch(
-        url,
-        headers=_admin_headers(admin_token_tenant_a),
-        json={"simplefi_webhook_public_key": f" {PUBLIC} "},
-    )
-    assert good.status_code == 200, good.text
-    assert good.json()["simplefi_webhook_public_key"] == PUBLIC
-
-    cleared = client.patch(
-        url,
-        headers=_admin_headers(admin_token_tenant_a),
-        json={"simplefi_webhook_public_key": ""},
-    )
-    assert cleared.status_code == 200, cleared.text
-    assert cleared.json()["simplefi_webhook_public_key"] is None
+    assert response.status_code == 422, response.text
 
 
 def _attach_flow(db: Session, payment: Payments) -> SalesFlows:
@@ -245,32 +228,6 @@ def _attach_flow(db: Session, payment: Payments) -> SalesFlows:
     db.add(payment)
     db.commit()
     return flow
-
-
-def test_sales_flow_rejects_a_malformed_public_key_with_422(
-    client: TestClient,
-    db: Session,
-    admin_token_tenant_a: str,
-    pending_payment: Payments,  # noqa: F811
-) -> None:
-    flow_id = _attach_flow(db, pending_payment).id
-    url = f"/api/v1/sales-flows/{flow_id}"
-
-    bad = client.patch(
-        url,
-        headers=_admin_headers(admin_token_tenant_a),
-        json={"simplefi_webhook_public_key": "sfwhpk_" + "A" * 10},
-    )
-    assert bad.status_code == 422, bad.text
-
-    good = client.patch(
-        url,
-        headers=_admin_headers(admin_token_tenant_a),
-        json={"simplefi_webhook_public_key": PUBLIC},
-    )
-    assert good.status_code == 200, good.text
-    db.expire_all()
-    assert db.get(SalesFlows, flow_id).simplefi_webhook_public_key == PUBLIC
 
 
 # ---------------------------------------------------------------------------

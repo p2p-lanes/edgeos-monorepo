@@ -1,11 +1,11 @@
+import { FilterBuilder } from "@/components/Common/FilterBuilder"
 import {
   EMPTYABLE_TEXT_OPS,
-  FilterBuilder,
   type FilterCondition,
   type FilterFieldDef,
   type FilterMatch,
   FULL_TEXT_OPS,
-} from "@/components/Common/FilterBuilder"
+} from "@/components/Common/filterConditions"
 import { RATING_OPTIONS } from "@/components/Humans/humanFields"
 
 export {
@@ -13,7 +13,7 @@ export {
   type FilterMatch,
   isCompleteCondition,
   sanitizeFilterConditions,
-} from "@/components/Common/FilterBuilder"
+} from "@/components/Common/filterConditions"
 
 /** Custom form-builder field exposed as a filterable attribute. */
 export interface CustomFilterField {

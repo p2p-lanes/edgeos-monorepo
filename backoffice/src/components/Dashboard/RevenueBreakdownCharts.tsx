@@ -22,7 +22,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart"
-import { Skeleton } from "@/components/ui/skeleton"
+import { RevenueBreakdownChartsSkeleton } from "./ChartSkeletons"
 
 const CHART_COLORS = [
   "var(--chart-1)",
@@ -66,26 +66,7 @@ export function RevenueBreakdownCharts({
   currency = "USD",
 }: RevenueBreakdownChartsProps) {
   if (isLoading || !data) {
-    return (
-      <div className="grid gap-4 @2xl/dashboard:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-40" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-[280px] w-full" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-40" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-[280px] w-full" />
-          </CardContent>
-        </Card>
-      </div>
-    )
+    return <RevenueBreakdownChartsSkeleton />
   }
 
   const categories = data.by_category ?? []

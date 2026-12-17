@@ -105,7 +105,7 @@ def _get_app_or_404(db, app_id: uuid.UUID, tenant_id: uuid.UUID):
 
 
 @router.get("/available-scopes", response_model=AvailableScopes)
-async def get_available_scopes(
+def get_available_scopes(
     _current_user: CurrentAdmin,  # noqa: ARG001
 ) -> AvailableScopes:
     """Return the platform MAX scope constants.
@@ -122,7 +122,7 @@ async def get_available_scopes(
 @router.post(
     "", response_model=ThirdPartyAppCreated, status_code=status.HTTP_201_CREATED
 )
-async def create_third_party_app(
+def create_third_party_app(
     body: ThirdPartyAppCreate,
     db: TenantSession,
     current_user: CurrentAdmin,
@@ -163,7 +163,7 @@ async def create_third_party_app(
 
 
 @router.get("", response_model=ListModel[ThirdPartyAppPublic])
-async def list_third_party_apps(
+def list_third_party_apps(
     db: TenantSession,
     current_user: CurrentAdmin,
     x_tenant_id: Annotated[str | None, Header(alias="X-Tenant-Id")] = None,
@@ -179,7 +179,7 @@ async def list_third_party_apps(
 
 
 @router.get("/{app_id}", response_model=ThirdPartyAppPublic)
-async def get_third_party_app(
+def get_third_party_app(
     app_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentAdmin,
@@ -192,7 +192,7 @@ async def get_third_party_app(
 
 
 @router.patch("/{app_id}", response_model=ThirdPartyAppPublic)
-async def update_third_party_app(
+def update_third_party_app(
     app_id: uuid.UUID,
     body: ThirdPartyAppUpdate,
     db: TenantSession,
@@ -231,7 +231,7 @@ async def update_third_party_app(
 
 
 @router.post("/{app_id}/rotate", response_model=ThirdPartyAppCreated)
-async def rotate_third_party_app(
+def rotate_third_party_app(
     app_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentAdmin,
@@ -263,7 +263,7 @@ async def rotate_third_party_app(
 
 
 @router.delete("/{app_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
-async def revoke_third_party_app(
+def revoke_third_party_app(
     app_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentAdmin,

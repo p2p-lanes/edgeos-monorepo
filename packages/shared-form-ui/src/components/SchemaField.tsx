@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react"
 import type {
   FormFieldSchema,
   ImageUploadConfig,
@@ -15,17 +16,71 @@ import {
   MultiSelectDetailedForm,
   type MultiSelectDetailedFormProps,
 } from "./Form/MultiSelectDetailedForm"
-import { PhoneInputForm } from "./Form/PhoneInputForm"
 import { RadioListForm } from "./Form/RadioListForm"
-import { RichTextForm } from "./Form/RichTextForm"
 import { SelectForm } from "./Form/SelectForm"
 import { SignatureForm } from "./Form/SignatureForm"
 import { TextAreaForm } from "./Form/TextAreaForm"
 import { FormInputWrapper } from "./FormInputWrapper"
 import type { ErrorTone } from "./Input"
-import { LabelRequired } from "./Label"
+import { LabelMuted, LabelRequired } from "./Label"
 import { MultiSelect } from "./MultiSelect"
 import { RadioGroup, RadioGroupItem } from "./RadioGroup"
+
+// Phone (libphonenumber metadata) and rich-text (markdown parser) fields pull
+// in large libraries that most forms never need. Load them when such a field
+// renders, so every page with a form (the checkout among them) does not ship
+// them up front.
+const PhoneInputForm = lazy(() =>
+  import("./Form/PhoneInputForm").then((module) => ({
+    default: module.PhoneInputForm,
+  })),
+)
+const RichTextForm = lazy(() =>
+  import("./Form/RichTextForm").then((module) => ({
+    default: module.RichTextForm,
+  })),
+)
+
+/** Same label block and input height as PhoneInputForm, so nothing shifts
+ *  when the real field replaces it. */
+function PhoneInputFallback({
+  id,
+  label,
+  subtitle,
+  isRequired,
+}: {
+  id: string
+  label: string
+  subtitle?: string
+  isRequired?: boolean
+}) {
+  return (
+    <FormInputWrapper>
+      {(label || subtitle) && (
+        <div className="flex flex-col gap-2">
+          {label && (
+            <LabelRequired
+              htmlFor={id}
+              isRequired={isRequired}
+              className="flex"
+            >
+              {label}
+            </LabelRequired>
+          )}
+          {subtitle && (
+            <LabelMuted className="text-sm text-muted-foreground">
+              {subtitle}
+            </LabelMuted>
+          )}
+        </div>
+      )}
+      <div
+        aria-busy="true"
+        className="h-9 w-full rounded-md border border-input bg-transparent shadow-sm"
+      />
+    </FormInputWrapper>
+  )
+}
 
 const ERROR_TEXT_CLASS: Record<ErrorTone, string> = {
   destructive: "text-red-500",
@@ -327,31 +382,44 @@ export function SchemaField({
 
     case "phone":
       return (
-        <PhoneInputForm
-          label={displayLabel}
-          id={name}
-          value={(value as string) ?? ""}
-          onChange={(v) => handleChange(name, v)}
-          error={error}
-          isRequired={showRequiredIndicator}
-          subtitle={displayHelpText}
-          placeholder={field.placeholder}
-          disabled={isDisabled}
-        />
+        <Suspense
+          fallback={
+            <PhoneInputFallback
+              id={name}
+              label={displayLabel}
+              subtitle={displayHelpText}
+              isRequired={showRequiredIndicator}
+            />
+          }
+        >
+          <PhoneInputForm
+            label={displayLabel}
+            id={name}
+            value={(value as string) ?? ""}
+            onChange={(v) => handleChange(name, v)}
+            error={error}
+            isRequired={showRequiredIndicator}
+            subtitle={displayHelpText}
+            placeholder={field.placeholder}
+            disabled={isDisabled}
+          />
+        </Suspense>
       )
 
     case "rich_text":
       return (
-        <RichTextForm
-          id={name}
-          label={displayLabel}
-          config={field.config as RichTextConfig | undefined}
-          value={value as boolean | undefined}
-          onChange={(v) => handleChange(name, v)}
-          error={error}
-          isRequired={showRequiredIndicator}
-          disabled={isDisabled}
-        />
+        <Suspense fallback={<FormInputWrapper>{null}</FormInputWrapper>}>
+          <RichTextForm
+            id={name}
+            label={displayLabel}
+            config={field.config as RichTextConfig | undefined}
+            value={value as boolean | undefined}
+            onChange={(v) => handleChange(name, v)}
+            error={error}
+            isRequired={showRequiredIndicator}
+            disabled={isDisabled}
+          />
+        </Suspense>
       )
 
     case "image_upload":

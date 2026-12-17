@@ -20,7 +20,7 @@ from app.core.dependencies.users import (
     AdminOrApiKey_CouponsWrite,
     AdminOrApiKeySession_CouponsRead,
     AdminOrApiKeySession_CouponsWrite,
-    CurrentHuman,
+    CurrentHumanMainSession,
     SessionDep,
 )
 from app.core.rate_limit import RateLimit
@@ -36,7 +36,7 @@ router = APIRouter(prefix="/coupons", tags=["coupons"])
         Depends(RateLimit(limit=30, window_sec=60, key_prefix="rl:coupon-public")),
     ],
 )
-async def validate_coupon_public(
+def validate_coupon_public(
     request_in: CouponValidatePublicRequest,
     db: SessionDep,
     tenant: PublicTenant,
@@ -62,7 +62,7 @@ async def validate_coupon_public(
 
 
 @router.get("", response_model=ListModel[CouponPublic])
-async def list_coupons(
+def list_coupons(
     db: AdminOrApiKeySession_CouponsRead,
     _: AdminOrApiKey_CouponsRead,
     popup_id: uuid.UUID | None = None,
@@ -93,7 +93,7 @@ async def list_coupons(
 
 
 @router.get("/{coupon_id}", response_model=CouponPublic)
-async def get_coupon(
+def get_coupon(
     coupon_id: uuid.UUID,
     db: AdminOrApiKeySession_CouponsRead,
     _: AdminOrApiKey_CouponsRead,
@@ -152,10 +152,10 @@ def _resolve_coupon_flow_id(
 
 
 @router.post("/validate", response_model=CouponPublic)
-async def validate_coupon(
+def validate_coupon(
     coupon_in: CouponValidate,
     db: SessionDep,
-    _: CurrentHuman,
+    _: CurrentHumanMainSession,
 ) -> CouponPublic:
     """
     Validate a coupon code (Portal - Human only).
@@ -171,7 +171,7 @@ async def validate_coupon(
 
 
 @router.post("", response_model=CouponPublic, status_code=status.HTTP_201_CREATED)
-async def create_coupon(
+def create_coupon(
     coupon_in: CouponCreate,
     db: AdminOrApiKeySession_CouponsWrite,
     current_user: AdminOrApiKey_CouponsWrite,
@@ -252,7 +252,7 @@ async def create_coupon(
 
 
 @router.patch("/{coupon_id}", response_model=CouponPublic)
-async def update_coupon(
+def update_coupon(
     coupon_id: uuid.UUID,
     coupon_in: CouponUpdate,
     db: AdminOrApiKeySession_CouponsWrite,
@@ -318,7 +318,7 @@ async def update_coupon(
 
 
 @router.delete("/{coupon_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_coupon(
+def delete_coupon(
     coupon_id: uuid.UUID,
     db: AdminOrApiKeySession_CouponsWrite,
     _current_user: AdminOrApiKey_CouponsWrite,

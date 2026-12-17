@@ -8,7 +8,10 @@ const useGetPassesData = (salesFlowId?: string | null, enabled = true) => {
     data: products = [],
     isLoading: loading,
     refetch,
-  } = useProductsQuery(city ? String(city.id) : null, salesFlowId, enabled)
+  } = useProductsQuery(city ? String(city.id) : null, salesFlowId, enabled, {
+    // A sales flow in scope means a purchase is under way: keep stock live.
+    live: salesFlowId != null,
+  })
 
   return { products, loading, refreshProductsData: refetch }
 }

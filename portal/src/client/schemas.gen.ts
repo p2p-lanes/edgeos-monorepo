@@ -25084,6 +25084,28 @@ export const PopupAdminSchema = {
             ],
             title: 'Simplefi Api Key'
         },
+        simplefi_merchant_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Merchant Id'
+        },
+        simplefi_merchant_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Merchant Name'
+        },
         simplefi_webhook_public_key: {
             anyOf: [
                 {
@@ -25578,6 +25600,16 @@ export const PopupAdminSchema = {
             format: 'uuid',
             title: 'Id'
         },
+        effective_status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PopupStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
         takes_applications: {
             type: 'boolean',
             title: 'Takes Applications',
@@ -25928,17 +25960,6 @@ export const PopupCreateSchema = {
                 }
             ],
             title: 'Simplefi Api Key'
-        },
-        simplefi_webhook_public_key: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Simplefi Webhook Public Key'
         },
         simplefi_card_adjustment_pct: {
             anyOf: [
@@ -26548,6 +26569,16 @@ export const PopupPublicSchema = {
         status: {
             '$ref': '#/components/schemas/PopupStatus',
             default: 'draft'
+        },
+        effective_status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PopupStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
         },
         sale_type: {
             '$ref': '#/components/schemas/SaleType',
@@ -27343,17 +27374,6 @@ export const PopupUpdateSchema = {
                 }
             ],
             title: 'Simplefi Api Key'
-        },
-        simplefi_webhook_public_key: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Simplefi Webhook Public Key'
         },
         simplefi_card_adjustment_pct: {
             anyOf: [
@@ -31128,17 +31148,6 @@ export const SalesFlowCreateSchema = {
             ],
             title: 'Simplefi Api Key'
         },
-        simplefi_webhook_public_key: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Simplefi Webhook Public Key'
-        },
         simplefi_card_adjustment_pct: {
             anyOf: [
                 {
@@ -31979,6 +31988,28 @@ export const SalesFlowPublicSchema = {
             ],
             title: 'Simplefi Api Key'
         },
+        simplefi_merchant_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Merchant Id'
+        },
+        simplefi_merchant_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Simplefi Merchant Name'
+        },
         simplefi_webhook_public_key: {
             anyOf: [
                 {
@@ -32690,17 +32721,6 @@ export const SalesFlowUpdateSchema = {
                 }
             ],
             title: 'Simplefi Api Key'
-        },
-        simplefi_webhook_public_key: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Simplefi Webhook Public Key'
         },
         simplefi_card_adjustment_pct: {
             anyOf: [
@@ -33414,6 +33434,39 @@ export const SentBadgeAwardSchema = {
     type: 'object',
     required: ['id', 'badge', 'awarded_at'],
     title: 'SentBadgeAward'
+} as const;
+
+export const SimpleFIAccountLookupSchema = {
+    properties: {
+        api_key: {
+            type: 'string',
+            minLength: 1,
+            title: 'Api Key'
+        }
+    },
+    type: 'object',
+    required: ['api_key'],
+    title: 'SimpleFIAccountLookup'
+} as const;
+
+export const SimpleFIAccountPublicSchema = {
+    properties: {
+        merchant_id: {
+            type: 'string',
+            title: 'Merchant Id'
+        },
+        merchant_name: {
+            type: 'string',
+            title: 'Merchant Name'
+        },
+        webhook_public_key: {
+            type: 'string',
+            title: 'Webhook Public Key'
+        }
+    },
+    type: 'object',
+    required: ['merchant_id', 'merchant_name', 'webhook_public_key'],
+    title: 'SimpleFIAccountPublic'
 } as const;
 
 export const SimpleFiSuccessBehaviorSchema = {

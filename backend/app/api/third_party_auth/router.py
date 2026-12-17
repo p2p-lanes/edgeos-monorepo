@@ -15,7 +15,7 @@ from app.api.third_party_auth.schemas import (
     ThirdPartyGrantPublic,
     ThirdPartyTokenPair,
 )
-from app.core.dependencies.users import CurrentHuman, SessionDep
+from app.core.dependencies.users import CurrentHumanMainSession, SessionDep
 from app.core.rate_limit import RateLimit
 from app.core.security import TokenPayload, get_token_payload
 
@@ -72,7 +72,7 @@ def _require_portal(
     dependencies=[Depends(_require_portal)],
 )
 def list_grants(
-    db: SessionDep, human: CurrentHuman, response: Response
+    db: SessionDep, human: CurrentHumanMainSession, response: Response
 ) -> list[ThirdPartyGrantPublic]:
     _no_store(response)
     rows = db.exec(
@@ -94,7 +94,10 @@ def list_grants(
     "/grants/{grant_id}", status_code=204, dependencies=[Depends(_require_portal)]
 )
 def disconnect(
-    grant_id: uuid.UUID, db: SessionDep, human: CurrentHuman, response: Response
+    grant_id: uuid.UUID,
+    db: SessionDep,
+    human: CurrentHumanMainSession,
+    response: Response,
 ) -> None:
     _no_store(response)
     grant = db.exec(

@@ -13,7 +13,7 @@ const richTextCheckbox = (required: boolean): FormFieldSchema => ({
 })
 
 describe("SchemaField required indicator", () => {
-  it("renders the required indicator for a required rich-text checkbox", () => {
+  it("renders the required indicator for a required rich-text checkbox", async () => {
     render(
       <SchemaField
         name="consent"
@@ -23,14 +23,15 @@ describe("SchemaField required indicator", () => {
       />,
     )
 
-    expect(screen.getByRole("checkbox")).not.toBeNull()
+    // Rich-text fields load their markdown renderer on demand.
+    expect(await screen.findByRole("checkbox")).not.toBeNull()
     expect(
       screen.getByRole("link", { name: "terms" }).getAttribute("href"),
     ).toBe("https://example.com/terms")
     expect(screen.getByText("*")).not.toBeNull()
   })
 
-  it("does not render the indicator for an optional rich-text checkbox", () => {
+  it("does not render the indicator for an optional rich-text checkbox", async () => {
     render(
       <SchemaField
         name="consent"
@@ -40,6 +41,7 @@ describe("SchemaField required indicator", () => {
       />,
     )
 
+    expect(await screen.findByRole("checkbox")).not.toBeNull()
     expect(screen.queryByText("*")).toBeNull()
   })
 })

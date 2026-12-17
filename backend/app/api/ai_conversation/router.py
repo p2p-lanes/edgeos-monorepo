@@ -167,7 +167,7 @@ def _delete_expired(db: TenantSession, owner_user_id: uuid.UUID) -> None:
 
 
 @router.get("", response_model=list[AIConversationPublic])
-async def list_ai_conversations(
+def list_ai_conversations(
     db: TenantSession,
     current_user: CurrentOperator,
 ) -> list[AIConversationPublic]:
@@ -186,7 +186,7 @@ async def list_ai_conversations(
 
 
 @router.get("/{conversation_id}", response_model=AIConversationPublic)
-async def get_ai_conversation(
+def get_ai_conversation(
     conversation_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentOperator,
@@ -204,7 +204,7 @@ async def get_ai_conversation(
 
 
 @router.put("/{conversation_id}", response_model=AIConversationPublic)
-async def upsert_ai_conversation(
+def upsert_ai_conversation(
     conversation_id: uuid.UUID,
     conversation_in: AIConversationUpsert,
     db: TenantSession,
@@ -259,7 +259,7 @@ async def upsert_ai_conversation(
 
 
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_ai_conversation(
+def delete_ai_conversation(
     conversation_id: uuid.UUID,
     db: TenantSession,
     current_user: CurrentOperator,

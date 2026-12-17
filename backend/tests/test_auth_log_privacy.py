@@ -4,7 +4,6 @@ Recipients are logged as ``recipient_ref`` (a short hash of the normalized
 address), the same reference used by the email delivery logs.
 """
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -47,9 +46,7 @@ def _send_human_code(monkeypatch, *, success: bool) -> None:
     session.get.return_value = None
     human = SimpleNamespace(email=EMAIL, display_name="Private Person")
 
-    asyncio.run(
-        auth_crud._send_human_code(session, tenant_id=uuid.uuid4(), human=human)
-    )
+    auth_crud._send_human_code(session, tenant_id=uuid.uuid4(), human=human)
 
 
 def _assert_private(messages: list[str]) -> None:

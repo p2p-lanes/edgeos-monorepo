@@ -1,4 +1,8 @@
-"""Automatic transition of active popups to the ``ended`` (recap) status.
+"""Optional persistence of the derived ``ended`` (recap) status.
+
+A popup already behaves as ended once its last day is over
+(``app.api.popup.status.is_popup_ended``); this only writes ``status =
+ended`` for popups that are still stored as active, for reporting.
 
 Runs as a cross-tenant system job on the superuser session (RLS bypass),
 mirroring app/services/checkin_pass_dispatch.py. A Postgres advisory lock makes

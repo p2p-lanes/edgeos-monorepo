@@ -354,11 +354,12 @@ class InvitesCRUD(BaseCRUD[Invites, InviteCreate, InviteUpdate]):
         self, session: Session, popup: Popups
     ) -> list["SalesFlows"]:
         """Open application flows explicitly accepting links from other popups."""
-        from app.api.popup.schemas import PopupStatus
+        from app.api.popup.status import is_popup_open
         from app.api.sales_flow.models import SalesFlows
         from app.api.sales_flow.schemas import SalesFlowType
 
-        if popup.status != PopupStatus.active.value:
+        # Active and not past its last day.
+        if not is_popup_open(popup):
             return []
         return list(
             session.exec(

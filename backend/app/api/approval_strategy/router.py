@@ -39,7 +39,7 @@ def _get_tenant_id(
 
 
 @router.get("/{popup_id}/approval-strategy", response_model=ApprovalStrategyPublic)
-async def get_approval_strategy(
+def get_approval_strategy(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -66,7 +66,7 @@ async def get_approval_strategy(
     response_model=ApprovalStrategyPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_or_update_approval_strategy(
+def create_or_update_approval_strategy(
     popup_id: uuid.UUID,
     strategy_in: ApprovalStrategyCreate,
     db: TenantSession,
@@ -100,7 +100,7 @@ async def create_or_update_approval_strategy(
 
 
 @router.patch("/{popup_id}/approval-strategy", response_model=ApprovalStrategyPublic)
-async def update_approval_strategy(
+def update_approval_strategy(
     popup_id: uuid.UUID,
     strategy_in: ApprovalStrategyUpdate,
     db: TenantSession,
@@ -129,7 +129,7 @@ async def update_approval_strategy(
 
 
 @router.delete("/{popup_id}/approval-strategy", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_approval_strategy(
+def delete_approval_strategy(
     popup_id: uuid.UUID,
     db: TenantSession,
     _current_user: CurrentWriter,

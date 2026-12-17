@@ -5330,6 +5330,8 @@ export type PopupAdmin = {
     blog_url?: (string | null);
     twitter_url?: (string | null);
     simplefi_api_key?: (string | null);
+    simplefi_merchant_id?: (string | null);
+    simplefi_merchant_name?: (string | null);
     simplefi_webhook_public_key?: (string | null);
     simplefi_card_adjustment_pct?: (string | null);
     simplefi_crypto_adjustment_pct?: (string | null);
@@ -5392,6 +5394,7 @@ export type PopupAdmin = {
     abandoned_application_repeat_days?: (number | null);
     abandoned_application_max_count?: (number | null);
     id: string;
+    effective_status?: (PopupStatus | null);
     takes_applications?: boolean;
     sells_directly?: boolean;
 };
@@ -5446,7 +5449,6 @@ export type PopupCreate = {
     blog_url?: (string | null);
     twitter_url?: (string | null);
     simplefi_api_key?: (string | null);
-    simplefi_webhook_public_key?: (string | null);
     simplefi_card_adjustment_pct?: (number | string | null);
     simplefi_crypto_adjustment_pct?: (number | string | null);
     simplefi_pay_in_full_adjustment_pct?: (number | string | null);
@@ -5531,6 +5533,7 @@ export type PopupPublic = {
     location?: (string | null);
     slug: string;
     status?: PopupStatus;
+    effective_status?: (PopupStatus | null);
     sale_type?: SaleType;
     checkout_mode?: CheckoutMode;
     takes_applications?: boolean;
@@ -5649,7 +5652,6 @@ export type PopupUpdate = {
     blog_url?: (string | null);
     twitter_url?: (string | null);
     simplefi_api_key?: (string | null);
-    simplefi_webhook_public_key?: (string | null);
     simplefi_card_adjustment_pct?: (number | string | null);
     simplefi_crypto_adjustment_pct?: (number | string | null);
     simplefi_pay_in_full_adjustment_pct?: (number | string | null);
@@ -6314,7 +6316,6 @@ export type SalesFlowCreate = {
     open_checkout_cancel_url?: (string | null);
     open_checkout_signing_secret?: (string | null);
     simplefi_api_key?: (string | null);
-    simplefi_webhook_public_key?: (string | null);
     simplefi_card_adjustment_pct?: (number | string | null);
     simplefi_crypto_adjustment_pct?: (number | string | null);
     simplefi_pay_in_full_adjustment_pct?: (number | string | null);
@@ -6474,6 +6475,8 @@ export type SalesFlowPublic = {
     open_checkout_cancel_url?: (string | null);
     open_checkout_signing_secret?: (string | null);
     simplefi_api_key?: (string | null);
+    simplefi_merchant_id?: (string | null);
+    simplefi_merchant_name?: (string | null);
     simplefi_webhook_public_key?: (string | null);
     simplefi_card_adjustment_pct?: (string | null);
     simplefi_crypto_adjustment_pct?: (string | null);
@@ -6587,7 +6590,6 @@ export type SalesFlowUpdate = {
     open_checkout_cancel_url?: (string | null);
     open_checkout_signing_secret?: (string | null);
     simplefi_api_key?: (string | null);
-    simplefi_webhook_public_key?: (string | null);
     simplefi_card_adjustment_pct?: (number | string | null);
     simplefi_crypto_adjustment_pct?: (number | string | null);
     simplefi_pay_in_full_adjustment_pct?: (number | string | null);
@@ -6734,6 +6736,16 @@ export type SentBadgeAward = {
     message?: (string | null);
     awarded_at: string;
     revoked_at?: (string | null);
+};
+
+export type SimpleFIAccountLookup = {
+    api_key: string;
+};
+
+export type SimpleFIAccountPublic = {
+    merchant_id: string;
+    merchant_name: string;
+    webhook_public_key: string;
 };
 
 /**
@@ -11167,6 +11179,12 @@ export type SavedViewsDeleteSavedViewData = {
 };
 
 export type SavedViewsDeleteSavedViewResponse = (void);
+
+export type SimplefiLookupAccountData = {
+    requestBody: SimpleFIAccountLookup;
+};
+
+export type SimplefiLookupAccountResponse = (SimpleFIAccountPublic);
 
 export type TasksReportBugData = {
     requestBody: BugReportCreate;

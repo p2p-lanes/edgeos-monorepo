@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from "react"
 import type { TenantPublic } from "@/client"
 import { ApiError, TenantsService } from "@/client"
@@ -15,6 +16,21 @@ import { extractSubdomain } from "@/lib/tenant"
 import { resolveHostname } from "@/lib/tenant-resolution"
 
 const TENANT_STORAGE_KEY = "portal_tenant_id"
+
+const subscribeNever = () => () => {}
+
+/**
+ * False on the server and while hydrating, true from the first client render
+ * after hydration (React re-renders right after hydrating when the client
+ * snapshot differs).
+ */
+function useHasHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  )
+}
 
 interface TenantContextValue {
   tenantId: string | null
@@ -28,6 +44,13 @@ const TenantContext = createContext<TenantContextValue | null>(null)
 
 interface TenantProviderProps {
   children: ReactNode
+  /**
+   * Tenant the server already resolved for this host (root layout). When
+   * provided, the provider renders its children right after hydration and
+   * makes no client-side tenant request; otherwise it resolves the tenant on
+   * the client as below.
+   */
+  initialTenant?: TenantPublic | null
   /**
    * Pre-resolved tenant ID from the middleware (custom domain path only).
    * When provided, the client-side by-domain API call is skipped.
@@ -54,6 +77,7 @@ interface TenantProviderProps {
 
 export const TenantProvider = ({
   children,
+  initialTenant = null,
   initialTenantId = null,
   initialTenantSlug = null,
   // These are accepted to keep the component API consistent with the middleware
@@ -64,13 +88,26 @@ export const TenantProvider = ({
   initialLandingMode: _initialLandingMode = null,
   initialActivePopupSlug: _initialActivePopupSlug = null,
 }: TenantProviderProps) => {
-  const [tenant, setTenant] = useState<TenantPublic | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [tenant, setTenant] = useState<TenantPublic | null>(initialTenant)
+  const [isLoading, setIsLoading] = useState(initialTenant == null)
   const [error, setError] = useState<string | null>(null)
-  const [slug, setSlug] = useState<string | null>(null)
+  const [slug, setSlug] = useState<string | null>(initialTenant?.slug ?? null)
+
+  const hasHydrated = useHasHydrated()
+
+  // The API client sends the tenant id from localStorage, and the children's
+  // effects (queries) run before this provider's effects, so store the id
+  // during render. Idempotent.
+  if (initialTenant && typeof window !== "undefined") {
+    if (localStorage.getItem(TENANT_STORAGE_KEY) !== initialTenant.id) {
+      localStorage.setItem(TENANT_STORAGE_KEY, initialTenant.id)
+    }
+  }
+  const hasInitialTenant = initialTenant != null
 
   useEffect(() => {
     if (typeof window === "undefined") return
+    if (hasInitialTenant) return
 
     // If the proxy already resolved the tenant server-side, use those headers
     // directly — no custom domain logic needed on the client.
@@ -123,9 +160,16 @@ export const TenantProvider = ({
       .finally(() => {
         setIsLoading(false)
       })
-  }, [initialTenantId, initialTenantSlug])
+  }, [hasInitialTenant, initialTenantId, initialTenantSlug])
 
-  if (isLoading) {
+  // Children only ever render on the client, after hydration. The portal's
+  // client code reads browser state while rendering (the auth token in
+  // localStorage, window.location), so rendering it on the server would
+  // hydrate it with logged-out values and run their effects once with them
+  // (e.g. a logged-in user bounced to /auth and back). With a server-resolved
+  // tenant the children mount right after hydration instead of waiting for a
+  // client-side tenant request.
+  if (isLoading || !hasHydrated) {
     return <Loader fullScreen />
   }
 

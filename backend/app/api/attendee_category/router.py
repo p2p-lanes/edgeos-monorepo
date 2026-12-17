@@ -25,7 +25,7 @@ router = APIRouter(tags=["attendee-categories"])
     "/popups/{popup_id}/attendee-categories",
     response_model=ListModel[AttendeeCategoryPublic],
 )
-async def list_attendee_categories(
+def list_attendee_categories(
     popup_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -45,7 +45,7 @@ async def list_attendee_categories(
     response_model=ListModel[AttendeeCategoryPublic],
     tags=["portal"],
 )
-async def list_attendee_categories_portal(
+def list_attendee_categories_portal(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     _: CurrentHuman,
@@ -80,7 +80,7 @@ async def list_attendee_categories_portal(
     "/sales-flows/{flow_id}/attendee-categories",
     response_model=ListModel[AttendeeCategoryPublic],
 )
-async def list_sales_flow_attendee_categories(
+def list_sales_flow_attendee_categories(
     flow_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -104,7 +104,7 @@ async def list_sales_flow_attendee_categories(
     response_model=AttendeeCategoryPublic,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_sales_flow_attendee_category(
+def create_sales_flow_attendee_category(
     flow_id: uuid.UUID,
     data: AttendeeCategoryCreate,
     db: TenantSession,
@@ -124,7 +124,7 @@ async def create_sales_flow_attendee_category(
     "/attendee-categories/{category_id}",
     response_model=AttendeeCategoryPublic,
 )
-async def get_attendee_category(
+def get_attendee_category(
     category_id: uuid.UUID,
     db: TenantSession,
     _: CurrentUser,
@@ -143,7 +143,7 @@ async def get_attendee_category(
     "/attendee-categories/{category_id}",
     response_model=AttendeeCategoryPublic,
 )
-async def update_attendee_category(
+def update_attendee_category(
     category_id: uuid.UUID,
     data: AttendeeCategoryUpdate,
     db: TenantSession,
@@ -169,7 +169,7 @@ async def update_attendee_category(
     "/attendee-categories/{category_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-async def delete_attendee_category(
+def delete_attendee_category(
     category_id: uuid.UUID,
     db: TenantSession,
     _: CurrentWriter,

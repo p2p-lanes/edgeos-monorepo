@@ -4,10 +4,10 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, MapPin, Plus, Users } from "lucide-react"
 import Link from "next/link"
 import { useTranslation } from "react-i18next"
-
 import { type EventVenuePublic, EventVenuesService } from "@/client"
 import { LucideIcon } from "@/components/LucideIcon"
 import { Button } from "@/components/ui/button"
+import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import { CoverImage } from "../lib/CoverImage"
 import { usePortalEventSettings } from "../lib/useEventTimezone"
@@ -26,7 +26,7 @@ export default function PortalVenuesPage() {
   const { data: settings } = usePortalEventSettings(city?.id)
   // Ended popups are read-only: venue creation is hidden in recap mode.
   const canCreateVenue =
-    settings?.humans_can_create_venues === true && city?.status !== "ended"
+    settings?.humans_can_create_venues === true && !isPopupEnded(city)
 
   const venues: EventVenuePublic[] = data?.results ?? []
 

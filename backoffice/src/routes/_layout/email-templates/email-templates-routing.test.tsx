@@ -69,8 +69,8 @@ import {
 } from "@/client"
 import { CancelablePromise } from "@/client/core/CancelablePromise"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
-import { EditorContent } from "./$type.edit"
-import { TemplateList } from "./index"
+import { EditorContent } from "./-EditorContent"
+import { TemplateList } from "./-TemplateList"
 
 const mockUseWorkspace = vi.mocked(useWorkspace)
 const mockListTemplateTypes = vi.mocked(EmailTemplatesService.listTemplateTypes)

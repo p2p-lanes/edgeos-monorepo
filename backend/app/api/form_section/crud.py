@@ -50,11 +50,7 @@ class FormSectionsCRUD(BaseCRUD[FormSections, FormSectionCreate, FormSectionUpda
         limit: int | None = 100,
     ) -> tuple[list[FormSections], int]:
         """Sections owned exclusively by `flow_id` (sdd/sales-flows slice 6)."""
-        statement = (
-            select(FormSections)
-            .where(FormSections.sales_flow_id == flow_id)
-            .order_by(FormSections.order)
-        )
+        statement = self._flow_statement(flow_id)
 
         count_statement = select(func.count()).select_from(statement.subquery())
         total = session.exec(count_statement).one()
@@ -64,6 +60,18 @@ class FormSectionsCRUD(BaseCRUD[FormSections, FormSectionCreate, FormSectionUpda
         results = list(session.exec(statement).all())
 
         return results, total
+
+    def list_by_flow(self, session: Session, flow_id: uuid.UUID) -> list[FormSections]:
+        """Every section of `flow_id`, in order, without counting them."""
+        return list(session.exec(self._flow_statement(flow_id)).all())
+
+    @staticmethod
+    def _flow_statement(flow_id: uuid.UUID):
+        return (
+            select(FormSections)
+            .where(FormSections.sales_flow_id == flow_id)
+            .order_by(FormSections.order)  # type: ignore[arg-type]
+        )
 
 
 form_sections_crud = FormSectionsCRUD()

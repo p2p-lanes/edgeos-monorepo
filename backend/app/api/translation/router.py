@@ -11,6 +11,7 @@ from app.api.translation.service import (
     TRANSLATABLE_FIELDS,
     extract_translatable_leaves,
 )
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     AdminOrApiKey_TranslationsRead,
     AdminOrApiKey_TranslationsWrite,
@@ -22,7 +23,7 @@ router = APIRouter(prefix="/translations", tags=["translations"])
 
 
 @router.get("", response_model=list[TranslationPublic])
-async def list_translations(
+def list_translations(
     entity_type: str,
     entity_id: uuid.UUID,
     db: AdminOrApiKeySession_TranslationsRead,
@@ -34,7 +35,7 @@ async def list_translations(
 
 
 @router.post("", response_model=TranslationPublic, status_code=status.HTTP_201_CREATED)
-async def upsert_translation(
+def upsert_translation(
     translation_in: TranslationCreate,
     db: AdminOrApiKeySession_TranslationsWrite,
     current_user: AdminOrApiKey_TranslationsWrite,
@@ -68,7 +69,7 @@ class AITranslateRequest(BaseModel):
 
 
 @router.post("/ai-translate", response_model=dict[str, str])
-async def ai_translate(
+def ai_translate(
     request: AITranslateRequest,
     db: AdminOrApiKeySession_TranslationsWrite,
     _current_user: AdminOrApiKey_TranslationsWrite,
@@ -108,7 +109,8 @@ async def ai_translate(
     from app.services.ai_translation import translate_fields
 
     try:
-        translated = await translate_fields(
+        translated = run_async(
+            translate_fields,
             fields=source_fields,
             target_language=request.target_language,
             entity_type=request.entity_type,
@@ -129,7 +131,7 @@ async def ai_translate(
 
 
 @router.delete("/{translation_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_translation(
+def delete_translation(
     translation_id: uuid.UUID,
     db: AdminOrApiKeySession_TranslationsWrite,
     _current_user: AdminOrApiKey_TranslationsWrite,

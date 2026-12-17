@@ -131,6 +131,41 @@ def flow_offered_product_ids(
     return flows_offered_product_ids(session, popup_id, [flow_id])[flow_id]
 
 
+def offered_among(
+    session: Session,
+    flow: Any,
+    products: list[Any],
+    *,
+    enabled_steps: list[Any] | None = None,
+) -> set[uuid.UUID]:
+    """Which of ``products`` (loaded ``Products`` rows) ``flow`` offers.
+
+    The same answer as intersecting their ids with
+    ``flow_offered_product_ids``, but the category rule is checked on the rows
+    in hand instead of reading every active product of the popup again.
+    ``enabled_steps``, when the caller already loaded them, are the flow's
+    enabled ticketing steps.
+    """
+    if not products:
+        return set()
+    category_products = [
+        (product.id, product.category.lower())
+        for product in products
+        if product.popup_id == flow.popup_id
+        and product.is_active
+        and product.deleted_at is None
+        and product.category
+    ]
+    offered = flows_offered_product_ids(
+        session,
+        flow.popup_id,
+        [flow.id],
+        steps_by_flow=None if enabled_steps is None else {flow.id: enabled_steps},
+        category_products=category_products,
+    )[flow.id]
+    return {product.id for product in products} & offered
+
+
 def enabled_steps_by_flow(
     session: Session, flow_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[Any]]:
@@ -157,13 +192,16 @@ def flows_offered_product_ids(
     flow_ids: list[uuid.UUID],
     *,
     steps_by_flow: dict[uuid.UUID, list[Any]] | None = None,
+    category_products: list[tuple[uuid.UUID, str]] | None = None,
 ) -> dict[uuid.UUID, set[uuid.UUID]]:
     """What each of a popup's flows offers, without a query per flow.
 
     Same rules as ``flow_offered_product_ids`` (which delegates here), read
     with at most one query per table whatever the number of flows.
     ``steps_by_flow`` lets a caller that already loaded the enabled steps
-    (see ``enabled_steps_by_flow``) pass them in.
+    (see ``enabled_steps_by_flow``) pass them in. ``category_products``
+    likewise stands in for ``_active_products_by_category``; a caller that
+    passes only some products gets an answer that is exact for those.
     """
     from app.api.accommodation.constants import ACCOMMODATION_STEP_TEMPLATE
     from app.api.accommodation.payments import offer_from_step
@@ -197,7 +235,8 @@ def flows_offered_product_ids(
 
     all_categories = set().union(*open_categories.values())
     if all_categories:
-        category_products = _active_products_by_category(session, popup_id)
+        if category_products is None:
+            category_products = _active_products_by_category(session, popup_id)
         for flow_id, categories in open_categories.items():
             offered[flow_id] |= {
                 product_id

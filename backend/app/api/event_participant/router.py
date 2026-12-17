@@ -37,9 +37,11 @@ from app.api.event_participant.schemas import (
 from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
+    ensure_popup_takes_attendance,
     ensure_popup_writable,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.core.concurrency import run_async
 from app.core.dependencies.users import (
     AdminOrApiKey_EventsRead,
     AdminOrApiKey_RsvpWrite,
@@ -143,7 +145,7 @@ def list_participants(
 
 
 @router.get("/{participant_id}", response_model=EventParticipantPublic)
-async def get_participant(
+def get_participant(
     participant_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -161,7 +163,7 @@ async def get_participant(
 @router.post(
     "", response_model=EventParticipantPublic, status_code=status.HTTP_201_CREATED
 )
-async def admin_add_participant(
+def admin_add_participant(
     participant_in: EventParticipantCreate,
     db: AdminOrApiKeySession_RsvpWrite,
     current_user: AdminOrApiKey_RsvpWrite,
@@ -213,7 +215,7 @@ async def admin_add_participant(
 
 
 @router.patch("/{participant_id}", response_model=EventParticipantPublic)
-async def update_participant(
+def update_participant(
     participant_id: uuid.UUID,
     participant_in: EventParticipantUpdate,
     db: AdminOrApiKeySession_RsvpWrite,
@@ -233,7 +235,7 @@ async def update_participant(
 
 
 @router.delete("/{participant_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_participant(
+def delete_participant(
     participant_id: uuid.UUID,
     db: AdminOrApiKeySession_RsvpWrite,
     _: AdminOrApiKey_RsvpWrite,
@@ -292,7 +294,7 @@ def _resolve_occurrence_start(
 
 
 @router.get("/portal/eligibility/{popup_id}", response_model=RsvpEligibility)
-async def get_portal_rsvp_eligibility(
+def get_portal_rsvp_eligibility(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -305,7 +307,7 @@ async def get_portal_rsvp_eligibility(
 
 
 @router.get("/portal/participants", response_model=ListModel[EventParticipantPublic])
-async def list_portal_participants(
+def list_portal_participants(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     token_payload: CallerToken,
@@ -364,7 +366,7 @@ async def list_portal_participants(
 
 
 @router.get("/portal/attendee-emails", response_model=AttendeeEmailsResponse)
-async def list_portal_attendee_emails(
+def list_portal_attendee_emails(
     db: HumanTenantSession,
     current_human: CurrentHuman,
     event_id: uuid.UUID,
@@ -435,7 +437,7 @@ async def list_portal_attendee_emails(
     # gated by _PAT_ROUTE_POLICIES in core.security.
     dependencies=[needs("portal:*")],
 )
-async def register_for_event(
+def register_for_event(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -527,8 +529,13 @@ async def register_for_event(
         db.add(existing)
         db.commit()
         db.refresh(existing)
-        await _notify_rsvp(
-            db, event, current_human, method="REQUEST", occurrence_start=occ_start
+        run_async(
+            _notify_rsvp,
+            db,
+            event,
+            current_human,
+            method="REQUEST",
+            occurrence_start=occ_start,
         )
         return EventParticipantPublic.model_validate(existing)
 
@@ -544,8 +551,13 @@ async def register_for_event(
     db.add(participant)
     db.commit()
     db.refresh(participant)
-    await _notify_rsvp(
-        db, event, current_human, method="REQUEST", occurrence_start=occ_start
+    run_async(
+        _notify_rsvp,
+        db,
+        event,
+        current_human,
+        method="REQUEST",
+        occurrence_start=occ_start,
     )
     return EventParticipantPublic.model_validate(participant)
 
@@ -602,7 +614,7 @@ async def _notify_rsvp(
     # gated by _PAT_ROUTE_POLICIES in core.security.
     dependencies=[needs("portal:*")],
 )
-async def cancel_registration(
+def cancel_registration(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -646,8 +658,13 @@ async def cancel_registration(
     db.commit()
     db.refresh(existing)
 
-    await _notify_rsvp(
-        db, event, current_human, method="CANCEL", occurrence_start=occ_start
+    run_async(
+        _notify_rsvp,
+        db,
+        event,
+        current_human,
+        method="CANCEL",
+        occurrence_start=occ_start,
     )
 
     return EventParticipantPublic.model_validate(existing)
@@ -662,7 +679,7 @@ async def cancel_registration(
     # all — the route is absent from _PAT_ROUTE_POLICIES, which fails closed.
     dependencies=[needs("portal:*")],
 )
-async def check_in(
+def check_in(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -692,7 +709,8 @@ async def check_in(
     ensure_api_key_popup(token_payload, event.popup_id)
 
     popup = popups_crud.get(db, event.popup_id)
-    ensure_popup_writable(popup)
+    # Past its last day still takes check-ins; the event's window decides.
+    ensure_popup_takes_attendance(popup)
 
     settings = event_settings_crud.get_by_popup_id(db, event.popup_id)
     if settings and not settings.event_enabled:
@@ -825,7 +843,7 @@ def _event_for_admin(db, event_id: uuid.UUID):
     summary="Private roll call of an event occurrence, for its managers",
     dependencies=[needs("portal:*")],
 )
-async def get_portal_attendance(
+def get_portal_attendance(
     event_id: uuid.UUID,
     db: HumanTenantSession,
     current_human: CurrentHuman,
@@ -843,7 +861,7 @@ async def get_portal_attendance(
     summary="Find a walk-in by exact email, for the event's managers",
     dependencies=[needs("portal:*")],
 )
-async def lookup_portal_attendee(
+def lookup_portal_attendee(
     event_id: uuid.UUID,
     email: str,
     db: HumanTenantSession,
@@ -862,7 +880,7 @@ async def lookup_portal_attendee(
     summary="Mark someone present from the roll call",
     dependencies=[needs("portal:*")],
 )
-async def portal_manual_check_in(
+def portal_manual_check_in(
     event_id: uuid.UUID,
     body: ManualCheckInRequest,
     db: HumanTenantSession,
@@ -886,7 +904,7 @@ async def portal_manual_check_in(
     summary="Void someone's check-in, keeping the record",
     dependencies=[needs("portal:*")],
 )
-async def portal_void_check_in(
+def portal_void_check_in(
     event_id: uuid.UUID,
     body: VoidCheckInRequest,
     db: HumanTenantSession,
@@ -910,7 +928,7 @@ async def portal_void_check_in(
     response_model=AttendanceRoster,
     summary="Roll call of an event occurrence (backoffice)",
 )
-async def get_attendance(
+def get_attendance(
     event_id: uuid.UUID,
     db: AdminOrApiKeySession_EventsRead,
     _: AdminOrApiKey_EventsRead,
@@ -926,7 +944,7 @@ async def get_attendance(
     response_model=AttendanceLookupResult,
     summary="Find a walk-in by exact email (backoffice)",
 )
-async def lookup_attendee(
+def lookup_attendee(
     event_id: uuid.UUID,
     email: str,
     db: AdminOrApiKeySession_EventsRead,
@@ -943,7 +961,7 @@ async def lookup_attendee(
     response_model=ManualCheckInResult,
     summary="Mark someone present (backoffice)",
 )
-async def admin_manual_check_in(
+def admin_manual_check_in(
     event_id: uuid.UUID,
     body: ManualCheckInRequest,
     db: AdminOrApiKeySession_RsvpWrite,
@@ -965,7 +983,7 @@ async def admin_manual_check_in(
     response_model=AttendanceEntry,
     summary="Void someone's check-in, keeping the record (backoffice)",
 )
-async def admin_void_check_in(
+def admin_void_check_in(
     event_id: uuid.UUID,
     body: VoidCheckInRequest,
     db: AdminOrApiKeySession_RsvpWrite,

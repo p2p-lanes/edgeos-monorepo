@@ -16,6 +16,7 @@ import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { type EventPublic, EventsService, HumansService } from "@/client"
 import { Button } from "@/components/ui/button"
+import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
 import { CalendarBody } from "./lib/CalendarBody"
@@ -368,7 +369,7 @@ export default function EventsPage() {
   // Ended popups are read-only in the portal: creation and RSVP affordances
   // are hidden while the list stays browsable (recap mode). Mirrors the
   // backend ensure_popup_writable guard.
-  const isEnded = city?.status === "ended"
+  const isEnded = isPopupEnded(city)
 
   // Only surface tracks that actually have events in the window — the
   // curated track list often contains tracks no published event uses yet,

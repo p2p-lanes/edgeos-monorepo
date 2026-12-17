@@ -419,6 +419,7 @@ def test_every_authenticated_route_has_a_key_aware_guard() -> None:
         guarded = (
             user_deps.get_current_user in calls
             or user_deps.get_current_human in calls
+            or user_deps.get_current_human_main_session in calls
             or any(
                 getattr(c, "__qualname__", "").startswith(_SCOPE_AWARE_FACTORIES)
                 for c in calls

@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app.api.attendee.models import AttendeeProducts
 from app.api.payment.models import PaymentProducts, Payments
+from app.core.request_limit import ConcurrencyLimitMiddleware
 from app.core.security import create_access_token
 from app.services import payment_notifications
 from tests.api.payment._pending_hold_helpers import make_human
@@ -215,6 +216,24 @@ def test_pay_in_full_plan_is_not_looked_up_as_payment_request(
     provider.get_payment_request_status.assert_not_called()
 
 
+@pytest.fixture
+def without_request_limit(monkeypatch):
+    """Let a request start while another is in flight.
+
+    The test below delivers the webhook from inside the provider read and
+    waits for its response, which needs two requests in flight at once. With
+    the default limit of one per worker the nested request would queue behind
+    the outer one forever. In production SimpleFI does not wait for our
+    webhook before answering, so the webhook only queues until confirm ends.
+    """
+
+    async def passthrough(self, scope, receive, send):
+        await self.app(scope, receive, send)
+
+    monkeypatch.setattr(ConcurrencyLimitMiddleware, "__call__", passthrough)
+
+
+@pytest.mark.usefixtures("without_request_limit")
 def test_webhook_during_provider_read(returned_payment, client, db):
     payment, provider, _, headers, path, events, webhook = returned_payment
 

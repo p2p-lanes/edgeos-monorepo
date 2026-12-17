@@ -9,14 +9,8 @@ import {
 import { arrayMove } from "@dnd-kit/sortable"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { Eye, Loader2 } from "lucide-react"
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react"
+import { Loader2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 
 import {
   PopupsService,
@@ -30,6 +24,7 @@ import { NewStepPanel } from "@/components/ticketing-step-builder/NewStepPanel"
 import { StepCanvas } from "@/components/ticketing-step-builder/StepCanvas"
 import { StepDetailPanel } from "@/components/ticketing-step-builder/StepDetailPanel"
 import { StepPreviewDialog } from "@/components/ticketing-step-builder/step-preview/StepPreviewDialog"
+import { TicketingStepsHeader } from "@/components/ticketing-step-builder/TicketingStepsHeader"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
@@ -41,33 +36,6 @@ import { createErrorHandler } from "@/utils"
 interface TicketingStepsSearch {
   step?: string
   flow?: string
-}
-
-export function TicketingStepsHeader({
-  onPreview,
-  scopeBar,
-}: {
-  onPreview: () => void
-  scopeBar: ReactNode
-}) {
-  return (
-    <>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Ticketing Steps</h1>
-          <p className="text-muted-foreground">
-            Drag to reorder steps, toggle to enable/disable, click the title to
-            rename
-          </p>
-        </div>
-        <Button variant="outline" onClick={onPreview} className="shrink-0">
-          <Eye className="mr-2 h-4 w-4" />
-          Preview checkout
-        </Button>
-      </div>
-      {scopeBar}
-    </>
-  )
 }
 
 export const Route = createFileRoute("/_layout/ticketing-steps/")({
