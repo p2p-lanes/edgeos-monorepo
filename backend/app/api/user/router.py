@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, status
 from loguru import logger
+from sqlalchemy.exc import IntegrityError
 
 from app.api.audit_log.access import (
     record_user_created,
@@ -13,6 +14,7 @@ from app.api.audit_log.actor import actor_from_user
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.user import crud
+from app.api.user.crud import USER_EMAIL_TAKEN_DETAIL, is_user_email_conflict
 from app.api.user.schemas import UserCreate, UserPublic, UserUpdate
 from app.core.dependencies.users import (
     CurrentOperatorJwtOnly,
@@ -162,16 +164,22 @@ def create_user(
         # Non-superadmins: derive tenant_id from current user (ignore any provided value)
         user_in.tenant_id = current_user.tenant_id
 
-    existing = crud.get_by_email(db, user_in.email)
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="An user with this email already exists",
-        )
+    # Backoffice emails are unique across all tenants.
+    crud.ensure_email_available(db, user_in.email)
 
-    user = crud.create(db, user_in, commit=False)
-    record_user_created(db, actor=actor_from_user(current_user), user=user)
-    db.commit()
+    try:
+        user = crud.create(db, user_in, commit=False)
+        record_user_created(db, actor=actor_from_user(current_user), user=user)
+        db.commit()
+    except IntegrityError as exc:
+        # A concurrent request took the email between the check and the insert.
+        db.rollback()
+        if is_user_email_conflict(exc):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=USER_EMAIL_TAKEN_DETAIL,
+            ) from exc
+        raise
     db.refresh(user)
     logger.info(
         "User created: {} by {}",
@@ -240,19 +248,24 @@ def update_user(
             )
 
     if user_in.email and user_in.email != user.email:
-        existing = crud.get_by_email(db, user_in.email)
-        if existing:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="An user with this email already exists",
-            )
+        # Backoffice emails are unique across all tenants.
+        crud.ensure_email_available(db, user_in.email, exclude_user_id=user.id)
 
     before = user_snapshot(user)
-    updated = crud.update(db, user, user_in, commit=False)
-    record_user_updated(
-        db, actor=actor_from_user(current_user), user=updated, before=before
-    )
-    db.commit()
+    try:
+        updated = crud.update(db, user, user_in, commit=False)
+        record_user_updated(
+            db, actor=actor_from_user(current_user), user=updated, before=before
+        )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if is_user_email_conflict(exc):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=USER_EMAIL_TAKEN_DETAIL,
+            ) from exc
+        raise
     db.refresh(updated)
     invalidate_user_cache(updated.id)
     logger.info(

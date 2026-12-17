@@ -32,6 +32,7 @@ from app.api.tenant.crud import tenants_crud
 from app.api.tenant.models import Tenants
 from app.api.tenant.schemas import TenantCreate
 from app.api.trial.models import PendingTrials
+from app.api.user.crud import is_user_email_conflict, users_crud
 from app.api.user.models import Users
 from app.core.concurrency import run_async
 from app.core.config import settings
@@ -53,6 +54,22 @@ TRIAL_DURATION_DAYS = 7
 
 # How many slug candidates to try before giving up (base, base-2, ... base-N).
 _MAX_SLUG_ATTEMPTS = 50
+
+# Shown by the signup UI when the email already belongs to a backoffice user.
+# Backoffice emails are unique across all tenants, so a trial cannot create a
+# second account for it.
+EXISTING_ACCOUNT_DETAIL = (
+    "This email already has an EdgeOS account. Sign in to the backoffice instead."
+)
+
+
+def _ensure_no_backoffice_account(session: Session, email: str) -> None:
+    """Raise 409 when an active backoffice user (any tenant) has this email."""
+    if users_crud.get_active_by_email(session, email) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=EXISTING_ACCOUNT_DETAIL,
+        )
 
 
 def _find_active_trial_tenant(session: Session, email: str) -> Tenants | None:
@@ -103,7 +120,8 @@ def start_trial(
     """Store a pending trial and email a 6-digit verification code.
 
     Raises 409 when an active trial (pending or provisioned, non-suspended)
-    already exists for this email.
+    already exists for this email, or when the email already belongs to a
+    backoffice user in any tenant.
     Returns (email, CODE_EXPIRATION_MINUTES).
     """
     email = email.lower().strip()
@@ -113,6 +131,8 @@ def start_trial(
             status_code=status.HTTP_409_CONFLICT,
             detail="An active trial already exists for this email",
         )
+
+    _ensure_no_backoffice_account(session, email)
 
     if _has_pending_trial(session, email):
         raise HTTPException(
@@ -285,6 +305,10 @@ def provision_trial(
     """
     email = email.lower().strip()
 
+    # Checked before creating anything; the user insert below re-checks it
+    # atomically through the unique index.
+    _ensure_no_backoffice_account(session, email)
+
     # Tenant — TenantCreate regenerates slug from name in its validator, so
     # the disambiguated slug is assigned after construction.
     tenant_in = TenantCreate(name=gathering_name)
@@ -318,7 +342,19 @@ def provision_trial(
         tenant_id=tenant.id,
     )
     session.add(user)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        # A concurrent request gave this email a backoffice user after the
+        # check above: drop the workspace we just created and report it.
+        session.rollback()
+        if not is_user_email_conflict(exc):
+            raise
+        tenants_crud.soft_delete(session, tenant)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=EXISTING_ACCOUNT_DETAIL,
+        ) from exc
     session.refresh(user)
 
     # Draft popup named after the gathering. PopupsCRUD.create seeds the main
@@ -329,8 +365,11 @@ def provision_trial(
     )
 
     logger.info(
-        f"Trial provisioned: tenant={tenant.id} slug={tenant.slug} "
-        f"admin={email} popup={popup.id}"
+        "Trial provisioned: tenant={} slug={} admin={} popup={}",
+        tenant.id,
+        tenant.slug,
+        recipient_ref(email),
+        popup.id,
     )
     return tenant, user, popup
 
@@ -355,6 +394,8 @@ def verify_trial(
             detail="An active trial already exists for this email",
         )
 
+    # provision_trial re-checks that the email has no backoffice user yet: it
+    # may have got one since the signup started.
     tenant, user, popup = provision_trial(
         session, gathering_name=gathering_name, email=email
     )

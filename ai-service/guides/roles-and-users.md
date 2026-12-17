@@ -32,6 +32,8 @@ server's certificate authority.
 
 No invitation email or password is sent. Tell the person to open the backoffice and log in with their email. They will receive a 6-digit code.
 
+One email can belong to only one backoffice user across all of EdgeOS, in any organization. If the email already has a user (here or in another organization), "Create User" fails with "A user with this email already exists". Deleted users do not count: their email can be used again.
+
 **Change a role:**
 1. In [Users](/admin), click the user.
 2. Pick a new role and click "Save Changes". The email cannot be changed.

@@ -23,7 +23,7 @@ def test_emails_are_unique_case_insensitively(test_engine: Engine) -> None:
         for name in (
             "uq_humans_lower_email_tenant_id",
             "uq_pending_humans_lower_email_tenant_id",
-            "uq_user_lower_email_tenant_id_active",
+            "uq_user_lower_email_active",
             "uq_group_whitelisted_lower_email",
         ):
             definition = _index_definition(connection, name)
@@ -32,8 +32,21 @@ def test_emails_are_unique_case_insensitively(test_engine: Engine) -> None:
         assert _index_definition(connection, "uq_human_email_tenant_id") is None
 
 
-def test_users_email_index_is_not_globally_unique(test_engine: Engine) -> None:
-    """The same email may belong to users of different tenants."""
+def test_user_emails_are_unique_across_tenants(test_engine: Engine) -> None:
+    """One active backoffice user per email, whatever the tenant."""
+    with test_engine.connect() as connection:
+        definition = _index_definition(connection, "uq_user_lower_email_active")
+        assert (
+            _index_definition(connection, "uq_user_lower_email_tenant_id_active")
+            is None
+        )
+    assert definition is not None
+    assert "UNIQUE" in definition and "tenant_id" not in definition, definition
+    assert "WHERE (deleted = false)" in definition, definition
+
+
+def test_users_plain_email_index_is_not_unique(test_engine: Engine) -> None:
+    """Uniqueness lives in the partial index: soft-deleted rows may repeat."""
     with test_engine.connect() as connection:
         is_unique = connection.execute(
             text(
