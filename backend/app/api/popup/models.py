@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import ForeignKey, Integer, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlmodel import Column, DateTime, Field, Relationship, SQLModel, func
 
 from app.api.popup.schemas import PopupBase, PopupStatus
@@ -28,6 +28,9 @@ class Popups(PopupBase, table=True):
         UniqueConstraint("tenant_id", "slug", name="uq_popups_tenant_slug"),
     )
 
+    theme_draft_config: dict | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         sa_column=Column(

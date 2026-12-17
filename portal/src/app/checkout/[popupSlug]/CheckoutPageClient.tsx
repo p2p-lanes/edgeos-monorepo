@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, type CheckoutRuntimeResponse } from "@/client"
+import { resolvePortalBackHref } from "@/components/checkout-flow/CheckoutBackToPortalLink"
 import { OpenCheckoutRuntime } from "@/components/checkout-flow/OpenCheckoutRuntime"
 import { TicketSalesComingSoon } from "@/components/checkout-flow/TicketSalesComingSoon"
 import { Button } from "@/components/ui/button"
@@ -15,6 +16,7 @@ import {
   subscribeRequestLanguage,
 } from "@/lib/language-storage"
 import { getAuthRedirectPath } from "@/lib/safe-return-to"
+import { useOptionalTenant } from "@/providers/tenantProvider"
 import ThemeProvider, { type ThemeConfig } from "@/providers/themeProvider"
 import { ApplicationCheckoutRedirect } from "./ApplicationCheckoutRedirect"
 import { CheckoutShell } from "./CheckoutShell"
@@ -77,6 +79,7 @@ export default function CheckoutPageClient({
   })
   const { user } = useAuth()
   const pathname = usePathname()
+  const tenant = useOptionalTenant()?.tenant
 
   const prefilledBuyer = user
     ? {
@@ -159,11 +162,20 @@ export default function CheckoutPageClient({
   }
 
   const checkoutConfig = runtime.checkout_config
+  // A missing `visible_in_portal` hides the link rather than showing one that
+  // lands on a portal without this gathering.
+  const portalBackHref = resolvePortalBackHref({
+    pathname,
+    popupSlug,
+    visibleInPortal: runtime.popup.visible_in_portal,
+    tenant,
+  })
 
   return (
     <ThemeProvider
       config={runtime.theme_config as ThemeConfig | null}
       scope="local"
+      resolved
     >
       <CheckoutShell popup={runtime.popup}>
         {/* Sales on this way in are held as "coming soon": the organiser's
@@ -181,6 +193,7 @@ export default function CheckoutPageClient({
             prefilledBuyer={prefilledBuyer}
             showQuoteStatus={showQuoteStatus}
             returnContext={returnContext}
+            portalBackHref={portalBackHref}
           />
         )}
       </CheckoutShell>

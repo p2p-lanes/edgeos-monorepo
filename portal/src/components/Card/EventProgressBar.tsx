@@ -63,6 +63,7 @@ export function EventProgressBar({ status }: EventProgressBarProps) {
   if (isMobile)
     return (
       <span
+        data-edgeos-part="badge"
         className={`ml-auto text-sm ${statusColor(status)} px-3 py-1 font-semibold rounded-full`}
       >
         {statusLabel}

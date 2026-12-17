@@ -98,6 +98,20 @@ const NAV_INNER: Record<CheckoutSkin, { className: string }> = {
   },
 }
 
+/* The standalone checkout's "Back to portal" link, pinned to the bar's left
+ * edge. It reads as nav chrome, not a step, so it takes the inactive pill's
+ * ink rather than a pill of its own. */
+const NAV_BACK: Record<
+  CheckoutSkin,
+  { className: string; style?: CSSProperties }
+> = {
+  default: { className: "text-checkout-nav-text" },
+  amanita: {
+    className: "font-condensed uppercase tracking-[0.08em]",
+    style: { color: "rgba(241,235,227,0.78)" },
+  },
+}
+
 const PILL: Record<
   CheckoutSkin,
   {
@@ -251,6 +265,7 @@ function parseFaqDrawerItems(raw: unknown): FaqDrawerItem[] {
 export default function StepperCheckoutFlow({
   onPaymentComplete,
   navExtraContent,
+  navStartContent,
   brandLogoUrl,
   brandLabel,
 }: ScrollyCheckoutFlowProps) {
@@ -576,7 +591,7 @@ export default function StepperCheckoutFlow({
           payLabel={payLabel}
         />
       ) : (
-        <ConfirmStep />
+        <ConfirmStep onGoToTickets={goToFirstProductSection} />
       )
     // Amanita: route product steps (passes/tickets, or any other
     // config-carrying step) to the pixel-perfect catalog card layout.
@@ -642,10 +657,22 @@ export default function StepperCheckoutFlow({
           gutter is dropped and the pills centre against the true viewport. The
           bar's background is painted behind this padding, so it stays
           full-bleed either way. */}
+      {/* The back link, when there is one, gets the mirror gutter on the
+          left: icon-only below `sm`, labelled above. Unlike the switcher's, it
+          is kept at every width — the default skin's pills start at the left
+          edge rather than centring, so they would run under the link. */}
       <header
-        className={`${NAV_OUTER[skin].className} pr-14 lg:pr-0`}
+        className={`${NAV_OUTER[skin].className} pr-14 lg:pr-0${navStartContent ? " pl-12 sm:pl-40" : ""}`}
         style={NAV_OUTER[skin].style}
       >
+        {navStartContent && (
+          <div
+            className={`pointer-events-auto absolute inset-y-0 left-2 flex items-center ${NAV_BACK[skin].className}`}
+            style={NAV_BACK[skin].style}
+          >
+            {navStartContent}
+          </div>
+        )}
         <nav
           ref={navRef}
           aria-label="Checkout sections"
@@ -669,6 +696,7 @@ export default function StepperCheckoutFlow({
                   else pillRefs.current.delete(section.id)
                 }}
                 type="button"
+                data-edgeos-part="checkout-step-pill"
                 onClick={() => goTo(idx)}
                 aria-current={isActive ? "step" : undefined}
                 className={`${pill.base} ${isActive ? pill.active : pill.inactive}`}
@@ -766,7 +794,7 @@ export default function StepperCheckoutFlow({
                   title={current.config?.title ?? current.label}
                   subtitle={current.config?.description ?? undefined}
                   variant="snap"
-                  watermark={current.config?.watermark ?? current.label}
+                  watermark={current.config?.watermark ?? undefined}
                   showTitle={current.config?.show_title ?? true}
                   showWatermark={current.config?.show_watermark ?? true}
                 />
@@ -815,6 +843,7 @@ export default function StepperCheckoutFlow({
               <button
                 type="button"
                 data-testid="stepper-next"
+                data-edgeos-part="checkout-cta"
                 onClick={() => handleAdvance(active + 1)}
                 className={CTA_BUTTON_CLASSES[skin]}
               >
@@ -826,6 +855,7 @@ export default function StepperCheckoutFlow({
             <>
               <button
                 type="button"
+                data-edgeos-part="checkout-back"
                 onClick={() => goTo(active - 1)}
                 disabled={active === 0}
                 className={`${BACK_BUTTON[skin].className} justify-self-start`}
@@ -848,6 +878,7 @@ export default function StepperCheckoutFlow({
                 <button
                   type="button"
                   data-testid="stepper-next"
+                  data-edgeos-part="checkout-cta"
                   onClick={handlePayment}
                   disabled={!canPay}
                   className={`${CTA_BUTTON_CLASSES[skin]} justify-self-end`}
@@ -859,6 +890,7 @@ export default function StepperCheckoutFlow({
                 <button
                   type="button"
                   data-testid="stepper-next"
+                  data-edgeos-part="checkout-cta"
                   onClick={() => handleAdvance(active + 1)}
                   className={`${CTA_BUTTON_CLASSES[skin]} justify-self-end`}
                 >

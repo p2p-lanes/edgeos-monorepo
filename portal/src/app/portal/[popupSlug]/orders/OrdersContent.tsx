@@ -8,6 +8,7 @@ import { OpenAPI, type PaymentPortalPublic } from "@/client"
 import { PaymentFormResponses } from "@/components/payments/PaymentFormResponses"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import { formatDate } from "@/helpers/dates"
 import { formatCurrency } from "@/types/checkout"
 import { type OrderStatus, projectOrders } from "./ordersProjection"
@@ -80,8 +81,9 @@ export function OrdersContent({
     >
       <div>
         <h1
+          data-edgeos-part="page-title"
           id="orders-title"
-          className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl"
+          className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
         >
           {t("orders.title")}
         </h1>
@@ -91,7 +93,7 @@ export function OrdersContent({
       </div>
 
       {orders.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm">
+        <Card className="px-6 py-10 text-center">
           <div className="mx-auto grid size-12 place-items-center rounded-full bg-muted">
             <FileText className="size-6 text-muted-foreground" />
           </div>
@@ -99,11 +101,11 @@ export function OrdersContent({
           <p className="mt-1 text-sm text-muted-foreground">
             {t("orders.empty_description")}
           </p>
-        </div>
+        </Card>
       ) : (
-        <div
+        <Card
           data-testid="orders-ledger"
-          className="divide-y divide-slate-200 overflow-hidden rounded-xl bg-white shadow-sm"
+          className="divide-y divide-border overflow-hidden"
         >
           {orders.map((order) => (
             <article
@@ -163,7 +165,7 @@ export function OrdersContent({
                 <p className="text-xs text-muted-foreground">
                   {t("orders.total")}
                 </p>
-                <p className="text-xl font-semibold tracking-tight text-slate-950">
+                <p className="text-xl font-semibold tracking-tight text-card-foreground">
                   {formattedAmount(order.total, order.currency)}
                 </p>
                 {order.invoiceAvailable && (
@@ -189,7 +191,7 @@ export function OrdersContent({
               />
             </article>
           ))}
-        </div>
+        </Card>
       )}
     </section>
   )

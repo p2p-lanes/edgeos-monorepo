@@ -86,6 +86,7 @@ const PersonalInfoForm = ({
               {t("common.email")}
             </LabelRequired>
             <Input
+              data-edgeos-part="input"
               id="email-verified"
               type="email"
               value={defaultFormData.email}
@@ -109,6 +110,7 @@ const PersonalInfoForm = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <InputForm
+            data-edgeos-part="input"
             label={t("form.first_name")}
             id="first_name"
             value={defaultFormData.first_name}
@@ -119,6 +121,7 @@ const PersonalInfoForm = ({
           />
 
           <InputForm
+            data-edgeos-part="input"
             label={t("form.last_name")}
             id="last_name"
             value={defaultFormData.last_name}
@@ -130,6 +133,7 @@ const PersonalInfoForm = ({
         </div>
 
         <InputForm
+          data-edgeos-part="input"
           label={t("form.telegram")}
           id="telegram"
           value={defaultFormData.telegram}
@@ -140,6 +144,7 @@ const PersonalInfoForm = ({
         />
 
         <InputForm
+          data-edgeos-part="input"
           label={t("form.gender")}
           id="gender"
           value={defaultFormData.gender}
@@ -163,6 +168,7 @@ const PersonalInfoForm = ({
         <div className="flex-1 space-y-2">
           <LabelRequired isRequired={false}>{t("common.email")}</LabelRequired>
           <Input
+            data-edgeos-part="input"
             id="checkout-email"
             type="email"
             value={String(formData.email ?? "")}
@@ -231,6 +237,7 @@ const PersonalInfoForm = ({
 
                     {showSpecify && (
                       <InputForm
+                        data-edgeos-part="input"
                         label={t("form.gender_specify")}
                         id="gender_specify"
                         value={genderSpecifyValue}

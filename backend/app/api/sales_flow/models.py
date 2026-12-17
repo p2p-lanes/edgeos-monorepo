@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, Index, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlmodel import Column, DateTime, Field, Relationship, func
 
 from app.api.sales_flow.schemas import SalesFlowBase
@@ -54,6 +54,9 @@ class SalesFlows(SalesFlowBase, table=True):
         ),
     )
 
+    theme_draft_config: dict | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         sa_column=Column(

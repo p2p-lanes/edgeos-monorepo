@@ -42,7 +42,12 @@ const HelpButton = () => {
           type="button"
           size="icon"
           aria-label={t("help.aria_label")}
-          className="fixed bottom-4 right-4 z-40 h-12 w-12 rounded-full shadow-lg [&_svg]:size-6"
+          data-portal-help-button=""
+          className={cn(
+            "fixed bottom-4 right-4 z-40 h-12 w-12 rounded-full shadow-lg [&_svg]:size-6",
+            // Above a page's fixed mobile bottom bar instead of over its CTA.
+            "max-lg:[body:has([data-portal-bottom-bar])_&]:bottom-24",
+          )}
         >
           <HelpCircle />
         </Button>

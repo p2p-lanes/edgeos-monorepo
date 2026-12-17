@@ -33,6 +33,7 @@ const ResourceMenuItem = ({
   if (status === "inactive") {
     return (
       <SidebarMenuButton
+        data-edgeos-part="nav-item"
         className={cn(
           "pointer-events-none cursor-default",
           isGroup ? "py-2" : "py-5",
@@ -56,6 +57,7 @@ const ResourceMenuItem = ({
 
   return (
     <SidebarMenuButton
+      data-edgeos-part="nav-item"
       disabled={isDisabled}
       isActive={isActive}
       aria-current={isActive ? "page" : undefined}
@@ -68,12 +70,12 @@ const ResourceMenuItem = ({
         {resource.name}
       </span>
       {status === "soon" && (
-        <span className="ml-auto rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+        <span className="ml-auto rounded-md bg-sidebar-foreground/10 px-1.5 py-0.5 text-xs text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden">
           {t("sidebar.soon_badge")}
         </span>
       )}
       {status === "disabled" && (
-        <Lock className="ml-auto size-3.5 text-muted-foreground group-data-[collapsible=icon]:hidden" />
+        <Lock className="ml-auto size-3.5 text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden" />
       )}
       {resource.value && (
         <span className={cn("ml-auto rounded-full px-2 py-1 text-xs", color)}>

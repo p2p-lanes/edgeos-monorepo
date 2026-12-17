@@ -20,6 +20,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@edgeos/shared-events": "workspace:*",
     "@edgeos/shared-form-ui": "workspace:*",
+    "@edgeos/shared-theme": "workspace:*",
     "@fontsource-variable/geist": "^5.2.9",
     "@fontsource-variable/geist-mono": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",

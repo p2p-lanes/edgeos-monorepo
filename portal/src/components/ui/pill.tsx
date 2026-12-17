@@ -39,7 +39,13 @@ export function Pill({
   ...props
 }: PillProps) {
   return (
-    <span className={cn(pillVariants({ variant, tone }), className)} {...props}>
+    // A badge for the theme: `shape.badge_style` and Custom CSS targeting
+    // `[data-edgeos-part="badge"]` restyle track and tag pills too.
+    <span
+      data-edgeos-part="badge"
+      className={cn(pillVariants({ variant, tone }), className)}
+      {...props}
+    >
       {icon}
       {children}
     </span>

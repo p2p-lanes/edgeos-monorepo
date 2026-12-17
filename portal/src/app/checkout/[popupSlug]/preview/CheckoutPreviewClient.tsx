@@ -153,6 +153,7 @@ export default function CheckoutPreviewClient({
     <ThemeProvider
       config={patched.theme_config as ThemeConfig | null}
       scope="local"
+      resolved
     >
       <CheckoutShell popup={patched.popup}>
         <OpenCheckoutRuntime

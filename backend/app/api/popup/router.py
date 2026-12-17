@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -13,7 +13,7 @@ from app.api.popup.guards import (
     ensure_api_key_popup,
     is_popup_scoped_api_key,
 )
-from app.api.popup.models import PopupHomePages
+from app.api.popup.models import PopupHomePages, Popups
 from app.api.popup.schemas import (
     CheckoutPreviewTokenPublic,
     PopupAdmin,
@@ -31,6 +31,8 @@ from app.api.popup.status import is_popup_ended
 from app.api.sales_flow.crud import default_flow_name
 from app.api.shared.enums import LandingMode, UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.api.shared.theme import ThemeEditor, published_tenant_theme
+from app.api.shared.theme_schemas import ThemeDraftUpdate, ThemeStateResponse
 from app.api.ticketing_step.constants import seed_ticketing_steps_for_popup
 from app.api.translation.service import (
     TRANSLATABLE_FIELDS,
@@ -42,6 +44,7 @@ from app.api.translation.service import (
 )
 from app.core.concurrency import run_async
 from app.core.dependencies.users import (
+    CurrentAdmin,
     CurrentCheckInOperatorJwtOnly,
     CurrentHuman,
     CurrentOperatorJwtOnly,
@@ -321,13 +324,15 @@ def create_popup(
     current_user: CurrentOperatorJwtOnly,
     x_tenant_id: Annotated[str | None, Header(alias="X-Tenant-Id")] = None,
 ) -> PopupAdmin:
-    if popup_in.sidebar_config is not None and current_user.role not in {
+    if (
+        popup_in.sidebar_config is not None or popup_in.theme_config is not None
+    ) and current_user.role not in {
         UserRole.SUPERADMIN,
         UserRole.ADMIN,
     }:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admins can customize the portal sidebar",
+            detail="Only admins can customize the portal sidebar or theme",
         )
 
     if current_user.role == UserRole.SUPERADMIN:
@@ -432,13 +437,16 @@ def update_popup(
     db: TenantSession,
     current_user: CurrentOperatorJwtOnly,
 ) -> PopupAdmin:
-    if "sidebar_config" in popup_in.model_fields_set and current_user.role not in {
+    if {
+        "sidebar_config",
+        "theme_config",
+    } & popup_in.model_fields_set and current_user.role not in {
         UserRole.SUPERADMIN,
         UserRole.ADMIN,
     }:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admins can customize the portal sidebar",
+            detail="Only admins can customize the portal sidebar or theme",
         )
 
     popup = crud.get(db, popup_id)
@@ -775,3 +783,41 @@ def get_portal_popup(
     # Stamped after the overlay, so a round trip through model_dump cannot
     # quietly reset the flags to their defaults.
     return _with_flow_kinds(db, [popup], _with_timezones(db, [popup], [model]))[0]
+
+
+def _popup_theme(
+    popup_id: uuid.UUID,
+    request: Request,
+    _: CurrentAdmin,
+    db: TenantSession,
+    main_db: SessionDep,
+) -> ThemeEditor:
+    popup = db.get(Popups, popup_id, with_for_update=request.method != "GET")
+    if popup is None:
+        raise HTTPException(status_code=404, detail="Popup not found")
+    return ThemeEditor(db, popup, (published_tenant_theme(main_db, popup.tenant_id),))
+
+
+PopupTheme = Annotated[ThemeEditor, Depends(_popup_theme)]
+
+
+@router.get("/{popup_id}/theme")
+def get_popup_theme(editor: PopupTheme) -> ThemeStateResponse:
+    return editor.state()
+
+
+@router.put("/{popup_id}/theme/draft")
+def save_popup_theme_draft(
+    body: ThemeDraftUpdate, editor: PopupTheme
+) -> ThemeStateResponse:
+    return editor.save_draft(body.theme_config)
+
+
+@router.post("/{popup_id}/theme/publish")
+def publish_popup_theme(editor: PopupTheme) -> ThemeStateResponse:
+    return editor.publish()
+
+
+@router.delete("/{popup_id}/theme/draft")
+def discard_popup_theme_draft(editor: PopupTheme) -> ThemeStateResponse:
+    return editor.save_draft(None)
