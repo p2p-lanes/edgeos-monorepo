@@ -114,7 +114,40 @@ describe("DynamicApplicationForm", () => {
     )
 
     const form = container.querySelector("form")
-    expect(form?.classList).toContain("bg-card")
-    expect(form?.classList).toContain("text-card-foreground")
+    expect(form?.classList).toContain("sm:bg-card")
+    expect(form?.classList).toContain("sm:text-card-foreground")
+  })
+
+  it("drops the card chrome below sm so inputs use the full width", () => {
+    const { container } = render(
+      <DynamicApplicationForm
+        schema={schema}
+        popup={popup}
+        salesFlowId="flow-a"
+      />,
+    )
+
+    const classes = [...(container.querySelector("form")?.classList ?? [])]
+    // Card styling only applies from sm up; phones get a plain form.
+    for (const unprefixed of [
+      "rounded-2xl",
+      "border",
+      "bg-card",
+      "text-card-foreground",
+      "shadow-sm",
+      "p-6",
+    ]) {
+      expect(classes).not.toContain(unprefixed)
+    }
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "sm:rounded-2xl",
+        "sm:border",
+        "sm:bg-card",
+        "sm:shadow-sm",
+        "sm:p-6",
+        "md:p-10",
+      ]),
+    )
   })
 })
