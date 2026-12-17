@@ -5538,6 +5538,7 @@ export type PopupPublic = {
     checkout_mode?: CheckoutMode;
     takes_applications?: boolean;
     sells_directly?: boolean;
+    visible_in_portal?: boolean;
     start_date?: (string | null);
     end_date?: (string | null);
     timezone?: (string | null);
@@ -6968,6 +6969,9 @@ export type TemplateVariable = {
 };
 
 export type TenantAnonymousPublic = {
+    theme_config?: ({
+    [key: string]: unknown;
+} | null);
     name: string;
     slug: string;
     deleted?: boolean;
@@ -7020,6 +7024,9 @@ export type TenantCredentialResponse = {
 };
 
 export type TenantPublic = {
+    theme_config?: ({
+    [key: string]: unknown;
+} | null);
     name: string;
     slug: string;
     deleted?: boolean;
@@ -7062,6 +7069,9 @@ export type TenantSmtpTestResponse = {
 };
 
 export type TenantUpdate = {
+    theme_config?: ({
+    [key: string]: unknown;
+} | null);
     name?: (string | null);
     sender_email?: (string | null);
     sender_name?: (string | null);
@@ -7085,6 +7095,31 @@ export type TenantUpdate = {
     smtp_password?: (string | null);
     smtp_tls?: (boolean | null);
     smtp_ssl?: (boolean | null);
+};
+
+export type ThemeDraftUpdate = {
+    theme_config: ({
+    [key: string]: unknown;
+} | null);
+};
+
+export type ThemeStateResponse = {
+    published: ({
+    [key: string]: unknown;
+} | null);
+    draft: ({
+    [key: string]: unknown;
+} | null);
+    inherited: ({
+    [key: string]: unknown;
+} | null);
+    effective_published: ({
+    [key: string]: unknown;
+} | null);
+    effective_draft: ({
+    [key: string]: unknown;
+} | null);
+    has_unpublished_changes: boolean;
 };
 
 /**
@@ -10925,6 +10960,35 @@ export type PopupsGetPortalPopupData = {
 
 export type PopupsGetPortalPopupResponse = (PopupPublic);
 
+export type PopupsGetPopupThemeData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type PopupsGetPopupThemeResponse = (ThemeStateResponse);
+
+export type PopupsSavePopupThemeDraftData = {
+    popupId: string;
+    requestBody: ThemeDraftUpdate;
+    xTenantId?: (string | null);
+};
+
+export type PopupsSavePopupThemeDraftResponse = (ThemeStateResponse);
+
+export type PopupsDiscardPopupThemeDraftData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type PopupsDiscardPopupThemeDraftResponse = (ThemeStateResponse);
+
+export type PopupsPublishPopupThemeData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type PopupsPublishPopupThemeResponse = (ThemeStateResponse);
+
 export type PortalResolveGroupSlugData = {
     popupId: string;
     slug: string;
@@ -11150,6 +11214,35 @@ export type SalesFlowsDeleteSalesFlowData = {
 
 export type SalesFlowsDeleteSalesFlowResponse = (void);
 
+export type SalesFlowsGetSalesFlowThemeData = {
+    flowId: string;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsGetSalesFlowThemeResponse = (ThemeStateResponse);
+
+export type SalesFlowsSaveSalesFlowThemeDraftData = {
+    flowId: string;
+    requestBody: ThemeDraftUpdate;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsSaveSalesFlowThemeDraftResponse = (ThemeStateResponse);
+
+export type SalesFlowsDiscardSalesFlowThemeDraftData = {
+    flowId: string;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsDiscardSalesFlowThemeDraftResponse = (ThemeStateResponse);
+
+export type SalesFlowsPublishSalesFlowThemeData = {
+    flowId: string;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsPublishSalesFlowThemeResponse = (ThemeStateResponse);
+
 export type SavedViewsListSavedViewsData = {
     entity: string;
     popupId: string;
@@ -11370,6 +11463,31 @@ export type TenantsDeleteCredentialsData = {
 };
 
 export type TenantsDeleteCredentialsResponse = (void);
+
+export type TenantsGetTenantThemeData = {
+    tenantId: string;
+};
+
+export type TenantsGetTenantThemeResponse = (ThemeStateResponse);
+
+export type TenantsSaveTenantThemeDraftData = {
+    requestBody: ThemeDraftUpdate;
+    tenantId: string;
+};
+
+export type TenantsSaveTenantThemeDraftResponse = (ThemeStateResponse);
+
+export type TenantsDiscardTenantThemeDraftData = {
+    tenantId: string;
+};
+
+export type TenantsDiscardTenantThemeDraftResponse = (ThemeStateResponse);
+
+export type TenantsPublishTenantThemeData = {
+    tenantId: string;
+};
+
+export type TenantsPublishTenantThemeResponse = (ThemeStateResponse);
 
 export type ThirdPartyAppsGetAvailableScopesResponse = (AvailableScopes);
 

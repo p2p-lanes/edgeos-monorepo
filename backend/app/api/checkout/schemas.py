@@ -132,10 +132,7 @@ class CheckoutRuntimeResponse(BaseModel):
     # sending them down the anonymous path would create a second, unlinked
     # purchase (sdd/sales-flows-rediseno).
     flow_type: str | None = None
-    # How THIS flow's checkout looks (sdd/sales-flows-rediseno). Separate
-    # from `popup.theme_config`, which still dresses the gathering's own
-    # pages: outside checkout no flow is in scope, so there is nothing to
-    # read it from. Two surfaces, two owners — not a fallback chain.
+    # Effective published theme, including tenant and popup defaults.
     theme_config: dict[str, Any] | None = None
 
 
