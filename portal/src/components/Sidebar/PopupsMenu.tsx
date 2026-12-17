@@ -87,6 +87,9 @@ const PopupsMenu = () => {
                           alt={city.name ?? "Popup icon"}
                           fill
                           sizes="48px"
+                          // Above the fold on every portal page; lazy loading
+                          // made it the page's late Largest Contentful Paint.
+                          loading="eager"
                           className="rounded-lg object-cover"
                           {...imageOptimization(city.icon_url)}
                         />
@@ -103,7 +106,10 @@ const PopupsMenu = () => {
                     </div>
                     {!isCollapsed && (
                       <div className="flex min-w-0 flex-col gap-0.5 overflow-hidden text-sm">
-                        <span className="truncate font-semibold text-sidebar-foreground">
+                        <span
+                          title={city.name ?? undefined}
+                          className="line-clamp-2 break-words font-semibold leading-snug text-sidebar-foreground"
+                        >
                           {city.name}
                         </span>
                         <span className="text-xs text-sidebar-foreground/70">

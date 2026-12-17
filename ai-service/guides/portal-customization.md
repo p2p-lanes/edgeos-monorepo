@@ -73,4 +73,5 @@ Use the preview page selector for Portal Home, Login, Application Form, Passes &
 **Gotchas:**
 - Only admins and superadmins can edit themes; operators cannot open Theme Studio edits.
 - Never use `@import` for external fonts in Custom CSS — pick Google Fonts in **Customize → Typography** instead.
+- When you style `[data-edgeos-part="nav-item"]:hover`, give the active item (`[aria-current="page"]` / `[data-active="true"]`) a selector at least as specific, for example by also listing it with `:hover`. Otherwise the hover style replaces the active one while the pointer is on the current page's item.
 - Use `color-mix(in oklab, var(--primary) 25%, transparent)` for glows and tints so custom CSS adapts automatically when brand colors change.
