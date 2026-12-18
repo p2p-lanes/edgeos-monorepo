@@ -56,7 +56,7 @@ export function MobilePopupSwitcher({
               alt=""
               width={20}
               height={20}
-              className="rounded"
+              className="size-5 shrink-0 rounded object-contain"
               {...imageOptimization(city.icon_url)}
             />
           ) : null}
