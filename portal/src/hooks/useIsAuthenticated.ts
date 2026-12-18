@@ -1,6 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
+import { readAuthToken } from "@/lib/auth-session"
 
 function subscribe(callback: () => void) {
   window.addEventListener("auth-change", callback)
@@ -21,6 +22,15 @@ function getServerSnapshot() {
 
 export function useIsAuthenticated(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+}
+
+function getServerToken() {
+  return null
+}
+
+/** The stored token, updated on `auth-change` here and on writes in other tabs. */
+export function useAuthToken(): string | null {
+  return useSyncExternalStore(subscribe, readAuthToken, getServerToken)
 }
 
 export function dispatchAuthChange() {

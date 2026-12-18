@@ -1,4 +1,5 @@
 import { OpenAPI } from "@/client"
+import { readAuthToken, rememberRequestToken } from "@/lib/auth-session"
 import { resolveRequestLanguage } from "@/lib/language-storage"
 
 if (!process.env.NEXT_PUBLIC_API_URL) {
@@ -7,11 +8,11 @@ if (!process.env.NEXT_PUBLIC_API_URL) {
 
 OpenAPI.BASE = process.env.NEXT_PUBLIC_API_URL
 
-OpenAPI.TOKEN = async () => {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem("token") ?? ""
-  }
-  return ""
+OpenAPI.TOKEN = async (request) => {
+  const token = readAuthToken()
+  // Lets the 401 handler tell this session's failures from late ones.
+  rememberRequestToken(request, token)
+  return token ?? ""
 }
 
 OpenAPI.interceptors.request.use((config) => {

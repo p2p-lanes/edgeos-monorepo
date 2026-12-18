@@ -1,6 +1,8 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { StrictMode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "@/client"
+import { rememberRequestToken } from "@/lib/auth-session"
 import { ThirdPartyAppLaunch } from "./ThirdPartyAppLaunch"
 
 const mocks = vi.hoisted(() => ({
@@ -40,7 +42,10 @@ beforeEach(() => {
   mocks.launch.mockRejectedValue(new Error("Unavailable"))
   mocks.issue.mockRejectedValue(new Error("Invalid transaction"))
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe("third-party app launch", () => {
   it("only loads launch metadata and shows a recoverable error", async () => {
@@ -78,5 +83,27 @@ describe("third-party app launch", () => {
     await waitFor(() => expect(mocks.issue).toHaveBeenCalledTimes(1))
     await screen.findByRole("heading", { name: "Could not open the app" })
     expect(mocks.issue).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    ["keeps a newer session on a late 401 from an older one", "a", "b"],
+    ["signs out the current session on its own 401", "b", null],
+  ])("%s", async (_, sentWith, expectedToken) => {
+    const reload = vi.fn()
+    vi.stubGlobal("location", { ...window.location, reload })
+    localStorage.setItem("token", "b")
+    const request = { method: "GET" as const, url: "/sso" }
+    rememberRequestToken(request, sentWith)
+    mocks.launch.mockRejectedValue(
+      new ApiError(
+        request,
+        { url: "/sso", ok: false, status: 401, statusText: "", body: {} },
+        "Unauthorized",
+      ),
+    )
+
+    render(<ThirdPartyAppLaunch />)
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(localStorage.getItem("token")).toBe(expectedToken)
   })
 })
