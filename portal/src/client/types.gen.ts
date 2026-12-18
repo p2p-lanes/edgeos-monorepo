@@ -7262,6 +7262,15 @@ export type TicketingStepPublic = {
     emoji?: (string | null);
 };
 
+/**
+ * The new order of every step of one sales flow.
+ */
+export type TicketingStepReorderRequest = {
+    popup_id: string;
+    sales_flow_id: string;
+    step_ids: Array<(string)>;
+};
+
 export type TicketingStepUpdate = {
     allow_response_editing?: (boolean | null);
     response_edit_deadline?: (string | null);
@@ -11526,6 +11535,13 @@ export type TicketingStepsCreateTicketingStepData = {
 };
 
 export type TicketingStepsCreateTicketingStepResponse = (TicketingStepPublic);
+
+export type TicketingStepsReorderTicketingStepsData = {
+    requestBody: TicketingStepReorderRequest;
+    xTenantId?: (string | null);
+};
+
+export type TicketingStepsReorderTicketingStepsResponse = (ListModel_TicketingStepPublic_);
 
 export type TicketingStepsGetTicketingStepData = {
     stepId: string;

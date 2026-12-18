@@ -36361,6 +36361,33 @@ export const TicketingStepPublicSchema = {
     title: 'TicketingStepPublic'
 } as const;
 
+export const TicketingStepReorderRequestSchema = {
+    properties: {
+        popup_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Popup Id'
+        },
+        sales_flow_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Sales Flow Id'
+        },
+        step_ids: {
+            items: {
+                type: 'string',
+                format: 'uuid'
+            },
+            type: 'array',
+            title: 'Step Ids'
+        }
+    },
+    type: 'object',
+    required: ['popup_id', 'sales_flow_id', 'step_ids'],
+    title: 'TicketingStepReorderRequest',
+    description: 'The new order of every step of one sales flow.'
+} as const;
+
 export const TicketingStepUpdateSchema = {
     properties: {
         allow_response_editing: {

@@ -14,14 +14,23 @@ vi.mock("./CartFooter", () => ({
   default: ({
     nextSectionLabel,
     onContinue,
+    onPay,
+    isLastSection,
   }: {
     nextSectionLabel?: string
     onContinue?: () => void
-  }) => (
-    <button type="button" onClick={onContinue}>
-      {nextSectionLabel}
-    </button>
-  ),
+    onPay?: () => void
+    isLastSection?: boolean
+  }) =>
+    isLastSection ? (
+      <button type="button" onClick={onPay}>
+        pay
+      </button>
+    ) : (
+      <button type="button" onClick={onContinue}>
+        {nextSectionLabel}
+      </button>
+    ),
 }))
 vi.mock("./CartItemList", () => ({ default: () => null }))
 
@@ -42,23 +51,21 @@ describe("configured checkout labels", () => {
   })
 })
 
-describe("review before informational sections", () => {
+describe("Review & Confirm as the last section", () => {
   const sections = [
+    { id: "intro", label: "Gallery" },
     { id: "passes", label: "The Stays" },
     { id: "buyer", label: "Your details" },
     { id: "confirm", label: "Review & Confirm" },
-    { id: "gallery", label: "Gallery" },
-    { id: "faqs", label: "Frequently Asked Questions" },
-    { id: "partners", label: "Partners" },
   ]
 
   it.each([
-    "gallery",
-    "faqs",
-    "partners",
-  ])("returns from %s to Review without submitting payment", (activeSection) => {
-    const onGoToConfirm = vi.fn()
+    ["intro", "The Stays"],
+    ["passes", "Your details"],
+    ["buyer", "Review & Confirm"],
+  ])("continues forward from %s to %s", (activeSection, nextLabel) => {
     const onGoToNextSection = vi.fn()
+    const onGoToConfirm = vi.fn()
     const onPay = vi.fn()
     render(
       <SnapFooter
@@ -70,26 +77,26 @@ describe("review before informational sections", () => {
         onPay={onPay}
       />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "Review & Confirm" }))
-    expect(onGoToConfirm).toHaveBeenCalledTimes(1)
-    expect(onGoToNextSection).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: nextLabel }))
+    expect(onGoToNextSection).toHaveBeenCalledTimes(1)
+    expect(onGoToConfirm).not.toHaveBeenCalled()
     expect(onPay).not.toHaveBeenCalled()
   })
 
-  it("continues forward through purchase options before Review", () => {
+  it("shows the pay action on Review & Confirm", () => {
+    const onPay = vi.fn()
     const onGoToNextSection = vi.fn()
-    const onGoToConfirm = vi.fn()
     render(
       <SnapFooter
         footerDesign="pill"
-        activeSection="passes"
+        activeSection="confirm"
         sections={sections}
-        onGoToConfirm={onGoToConfirm}
         onGoToNextSection={onGoToNextSection}
+        onPay={onPay}
       />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "Your details" }))
-    expect(onGoToNextSection).toHaveBeenCalledTimes(1)
-    expect(onGoToConfirm).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "pay" }))
+    expect(onPay).toHaveBeenCalledTimes(1)
+    expect(onGoToNextSection).not.toHaveBeenCalled()
   })
 })

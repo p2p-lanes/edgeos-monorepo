@@ -1,16 +1,14 @@
 import {
   closestCenter,
   DndContext,
-  type DragEndEvent,
   PointerSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core"
-import { arrayMove } from "@dnd-kit/sortable"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Loader2 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import {
   PopupsService,
@@ -24,14 +22,14 @@ import { NewStepPanel } from "@/components/ticketing-step-builder/NewStepPanel"
 import { StepCanvas } from "@/components/ticketing-step-builder/StepCanvas"
 import { StepDetailPanel } from "@/components/ticketing-step-builder/StepDetailPanel"
 import { StepPreviewDialog } from "@/components/ticketing-step-builder/step-preview/StepPreviewDialog"
+import { sortSteps } from "@/components/ticketing-step-builder/stepOrder"
 import { TicketingStepsHeader } from "@/components/ticketing-step-builder/TicketingStepsHeader"
+import { useStepReorder } from "@/components/ticketing-step-builder/useStepReorder"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import useAuth from "@/hooks/useAuth"
-import useCustomToast from "@/hooks/useCustomToast"
 import { rememberFlow, useFlowScope } from "@/hooks/useFlowScope"
-import { createErrorHandler } from "@/utils"
 
 interface TicketingStepsSearch {
   step?: string
@@ -76,13 +74,10 @@ function TicketingStepsPage() {
 }
 
 function TicketingStepsContent({ popupId }: { popupId: string }) {
-  const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { step, flow: flowParam } = Route.useSearch()
-  const { showErrorToast } = useCustomToast()
 
   const [adding, setAdding] = useState(false)
-  const [displayOrder, setDisplayOrder] = useState<string[]>([])
   const [previewOpen, setPreviewOpen] = useState(false)
   // The step currently open in the editor, unsaved changes included, so the
   // preview can show work that is not saved yet. Only collected while the
@@ -130,61 +125,20 @@ function TicketingStepsContent({ popupId }: { popupId: string }) {
     enabled: !!activeFlowId,
   })
 
-  const steps = useMemo(() => {
-    if (!stepsData?.results) return []
-    return [...stepsData.results].sort(
-      (a, b) => (a.order ?? 0) - (b.order ?? 0),
-    )
-  }, [stepsData])
+  const steps = useMemo(
+    () => (stepsData?.results ? sortSteps(stepsData.results) : []),
+    [stepsData],
+  )
 
-  useEffect(() => {
-    setDisplayOrder(steps.map((s) => s.id))
-  }, [steps])
-
-  const orderedSteps = useMemo(() => {
-    if (!displayOrder.length) return steps
-    return displayOrder
-      .map((id) => steps.find((s) => s.id === id))
-      .filter(Boolean) as TicketingStepPublic[]
-  }, [steps, displayOrder])
+  const { orderedSteps, handleDragEnd, isSaving } = useStepReorder({
+    popupId,
+    salesFlowId: activeFlowId,
+    steps,
+  })
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   )
-
-  const updateStepMutation = useMutation({
-    mutationFn: (data: { stepId: string; order: number }) =>
-      TicketingStepsService.updateTicketingStep({
-        stepId: data.stepId,
-        requestBody: { order: data.order },
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["ticketing-steps"] })
-    },
-    onError: createErrorHandler(showErrorToast),
-  })
-
-  const persistStepOrder = (orderedIds: string[]) => {
-    const previousOrder = steps.map((s) => s.id)
-    orderedIds.forEach((stepId, index) => {
-      if (previousOrder[index] !== stepId) {
-        updateStepMutation.mutate({ stepId, order: index })
-      }
-    })
-  }
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event
-    if (!over || active.id === over.id) return
-
-    const oldIndex = displayOrder.indexOf(String(active.id))
-    const newIndex = displayOrder.indexOf(String(over.id))
-    if (oldIndex === -1 || newIndex === -1) return
-
-    const newOrder = arrayMove(displayOrder, oldIndex, newIndex)
-    setDisplayOrder(newOrder)
-    persistStepOrder(newOrder)
-  }
 
   const selectStep = (id: string) => {
     setAdding(false)
@@ -285,8 +239,7 @@ function TicketingStepsContent({ popupId }: { popupId: string }) {
             <NewStepPanel
               popupId={popupId}
               salesFlowId={activeFlowId}
-              nextOrder={orderedSteps.length}
-              confirmStepId={steps.find((s) => s.step_type === "confirm")?.id}
+              steps={orderedSteps}
               onCreated={(id) => selectStep(id)}
               onCancel={clearSelection}
             />
@@ -320,7 +273,7 @@ function TicketingStepsContent({ popupId }: { popupId: string }) {
         />
       )}
 
-      {updateStepMutation.isPending && (
+      {isSaving && (
         <div className="fixed bottom-4 right-[calc(1rem+var(--ai-panel-width,0px))] flex items-center gap-2 rounded-lg border bg-background px-3 py-2 shadow-lg text-sm text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           Saving...

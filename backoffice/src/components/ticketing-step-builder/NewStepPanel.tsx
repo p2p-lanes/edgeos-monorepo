@@ -1,7 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useState } from "react"
 
-import { ProductsService, TicketingStepsService } from "@/client"
+import {
+  ApiError,
+  ProductsService,
+  type TicketingStepPublic,
+  TicketingStepsService,
+} from "@/client"
 import { TemplatePicker } from "@/components/ticketing-step-builder/TemplatePicker"
 import { Button } from "@/components/ui/button"
 import {
@@ -24,6 +34,8 @@ import {
 import useCustomToast from "@/hooks/useCustomToast"
 import { createErrorHandler } from "@/utils"
 import { CONTENT_ONLY_TEMPLATES, TEMPLATE_DEFINITIONS } from "./constants"
+import { insertBeforeConfirm, isConfirmStep, sortSteps } from "./stepOrder"
+import { stepReorderMutationKey } from "./useStepReorder"
 
 function toKebabCase(str: string): string {
   return str
@@ -37,8 +49,9 @@ interface NewStepPanelProps {
   /** The flow this step is created into. Required: a step always belongs to
    * exactly one flow (sdd/sales-flows-rediseno slice 2). */
   salesFlowId: string
-  nextOrder: number
-  confirmStepId?: string
+  /** The flow's steps as the list shows them. The new step goes right
+   * before its Review & Confirm step (or last, when there is none). */
+  steps: TicketingStepPublic[]
   onCreated: (stepId: string) => void
   onCancel: () => void
 }
@@ -46,8 +59,7 @@ interface NewStepPanelProps {
 export function NewStepPanel({
   popupId,
   salesFlowId,
-  nextOrder,
-  confirmStepId,
+  steps,
   onCreated,
   onCancel,
 }: NewStepPanelProps) {
@@ -82,8 +94,16 @@ export function NewStepPanel({
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      // Insert before confirm: use confirmStep's current order, then bump confirm
-      const insertOrder = confirmStepId ? nextOrder - 1 : nextOrder
+      // A new step goes right before Review & Confirm, which is always
+      // the last step.
+      // Sharing confirm's `order` already places it there (a confirm step
+      // sorts after any other step with the same order), so the create alone
+      // is valid; the reorder below only compacts the numbering.
+      const ordered = sortSteps(steps)
+      const confirmStep = ordered.find(isConfirmStep)
+      const insertOrder = confirmStep
+        ? (confirmStep.order ?? 0)
+        : Math.max(-1, ...ordered.map((s) => s.order ?? 0)) + 1
       const newStep = await TicketingStepsService.createTicketingStep({
         requestBody: {
           popup_id: popupId,
@@ -101,12 +121,30 @@ export function NewStepPanel({
           template: template || null,
         },
       })
-      // Push confirm step to the end
-      if (confirmStepId) {
-        await TicketingStepsService.updateTicketingStep({
-          stepId: confirmStepId,
-          requestBody: { order: nextOrder },
-        })
+      // Skipped while a drag is still saving: that save sets the order of
+      // every step, and compacting from this (older) list would undo it.
+      const reorderSaving =
+        queryClient.isMutating({
+          mutationKey: stepReorderMutationKey(salesFlowId),
+        }) > 0
+      if (confirmStep && !reorderSaving) {
+        try {
+          await TicketingStepsService.reorderTicketingSteps({
+            requestBody: {
+              popup_id: popupId,
+              sales_flow_id: salesFlowId,
+              step_ids: insertBeforeConfirm(ordered, newStep.id),
+            },
+          })
+        } catch (err) {
+          // The step is created, and already before Review & Confirm; only
+          // the compaction failed. A 422 means the list changed meanwhile,
+          // which the refetch below sorts out. Anything else (permissions,
+          // server error) is worth telling, without failing the creation.
+          if (!(err instanceof ApiError && err.status === 422)) {
+            createErrorHandler(showErrorToast)(err as ApiError)
+          }
+        }
       }
       return newStep
     },
@@ -118,8 +156,14 @@ export function NewStepPanel({
     onError: createErrorHandler(showErrorToast),
   })
 
+  // A drag still saving may move Review & Confirm; creating from the list
+  // shown now could then land the new step after it. Wait for the save.
+  const reorderSaving =
+    useIsMutating({ mutationKey: stepReorderMutationKey(salesFlowId) }) > 0
   const canSubmit =
-    title.trim().length > 0 && effectiveStepType.trim().length > 0
+    title.trim().length > 0 &&
+    effectiveStepType.trim().length > 0 &&
+    !reorderSaving
 
   return (
     <Card className="max-w-2xl">

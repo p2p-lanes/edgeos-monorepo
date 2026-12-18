@@ -7,12 +7,14 @@ from sqlmodel import col, select
 from app.api.shared.enums import UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.ticketing_step import crud
+from app.api.ticketing_step.ordering import place_new_step, validate_flow_with_changes
 from app.api.ticketing_step.schemas import (
     CopyStepsToFlowRequest,
     CopyStepsToFlowResponse,
     ResponseEditingSettings,
     TicketingStepCreate,
     TicketingStepPublic,
+    TicketingStepReorderRequest,
     TicketingStepUpdate,
     validate_template_config,
 )
@@ -98,6 +100,28 @@ def list_ticketing_steps(
     return ListModel[TicketingStepPublic](
         results=[TicketingStepPublic.model_validate(s) for s in steps],
         paging=Paging(offset=skip, limit=limit, total=total),
+    )
+
+
+@router.post("/reorder", response_model=ListModel[TicketingStepPublic])
+def reorder_ticketing_steps(
+    body: TicketingStepReorderRequest,
+    db: AdminOrApiKeySession_TicketingStepsWrite,
+    _current_user: AdminOrApiKey_TicketingStepsWrite,
+) -> ListModel[TicketingStepPublic]:
+    """Reorder every step of one sales flow atomically.
+
+    `step_ids` lists each of the flow's steps exactly once, in the new
+    order; step `step_ids[i]` gets `order = i`. Only the final order is
+    validated, so a drag that passes through an invalid intermediate state
+    (which one-step-at-a-time PATCHes would) is accepted when it lands on a
+    valid one.
+    """
+    flow = _get_flow_or_404(db, body.popup_id, body.sales_flow_id)
+    steps = crud.ticketing_steps_crud.reorder_flow(db, flow.id, body.step_ids)
+    return ListModel[TicketingStepPublic](
+        results=[TicketingStepPublic.model_validate(s) for s in steps],
+        paging=Paging(offset=0, limit=len(steps), total=len(steps)),
     )
 
 
@@ -358,6 +382,9 @@ def create_ticketing_step(
     from app.api.ticketing_step.models import TicketingSteps
 
     step = TicketingSteps(**step_data)
+    # Review & Confirm stays last: a step that would land after it (an append
+    # with max+1) is placed right before it, renumbering the flow.
+    place_new_step(db, step)
 
     db.add(step)
     db.commit()
@@ -462,6 +489,15 @@ def update_ticketing_step(
     if step_in.watermark is not None:
         step_in.watermark = run_async(
             _svc.ingest_url, step_in.watermark, step.tenant_id
+        )
+
+    # Review & Confirm must stay the last step. Validated on the flow as it
+    # would be after this PATCH, with the flow's rows locked (after image
+    # ingestion, so no lock is held across network calls). Only `order`
+    # changes where a step sits.
+    if "order" in step_in.model_fields_set and step_in.order is not None:
+        validate_flow_with_changes(
+            db, step.sales_flow_id, changes={step.id: {"order": step_in.order}}
         )
 
     updated = crud.ticketing_steps_crud.update(db, step, step_in)
