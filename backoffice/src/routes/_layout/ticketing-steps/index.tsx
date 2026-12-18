@@ -120,7 +120,9 @@ function TicketingStepsContent({ popupId }: { popupId: string }) {
       TicketingStepsService.listTicketingSteps({
         popupId,
         salesFlowId: activeFlowId,
-        limit: 1000,
+        // A flow has at most 100 steps (enforced by the backend), so this is
+        // always the whole flow, which the reorder endpoint requires.
+        limit: 100,
       }),
     enabled: !!activeFlowId,
   })

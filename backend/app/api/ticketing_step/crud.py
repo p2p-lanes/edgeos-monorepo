@@ -11,6 +11,7 @@ from app.api.ticketing_step.ordering import (
     STEP_ORDER_BY,
     lock_flow_steps,
     validate_confirm_step_last,
+    validate_step_count,
 )
 from app.api.ticketing_step.schemas import (
     TicketingStepCreate,
@@ -137,9 +138,10 @@ class TicketingStepsCRUD(
         REPLACES rather than appends — matching what the create screen
         promises when it offers to start from another flow.
         """
-        source, _ = self.find_by_flow(session, source_flow_id, limit=1000)
+        source, total = self.find_by_flow(session, source_flow_id, limit=1000)
         # The copy keeps each step's order, so it is valid exactly when the
         # source is. Checked before the target's steps are touched.
+        validate_step_count(total)
         validate_confirm_step_last(source)
 
         # Held until the commit, so a step created on the target meanwhile

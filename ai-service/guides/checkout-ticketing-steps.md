@@ -29,3 +29,4 @@ roles: operator
 - A product shows only if it is "Active", in a step's category, inside its sale window and in stock.
 - Delete a step with the trash icon ("Step deleted").
 - "Review & Confirm" is where the buyer pays, so it is always the last step of a flow. Every other step, any template (including Hero, FAQs, Rich Text / Banner), switched on or off, comes before it. If a save is refused for this, the message is "Review & Confirm must be the last step. Move '<step>' before Review & Confirm."
+- A sales flow can have at most 100 steps. Adding one more is refused with "A sales flow can have at most 100 steps."

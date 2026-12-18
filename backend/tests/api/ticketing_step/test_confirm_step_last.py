@@ -21,6 +21,7 @@ from app.api.ticketing_step.constants import DEFAULT_TICKETING_STEPS
 from app.api.ticketing_step.crud import ticketing_steps_crud
 from app.api.ticketing_step.models import TicketingSteps
 from app.api.ticketing_step.ordering import (
+    MAX_STEPS_PER_FLOW,
     StepView,
     confirm_last_order,
     find_step_after_confirm,
@@ -95,6 +96,34 @@ def _make_step(
     db.commit()
     db.refresh(step)
     return step
+
+
+def _fill(db: Session, flow: SalesFlows, count: int) -> None:
+    """Give `flow` `count` steps ending in Review & Confirm, in one commit."""
+    for index in range(count - 1):
+        db.add(
+            TicketingSteps(
+                tenant_id=flow.tenant_id,
+                popup_id=flow.popup_id,
+                sales_flow_id=flow.id,
+                step_type=f"info-{index}",
+                title=f"Info {index}",
+                order=index,
+                template="rich-text",
+            )
+        )
+    db.add(
+        TicketingSteps(
+            tenant_id=flow.tenant_id,
+            popup_id=flow.popup_id,
+            sales_flow_id=flow.id,
+            step_type="confirm",
+            title="Review",
+            order=count - 1,
+            protected=True,
+        )
+    )
+    db.commit()
 
 
 def _rows(db: Session, flow: SalesFlows) -> list[tuple[str, int]]:
@@ -296,6 +325,38 @@ class TestCreate:
         )
         assert response.status_code == 404
         assert _rows(db, flow_a) == [("Review", 0)]
+
+    def test_flow_at_the_step_cap_rejects_another_step(
+        self, client: TestClient, db: Session, flow_a, admin_token_tenant_a
+    ) -> None:
+        _fill(db, flow_a, MAX_STEPS_PER_FLOW)
+        response = self._create(
+            client,
+            admin_token_tenant_a,
+            flow_a,
+            step_type="faqs",
+            template="faqs",
+            order=MAX_STEPS_PER_FLOW,
+        )
+        assert response.status_code == 422
+        assert f"at most {MAX_STEPS_PER_FLOW} steps" in response.json()["detail"]
+        assert len(_rows(db, flow_a)) == MAX_STEPS_PER_FLOW
+
+    def test_flow_just_below_the_step_cap_accepts_its_last_step(
+        self, client: TestClient, db: Session, flow_a, admin_token_tenant_a
+    ) -> None:
+        _fill(db, flow_a, MAX_STEPS_PER_FLOW - 1)
+        response = self._create(
+            client,
+            admin_token_tenant_a,
+            flow_a,
+            step_type="faqs",
+            template="faqs",
+            order=MAX_STEPS_PER_FLOW,
+        )
+        assert response.status_code == 201, response.text
+        assert len(_rows(db, flow_a)) == MAX_STEPS_PER_FLOW
+        assert _order(db, flow_a)[-1] == "Review"
 
 
 # ---------------------------------------------------------------------------
@@ -548,6 +609,17 @@ class TestCopyToFlow:
     ) -> None:
         _make_step(db, flow_a, step_type="confirm", order=0)
         _make_step(db, flow_a, step_type=step_type, order=1, template=template)
+        target = _make_flow(db, db.get(Popups, flow_a.popup_id))
+        _make_step(db, target, step_type="confirm", order=0, title="Target confirm")
+        response = self._copy(client, admin_token_tenant_a, flow_a, target)
+        assert response.status_code == 422
+        assert _order(db, target) == ["Target confirm"]
+
+    def test_source_over_the_step_cap_is_rejected_and_target_untouched(
+        self, client: TestClient, db: Session, flow_a, admin_token_tenant_a
+    ) -> None:
+        # Only reachable through data written before the cap existed.
+        _fill(db, flow_a, MAX_STEPS_PER_FLOW + 1)
         target = _make_flow(db, db.get(Popups, flow_a.popup_id))
         _make_step(db, target, step_type="confirm", order=0, title="Target confirm")
         response = self._copy(client, admin_token_tenant_a, flow_a, target)

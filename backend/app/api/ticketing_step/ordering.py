@@ -35,6 +35,11 @@ from app.api.ticketing_step.models import TicketingSteps
 
 CONFIRM_STEP_TYPE = "confirm"
 
+# Most steps a sales flow may have. Real flows have a handful; the cap keeps
+# every read of a flow's steps (the builder, checkout, copy-to-flow) well
+# inside the API's page limit, so none of them can be silently truncated.
+MAX_STEPS_PER_FLOW = 100
+
 # SQL counterpart of `step_sort_key`; `false` sorts before `true` in Postgres.
 STEP_ORDER_BY = (
     col(TicketingSteps.order),
@@ -181,6 +186,15 @@ def validate_flow_with_changes(
     validate_confirm_step_last(resulting)
 
 
+def validate_step_count(count: int) -> None:
+    """Raise 422 if a flow would end up with more than MAX_STEPS_PER_FLOW."""
+    if count > MAX_STEPS_PER_FLOW:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"A sales flow can have at most {MAX_STEPS_PER_FLOW} steps.",
+        )
+
+
 def place_new_step(session: Session, step: TicketingSteps) -> None:
     """Fit a step that is about to be inserted into its flow's order.
 
@@ -188,12 +202,15 @@ def place_new_step(session: Session, step: TicketingSteps) -> None:
     (typically an append with ``max(order) + 1``), it is placed right before
     it instead, and the flow's steps are renumbered 0..n-1. A new confirm
     step that would sort before existing steps ends up last the same way.
-    When the order is already valid nothing is touched.
+    When the order is already valid nothing is touched. A flow that already
+    has MAX_STEPS_PER_FLOW steps gets a 422 (checked under the same mutex, so
+    concurrent creates can't overshoot it).
 
     The caller adds `step` and commits; renumbered existing steps are part of
     the same transaction (only rows whose order changed are written).
     """
     existing = lock_flow_steps(session, step.sales_flow_id)
+    validate_step_count(len(existing) + 1)
     fixed = confirm_last_order([*existing, step])
     if fixed is None:
         return
