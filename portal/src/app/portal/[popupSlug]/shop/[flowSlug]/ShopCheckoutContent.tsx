@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next"
 import CheckoutPageClient from "@/app/checkout/[popupSlug]/CheckoutPageClient"
 import { TicketSalesComingSoon } from "@/components/checkout-flow/TicketSalesComingSoon"
 import { Loader } from "@/components/ui/Loader"
+import { useApplicationEntryFlow } from "@/hooks/useApplicationEntryFlow"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
@@ -40,10 +41,22 @@ export function ShopCheckoutContent({
   const direct = directQuery.data ?? []
   const upsale = upsaleQuery.data ?? []
   const flows = [...application, ...direct, ...upsale]
-  const canonicalSlug = resolvePortalFlowSlug(flowSlug, flows)
-  const applicationFlow = application.find(
-    (item) => item.slug === canonicalSlug,
+  const collectionsLoading =
+    applicationQuery.isLoading || directQuery.isLoading || upsaleQuery.isLoading
+  const listedSlug = resolvePortalFlowSlug(flowSlug, flows)
+  // Discovery excludes unlisted flows. Resolve an explicitly addressed
+  // application separately, retaining the server's tenant/type/status gates.
+  const needsEntry = !collectionsLoading && !listedSlug
+  const entryQuery = useApplicationEntryFlow(
+    needsEntry ? popupId : undefined,
+    flowSlug,
   )
+  const explicitEntry = needsEntry ? entryQuery.data : null
+  const canonicalSlug = listedSlug ?? explicitEntry?.slug ?? null
+  const applicationFlow =
+    application.find((item) => item.slug === canonicalSlug) ?? explicitEntry
+  const resolvingEntry = needsEntry && entryQuery.isLoading
+  const entryError = needsEntry && entryQuery.isError
   const { getRelevantApplication } = useApplication()
   const currentApplication = getRelevantApplication(applicationFlow?.id)
   const isApplicationApproved = currentApplication?.status === "accepted"
@@ -59,11 +72,14 @@ export function ShopCheckoutContent({
     applicationFlow &&
     !isApplicationApproved &&
     (primaryFlowQuery.isLoading || popupAccess.state === "loading")
-  const collectionsLoading =
-    applicationQuery.isLoading || directQuery.isLoading || upsaleQuery.isLoading
-
   useEffect(() => {
-    if (collectionsLoading || canonicalSlug === flowSlug) return
+    if (
+      collectionsLoading ||
+      resolvingEntry ||
+      entryError ||
+      canonicalSlug === flowSlug
+    )
+      return
     router.replace(
       canonicalSlug
         ? `/portal/${popupSlug}/shop/${canonicalSlug}${returnContext === "direct" ? "?return_context=direct" : ""}`
@@ -72,11 +88,24 @@ export function ShopCheckoutContent({
   }, [
     canonicalSlug,
     collectionsLoading,
+    resolvingEntry,
+    entryError,
     flowSlug,
     popupSlug,
     returnContext,
     router,
   ])
+
+  if (entryError) {
+    return (
+      <section className="mx-auto max-w-md p-6 text-center">
+        <p role="alert">{t("checkout.config_load_error")}</p>
+        <button type="button" onClick={() => void entryQuery.refetch()}>
+          {t("checkout.config_retry")}
+        </button>
+      </section>
+    )
+  }
 
   if (!canonicalSlug || (collectionsLoading && canonicalSlug !== flowSlug)) {
     return <Loader />
