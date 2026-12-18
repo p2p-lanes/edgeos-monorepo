@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import type { ApplicationPortalPublic } from "@/client"
 import { ApplicationsService, PaymentsService } from "@/client"
 import { trackGAApplicationFeePurchase } from "@/lib/google-analytics"
+import { invalidatePaymentData } from "@/lib/payment-invalidation"
 import { queryKeys } from "@/lib/query-keys"
 
 const MAX_POLL_ATTEMPTS = 20
@@ -62,14 +63,9 @@ export function useFeePaymentConfirmation(
     if (updated && updated.status !== "pending_fee") {
       setIsPolling(false)
       setPaymentConfirmed(true)
-      queryClient.invalidateQueries({ queryKey: queryKeys.applications.mine() })
-      queryClient.invalidateQueries({
-        queryKey: [
-          ...queryKeys.payments.all,
-          "application-fee-return",
-          application.id,
-        ],
-      })
+      // The fee is a payment: refresh the applications and every payments
+      // list (this screen's fee lookup included), as checkout does.
+      void invalidatePaymentData(queryClient, application.popup_id)
       toast.success(t("application.fee.confirmation_toast"))
       return
     }
@@ -78,7 +74,14 @@ export function useFeePaymentConfirmation(
       setIsPolling(false)
       toast.error(t("application.fee.confirmation_error"))
     }
-  }, [polledApps, isPolling, application.id, queryClient, t])
+  }, [
+    polledApps,
+    isPolling,
+    application.id,
+    application.popup_id,
+    queryClient,
+    t,
+  ])
 
   useEffect(() => {
     if (!isReturnFromCheckout || !feePayments) return

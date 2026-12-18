@@ -10,27 +10,38 @@ export interface HumanPaymentsQueryOptions {
 }
 
 /**
+ * Page size shared by every screen that lists a popup's payments (Payments,
+ * Passes, invoices), so they read one cache entry instead of each keeping a
+ * differently truncated copy.
+ */
+export const HUMAN_PAYMENTS_PAGE_SIZE = 100
+
+/**
  * All payments owned by the current Human for a given popup.
  *
  * Calls `GET /payments/my/popup/{popup_id}` which combines both
  * application-linked and direct-sale payments via the dual-path predicate.
+ * The page requested is part of the key.
  */
 export const humanPaymentsQueryOptions = (
   popupId: string,
   options?: HumanPaymentsQueryOptions,
 ) => {
-  const { offset = 0, limit = 50 } = options ?? {}
+  const page = {
+    skip: options?.offset ?? 0,
+    limit: options?.limit ?? HUMAN_PAYMENTS_PAGE_SIZE,
+  }
   return queryOptions({
-    queryKey: queryKeys.payments.byPopup(popupId),
+    queryKey: queryKeys.payments.byPopup(popupId, page),
     queryFn: async (): Promise<PaymentPortalPublic[]> => {
       const result = await PaymentsService.listMyPaymentsByPopup({
         popupId,
-        skip: offset,
-        limit,
+        skip: page.skip,
+        limit: page.limit,
       })
       return result.results
     },
-    // Checkout and the payment return invalidate `payments.all`.
+    // Payment changes invalidate `payments.all` (see invalidatePaymentData).
     staleTime: staleTimes.payments,
   })
 }

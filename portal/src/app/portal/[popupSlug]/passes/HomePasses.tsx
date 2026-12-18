@@ -47,7 +47,7 @@ export default function HomePasses() {
     (access.source === "attendee" || access.source === "payment")
   const nobodyApplies = city?.takes_applications === false
   const attendeesQuery = useHumanAttendeesQuery(popupId ?? null)
-  const paymentsQuery = useHumanPaymentsQuery(popupId, { limit: 100 })
+  const paymentsQuery = useHumanPaymentsQuery(popupId)
   const applicationFlowsQuery = usePortalSalesFlows(popupId)
   const directFlowsQuery = usePortalDirectSalesFlows(popupId)
   const upsaleFlowsQuery = usePortalUpsaleFlows(popupId)

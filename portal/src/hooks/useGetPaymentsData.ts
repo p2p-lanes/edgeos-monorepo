@@ -36,7 +36,7 @@ function mapPayment(p: PaymentPortalPublic): PaymentsProps {
  *
  * Uses `GET /payments/my/popup/{popup_id}` which combines both
  * application-linked and direct-sale payments via the dual-path predicate.
- * The query is keyed by `queryKeys.payments.byPopup(popupId)`.
+ * The query is keyed by `queryKeys.payments.byPopup(popupId, page)`.
  *
  * The query is disabled when the city context is not available.
  */

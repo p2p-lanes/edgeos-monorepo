@@ -13,6 +13,7 @@ import {
   type SalesFlowCheckoutConfig,
   type TicketingStepPublic,
 } from "@/client"
+import { queryKeys } from "@/lib/query-keys"
 import { getProductStrategy } from "@/strategies/ProductStrategies"
 import { makeBareProduct, makeStep } from "@/test/factories"
 import type { AttendeePassState } from "@/types/Attendee"
@@ -46,6 +47,7 @@ const flowConfigState = vi.hoisted(() => ({
   isFetching: false,
   refetch: vi.fn(),
 }))
+const invalidateQueriesSpy = vi.hoisted(() => vi.fn())
 const passesDataSpy = vi.hoisted(() =>
   vi.fn(() => ({ products: [], loading: queryState.loading })),
 )
@@ -132,7 +134,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
     getQueryData: vi.fn(),
     setQueryData: vi.fn(),
-    invalidateQueries: vi.fn(),
+    invalidateQueries: invalidateQueriesSpy,
   }),
   useMutation: () => ({
     mutate: vi.fn(),
@@ -753,6 +755,49 @@ describe("checkoutProvider — entry-link coupons", () => {
     await waitFor(() => expect(result.current.cart.promoCodeValid).toBe(true))
     expect(result.current.cart.promoCode).toBe("FRIENDS20")
     expect(validate).toHaveBeenCalledExactlyOnceWith("FRIENDS20")
+  })
+
+  it("refreshes the payments lists once a pending payment is released", async () => {
+    cityState.current = { id: "popup-1" }
+    invalidateQueriesSpy.mockClear()
+    vi.mocked(CheckoutService.restoreFlowCart).mockResolvedValueOnce({
+      id: "cart-id",
+      restore_token: "test-proof",
+      items: {
+        lines: [],
+        recipients: [],
+        promo_code: null,
+        insurance: false,
+        current_step: null,
+      },
+    } as never)
+    vi.mocked(CheckoutService.releasePendingOpen).mockResolvedValueOnce({
+      released: true,
+    } as never)
+    renderHook(() => useCheckout(), {
+      wrapper: makeWrapper([], products, {
+        salesFlowId: "flow-friends",
+        salesFlowSlug: "friends",
+        submitMode: "open-ticketing",
+        submitPopupSlug: "festival",
+        openCartPopupSlug: "festival",
+        openCartCid: "cart-id",
+        openCartSig: "test-proof",
+        initialBuyerValues: { email: "buyer@example.com" },
+      }),
+    })
+
+    await waitFor(() =>
+      expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+        queryKey: queryKeys.payments.all,
+      }),
+    )
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+      queryKey: queryKeys.applications.mine(),
+    })
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+      queryKey: queryKeys.purchases.byPopup("popup-1"),
+    })
   })
 
   it.each([

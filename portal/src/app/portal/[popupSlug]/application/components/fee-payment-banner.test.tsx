@@ -2,8 +2,14 @@ import { renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ApplicationPortalPublic, PaymentPortalPublic } from "@/client"
 import { ApplicationsService, PaymentsService } from "@/client"
+import { humanPaymentsQueryOptions } from "@/hooks/useHumanPaymentsQuery"
 import { trackGAApplicationFeePurchase } from "@/lib/google-analytics"
-import { TestQueryProvider } from "@/test/query"
+import { queryKeys } from "@/lib/query-keys"
+import {
+  createQueryWrapper,
+  createTestQueryClient,
+  TestQueryProvider,
+} from "@/test/query"
 import { useFeePaymentConfirmation } from "./fee-payment-banner"
 
 vi.mock("@/client", () => ({
@@ -81,5 +87,34 @@ describe("useFeePaymentConfirmation GA4", () => {
       wrapper: TestQueryProvider,
     })
     expect(trackGAApplicationFeePurchase).not.toHaveBeenCalled()
+  })
+
+  it("refreshes every payments list once the fee is confirmed", async () => {
+    const client = createTestQueryClient()
+    const paymentsKey = humanPaymentsQueryOptions("popup-1").queryKey
+    client.setQueryData(paymentsKey, { results: [] } as never)
+    client.setQueryData(queryKeys.payments.byPopup("popup-1"), [])
+    vi.mocked(PaymentsService.listMyPayments).mockResolvedValue({
+      results: [],
+      paging: { offset: 0, limit: 100, total: 0 },
+    })
+
+    const { result } = renderHook(
+      () =>
+        useFeePaymentConfirmation(
+          { ...application, popup_id: "popup-1" },
+          true,
+        ),
+      { wrapper: createQueryWrapper(client) },
+    )
+
+    await waitFor(() => expect(result.current.paymentConfirmed).toBe(true))
+    await waitFor(() =>
+      expect(client.getQueryState(paymentsKey)?.isInvalidated).toBe(true),
+    )
+    expect(
+      client.getQueryState(queryKeys.payments.byPopup("popup-1"))
+        ?.isInvalidated,
+    ).toBe(true)
   })
 })

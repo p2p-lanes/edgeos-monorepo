@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
+import { queryKeys } from "@/lib/query-keys"
 import { CollaboratorsField } from "../../components/CollaboratorsField"
 import { EventScheduleFields } from "../../components/EventScheduleFields"
 import { HostDisplayField } from "../../components/HostDisplayField"
@@ -104,7 +105,7 @@ export function EditEventForm({
   const form = useEditEventForm(event)
 
   const { data: myGroupsData } = useQuery({
-    queryKey: ["my-groups-private", popupId],
+    queryKey: queryKeys.groups.privateEventOptions(popupId ?? ""),
     queryFn: () => GroupsService.listMyGroups({ limit: 100 }),
     enabled: form.visibility === "private" && !!popupId,
     staleTime: 60_000,

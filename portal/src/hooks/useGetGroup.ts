@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, GroupsService, type MyGroupWithMembers } from "@/client"
+import { invalidateMyGroups } from "@/lib/group-invalidation"
 import { queryKeys } from "@/lib/query-keys"
 
 interface UseGetGroupResult {
@@ -38,7 +39,7 @@ const useGetGroup = (groupId: string | null): UseGetGroupResult => {
     // Called after the group is edited. The person's group list carries the
     // same record (name, welcome message), so it is refreshed too.
     refetch: async () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.mine() })
+      void invalidateMyGroups(queryClient)
       await query.refetch()
     },
   }

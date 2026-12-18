@@ -57,6 +57,7 @@ import { type BuyerIdentity, buildBuyerIdentity } from "@/lib/buyerIdentity"
 import { buildFormZodSchema } from "@/lib/form-schema-builder"
 import { trackGAAddToCart, trackGAViewItem } from "@/lib/google-analytics"
 import { trackMetaAddToCart } from "@/lib/meta-pixel"
+import { invalidatePaymentData } from "@/lib/payment-invalidation"
 import { queryKeys } from "@/lib/query-keys"
 import { getProductStrategy } from "@/strategies/ProductStrategies"
 import { isPassQuantityBased } from "@/strategies/passQuantityHelper"
@@ -1110,11 +1111,9 @@ export function CheckoutProvider({
                 queryKey: queryKeys.checkout.runtime(slug, flowSlug),
               })
             }
-            // The freed hold also restores application credit; refetch the
-            // application so the visible balance matches the backend.
-            queryClient.invalidateQueries({
-              queryKey: queryKeys.applications.mine(),
-            })
+            // The freed hold also restores application credit and changes
+            // the payments list (the pending payment is gone): refresh both.
+            void invalidatePaymentData(queryClient, cityId)
           }
         })
         .catch((err: unknown) => {

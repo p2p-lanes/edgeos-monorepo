@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest"
 import type { ApplicationPortalPublic, PopupPublic } from "@/client"
 import { ApplicationsService } from "@/client"
 import { trackGAApplicationEvent } from "@/lib/google-analytics"
-import { TestQueryProvider } from "@/test/query"
+import { queryKeys } from "@/lib/query-keys"
+import {
+  createQueryWrapper,
+  createTestQueryClient,
+  TestQueryProvider,
+} from "@/test/query"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 import { useSubmitApplication } from "./use-submit-application"
 
@@ -340,5 +345,35 @@ describe("useSubmitApplication create-vs-update (rel-001 correction)", () => {
       )
       expect(mockPush).not.toHaveBeenCalled()
     })
+  })
+
+  it("refreshes the person after saving, since the application writes their profile", async () => {
+    const client = createTestQueryClient()
+    client.setQueryData(queryKeys.profile.current, { id: "human-1" })
+    client.setQueryData(queryKeys.groups.privateEventOptions("popup-1"), [])
+    const { result } = renderHook(
+      () =>
+        useSubmitApplication({
+          popup,
+          schema,
+          values: {},
+          application: {
+            id: "app-1",
+            sales_flow_id: "flow-a",
+          } as ApplicationPortalPublic,
+          validate: () => ({ isValid: true, errors: {} }),
+        }),
+      { wrapper: createQueryWrapper(client) },
+    )
+
+    await act(async () => result.current.handleDraft())
+
+    expect(client.getQueryState(queryKeys.profile.current)?.isInvalidated).toBe(
+      true,
+    )
+    expect(
+      client.getQueryState(queryKeys.groups.privateEventOptions("popup-1"))
+        ?.isInvalidated,
+    ).toBe(true)
   })
 })

@@ -41,6 +41,7 @@ import {
 import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { imageOptimization } from "@/lib/image-optimization"
 import { isPopupEnded } from "@/lib/popup-status"
+import { queryKeys } from "@/lib/query-keys"
 import { useCityProvider } from "@/providers/cityProvider"
 import { CollaboratorsField } from "../components/CollaboratorsField"
 import { EventScheduleFields } from "../components/EventScheduleFields"
@@ -228,7 +229,7 @@ function NewPortalEventForm({
   // Fetch human's groups that have enable_private_events=true, scoped to popup.
   // Only shown when visibility=private and at least one eligible group exists.
   const { data: myGroupsData } = useQuery({
-    queryKey: ["my-groups-private", popupId],
+    queryKey: queryKeys.groups.privateEventOptions(popupId ?? ""),
     queryFn: () => GroupsService.listMyGroups({ limit: 100 }),
     enabled: visibility === "private" && !!popupId,
     staleTime: 60_000,

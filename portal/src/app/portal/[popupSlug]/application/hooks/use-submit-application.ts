@@ -11,6 +11,7 @@ import { withCheckoutLocale } from "@/helpers/checkout"
 import { useApplicationFee } from "@/hooks/useApplicationFee"
 import { splitForCreate, splitForUpdate } from "@/lib/form-data-splitter"
 import { trackGAApplicationEvent } from "@/lib/google-analytics"
+import { invalidateMyGroups } from "@/lib/group-invalidation"
 import { queryKeys } from "@/lib/query-keys"
 import { useApplication } from "@/providers/applicationProvider"
 import type { ApplicationFormSchema } from "@/types/form-schema"
@@ -143,7 +144,10 @@ export function useSubmitApplication({
       const popupId = String(popup.id)
       queryClient.invalidateQueries({ queryKey: queryKeys.applications.mine() })
       // An application can carry a group, which puts the person in it.
-      queryClient.invalidateQueries({ queryKey: queryKeys.groups.mine() })
+      void invalidateMyGroups(queryClient)
+      // Saving an application (draft or submit) also writes the person's
+      // profile fields on the backend.
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile.current })
       queryClient.invalidateQueries({
         queryKey: queryKeys.attendees.byHumanPopup(popupId),
       })

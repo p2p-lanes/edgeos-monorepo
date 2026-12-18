@@ -29,8 +29,8 @@ import {
   trackGAPurchase,
 } from "@/lib/google-analytics"
 import { getMetaAttribution, trackMetaPurchase } from "@/lib/meta-pixel"
+import { invalidatePaymentData } from "@/lib/payment-invalidation"
 import { trackPortalTelemetry } from "@/lib/portal-telemetry"
-import { queryKeys } from "@/lib/query-keys"
 import { useTenant } from "@/providers/tenantProvider"
 import type { AttendeePassState } from "@/types/Attendee"
 import type {
@@ -475,33 +475,7 @@ export function usePaymentSubmit({
         }
         paymentCompleteRef.current = true
         clearCart()
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.applications.mine(),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.payments.all,
-          }),
-          popupId
-            ? queryClient.invalidateQueries({
-                queryKey: queryKeys.purchases.byPopup(popupId),
-              })
-            : Promise.resolve(),
-          // Defense-in-depth: the /passes view reads from the human-attendees
-          // query too (via passesProvider), which embeds products per attendee.
-          // Without this invalidation the page can render stale attendee data
-          // even after purchases.byPopup refetches.
-          popupId
-            ? queryClient.invalidateQueries({
-                queryKey: queryKeys.attendees.byHumanPopup(popupId),
-              })
-            : Promise.resolve(),
-          popupId
-            ? queryClient.invalidateQueries({
-                queryKey: queryKeys.salesFlows.portalUpsale(popupId),
-              })
-            : Promise.resolve(),
-        ])
+        await invalidatePaymentData(queryClient, popupId)
         if (popupSlug) {
           // Approved-on-create only happens when the cart was zero-amount and
           // SimpleFI was bypassed (paid flows return status=pending + a

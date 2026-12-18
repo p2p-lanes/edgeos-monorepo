@@ -53,6 +53,13 @@ const useGetProfile = (): UseGetProfileReturn => {
         (old: HumanSelfPublic | null) =>
           old ? { ...old, ...updated } : updated,
       )
+      // Applications embed the person (`application.human`), and the
+      // application form and checkout prefill from it: refresh them (the
+      // checkout's own lookup lives under the same key prefix), so a draft
+      // opened next never brings back the old values.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.applications.mine(),
+      })
     },
   })
 
