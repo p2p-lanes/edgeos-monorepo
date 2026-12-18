@@ -1,101 +1,49 @@
-import {
-  type QueryClient,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query"
-import { act, cleanup, render, screen } from "@testing-library/react"
-import { useEffect, useRef } from "react"
+import { type QueryClient, useQueryClient } from "@tanstack/react-query"
+import { act, cleanup, render } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/client"
-import {
-  dispatchAuthChange,
-  useIsAuthenticated,
-} from "@/hooks/useIsAuthenticated"
 import { readAuthToken, rememberRequestToken } from "@/lib/auth-session"
 import QueryProvider from "./queryProvider"
 
-/** Lets a response arrive after React Query has notified its readers. */
-const network = () => new Promise((resolve) => setTimeout(resolve, 20))
-
-const api = {
-  // Stands in for the person endpoint: answers for whoever the token is.
-  profile: vi.fn(async () => {
-    const name = `person-${readAuthToken()}`
-    await network()
-    return { name }
-  }),
-  popups: vi.fn(async () => {
-    await network()
-    return ["gathering"]
-  }),
-  release: vi.fn(),
-  joinGroup: vi.fn(),
-  checkoutMounts: vi.fn(),
-}
-
 let client: QueryClient
+const location = { reload: vi.fn(), assign: vi.fn(), replace: vi.fn() }
 
 function ClientProbe() {
   client = useQueryClient()
   return null
 }
 
-/** Models the checkout: actions guarded by refs to run once per mount. */
-function Checkout() {
-  const isAuthenticated = useIsAuthenticated()
-  const { data: profile } = useQuery({
-    queryKey: ["profile", "current"],
-    queryFn: api.profile,
-    enabled: isAuthenticated,
+function renderProvider(path: string) {
+  const url = new URL(path, "http://portal.test")
+  vi.stubGlobal("location", {
+    ...location,
+    pathname: url.pathname,
+    search: url.search,
+    hash: url.hash,
   })
-  const hasFiredRelease = useRef(false)
-  const hasJoinedGroup = useRef(false)
-
-  useEffect(() => {
-    api.checkoutMounts()
-  }, [])
-  useEffect(() => {
-    if (!profile || hasFiredRelease.current) return
-    hasFiredRelease.current = true
-    api.release(profile.name)
-  }, [profile])
-  useEffect(() => {
-    if (!profile || hasJoinedGroup.current) return
-    hasJoinedGroup.current = true
-    api.joinGroup(profile.name)
-  }, [profile])
-
-  return <p>{profile ? profile.name : "signed-out"}</p>
-}
-
-/**
- * Models the group/invite pages: a loader until public data has loaded. Like
- * `CityProvider`, it also re-renders when the auth state changes.
- */
-function Page() {
-  useIsAuthenticated()
-  const { isFetched } = useQuery({
-    queryKey: ["popups", "public"],
-    queryFn: api.popups,
-  })
-  if (!isFetched) return <p>loading</p>
-  return <Checkout />
-}
-
-async function renderPortal() {
   render(
     <QueryProvider>
       <ClientProbe />
-      <Page />
     </QueryProvider>,
   )
-  const token = readAuthToken()
-  await screen.findByText(token ? `person-${token}` : "signed-out")
 }
 
-/** A cached query nobody renders, e.g. payments from an earlier screen. */
-function seedOffscreenData() {
-  client.setQueryData(["payments"], ["previous-person-payment"])
+function noNavigation() {
+  expect(location.reload).not.toHaveBeenCalled()
+  expect(location.assign).not.toHaveBeenCalled()
+  expect(location.replace).not.toHaveBeenCalled()
+}
+
+/** What the browser does in this tab when another tab writes the token. */
+function anotherTabWrites(newValue: string | null) {
+  const oldValue = readAuthToken()
+  if (newValue === null) localStorage.removeItem("token")
+  else localStorage.setItem("token", newValue)
+  act(() => {
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "token", oldValue, newValue }),
+    )
+  })
 }
 
 function unauthorized(sentWith: string | null) {
@@ -108,111 +56,76 @@ function unauthorized(sentWith: string | null) {
   )
 }
 
-function tokenChangedInAnotherTab(newValue: string | null) {
-  const oldValue = readAuthToken()
-  if (newValue === null) localStorage.removeItem("token")
-  else localStorage.setItem("token", newValue)
-  window.dispatchEvent(
-    new StorageEvent("storage", { key: "token", oldValue, newValue }),
-  )
+async function failWith(error: ApiError) {
+  await act(async () => {
+    await client
+      .fetchQuery({
+        queryKey: ["fails"],
+        queryFn: async () => {
+          throw error
+        },
+      })
+      .catch(() => {})
+  })
 }
 
 beforeEach(() => {
   localStorage.clear()
-  window.history.replaceState(null, "", "/checkout/gathering")
-  for (const fn of Object.values(api)) fn.mockClear()
+  for (const fn of Object.values(location)) fn.mockClear()
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
-describe("QueryProvider when the signed-in person changes", () => {
-  it("drops the previous person's data when the token is removed in this tab", async () => {
+describe("QueryProvider when another tab changes the token", () => {
+  it("sends a private page to login when the other tab signs out", () => {
     localStorage.setItem("token", "a")
-    await renderPortal()
-    seedOffscreenData()
+    renderProvider("/portal/gathering/passes?tab=mine")
 
-    // What checkout "Change email" does.
-    act(() => {
-      localStorage.removeItem("token")
-      dispatchAuthChange()
-    })
+    anotherTabWrites(null)
 
-    await screen.findByText("signed-out")
-    expect(client.getQueryData(["profile", "current"])).toBeUndefined()
-    expect(client.getQueryData(["payments"])).toBeUndefined()
-    // Public data stays on screen: no loader, no remount.
-    expect(client.getQueryData(["popups", "public"])).toEqual(["gathering"])
-    expect(screen.queryByText("loading")).toBeNull()
-    expect(api.checkoutMounts).toHaveBeenCalledOnce()
+    expect(location.assign).toHaveBeenCalledWith(
+      "/auth?redirect=%2Fportal%2Fgathering%2Fpasses%3Ftab%3Dmine",
+    )
+    expect(location.reload).not.toHaveBeenCalled()
   })
 
-  it("refetches for the new person when another token replaces it, without remounting", async () => {
+  it("reloads a public page when the other tab signs out", () => {
     localStorage.setItem("token", "a")
-    await renderPortal()
-    seedOffscreenData()
+    renderProvider("/checkout/gathering/main")
 
-    // What inline verification does when a token was already stored.
-    act(() => {
-      localStorage.setItem("token", "b")
-      dispatchAuthChange()
-    })
+    anotherTabWrites(null)
 
-    await screen.findByText("person-b")
-    expect(client.getQueryData(["payments"])).toBeUndefined()
-    expect(screen.queryByText("loading")).toBeNull()
-    expect(api.checkoutMounts).toHaveBeenCalledOnce()
-    // The mount-time actions ran once, for the first person only.
-    expect(api.release.mock.calls).toEqual([["person-a"]])
-    expect(api.joinGroup.mock.calls).toEqual([["person-a"]])
+    expect(location.reload).toHaveBeenCalledOnce()
+    expect(location.assign).not.toHaveBeenCalled()
   })
 
-  it("keeps the cache when someone signs in from anonymous", async () => {
-    await renderPortal()
-    client.setQueryData(["popups", "detail"], { name: "gathering" })
+  it.each([
+    "/portal/gathering",
+    "/checkout/gathering/main",
+  ])("reloads %s when someone else signs in there", (path) => {
+    localStorage.setItem("token", "a")
+    renderProvider(path)
 
-    act(() => {
-      localStorage.setItem("token", "b")
-      dispatchAuthChange()
-    })
+    anotherTabWrites("b")
 
-    await screen.findByText("person-b")
-    expect(client.getQueryData(["popups", "detail"])).toEqual({
-      name: "gathering",
-    })
-    expect(api.popups).toHaveBeenCalledOnce()
-    expect(api.checkoutMounts).toHaveBeenCalledOnce()
+    expect(location.reload).toHaveBeenCalledOnce()
+    expect(location.assign).not.toHaveBeenCalled()
   })
 
-  it("resets this tab when another tab signs in as someone else", async () => {
-    localStorage.setItem("token", "a")
-    await renderPortal()
-    seedOffscreenData()
+  it("does nothing when the other tab signs in from anonymous", () => {
+    renderProvider("/checkout/gathering/main")
 
-    act(() => tokenChangedInAnotherTab("b"))
+    anotherTabWrites("b")
 
-    await screen.findByText("person-b")
-    expect(client.getQueryData(["payments"])).toBeUndefined()
-    expect(api.checkoutMounts).toHaveBeenCalledOnce()
-    expect(api.release).toHaveBeenCalledOnce()
-    expect(api.joinGroup).toHaveBeenCalledOnce()
+    noNavigation()
   })
 
-  it("drops this tab's personal data when another tab signs out", async () => {
+  it("ignores unchanged tokens and other keys", () => {
     localStorage.setItem("token", "a")
-    await renderPortal()
-    seedOffscreenData()
-
-    act(() => tokenChangedInAnotherTab(null))
-
-    await screen.findByText("signed-out")
-    expect(client.getQueryData(["payments"])).toBeUndefined()
-    expect(api.checkoutMounts).toHaveBeenCalledOnce()
-  })
-
-  it("ignores a storage event that leaves the token unchanged", async () => {
-    localStorage.setItem("token", "a")
-    await renderPortal()
-    seedOffscreenData()
+    renderProvider("/portal/gathering")
 
     act(() => {
       window.dispatchEvent(
@@ -227,66 +140,61 @@ describe("QueryProvider when the signed-in person changes", () => {
       )
     })
 
-    expect(client.getQueryData(["payments"])).toEqual([
-      "previous-person-payment",
-    ])
-    expect(api.profile).toHaveBeenCalledOnce()
+    noNavigation()
   })
 })
 
 describe("QueryProvider 401 handling", () => {
-  async function failWith(error: ApiError) {
-    await act(async () => {
-      await client
-        .fetchQuery({
-          queryKey: ["fails"],
-          queryFn: async () => {
-            throw error
-          },
-        })
-        .catch(() => {})
-    })
-  }
-
   it("ignores a late 401 for a request sent with an older token", async () => {
     localStorage.setItem("token", "b")
-    await renderPortal()
-    seedOffscreenData()
+    renderProvider("/checkout/gathering/main")
 
     await failWith(unauthorized("a"))
 
     expect(readAuthToken()).toBe("b")
-    expect(screen.getByText("person-b")).toBeTruthy()
-    expect(client.getQueryData(["payments"])).toEqual([
-      "previous-person-payment",
-    ])
+    noNavigation()
   })
 
   it("ignores a 401 for a request sent without a token", async () => {
     localStorage.setItem("token", "b")
-    await renderPortal()
-    seedOffscreenData()
+    renderProvider("/portal/gathering")
 
     await failWith(unauthorized(null))
 
     expect(readAuthToken()).toBe("b")
-    expect(client.getQueryData(["payments"])).toEqual([
-      "previous-person-payment",
-    ])
+    noNavigation()
   })
 
-  it("signs out and drops cached data on a current-session 401 on a public route", async () => {
+  it("signs out and reloads on a current-session 401 on a public route", async () => {
     localStorage.setItem("token", "a")
-    await renderPortal()
-    seedOffscreenData()
+    renderProvider("/checkout/gathering/main")
 
     await failWith(unauthorized("a"))
 
-    await screen.findByText("signed-out")
     expect(readAuthToken()).toBeNull()
-    expect(client.getQueryData(["profile", "current"])).toBeUndefined()
-    expect(client.getQueryData(["payments"])).toBeUndefined()
-    expect(window.location.pathname).toBe("/checkout/gathering")
-    expect(api.checkoutMounts).toHaveBeenCalledOnce()
+    expect(location.reload).toHaveBeenCalledOnce()
+    expect(location.replace).not.toHaveBeenCalled()
+  })
+
+  it("signs out and goes to login on a current-session 401 on a private route", async () => {
+    localStorage.setItem("token", "a")
+    renderProvider("/portal/gathering")
+
+    await failWith(unauthorized("a"))
+
+    expect(readAuthToken()).toBeNull()
+    expect(location.replace).toHaveBeenCalledWith(
+      "/auth?redirect=%2Fportal%2Fgathering",
+    )
+    expect(location.reload).not.toHaveBeenCalled()
+  })
+
+  it("does not navigate again once signed out", async () => {
+    renderProvider("/checkout/gathering/main")
+
+    // After the reload every request is anonymous.
+    await failWith(unauthorized(null))
+
+    noNavigation()
   })
 })

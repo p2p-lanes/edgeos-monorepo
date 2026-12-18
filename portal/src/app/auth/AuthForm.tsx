@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next"
 import { ApiError, AuthService } from "@/client"
 import { ButtonAnimated } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { setAuthToken } from "@/lib/auth-session"
 import { isValidEmail, isValidLoginCode } from "@/lib/auth-validation"
 import { imageOptimization } from "@/lib/image-optimization"
 import { queryKeys } from "@/lib/query-keys"
@@ -87,7 +88,7 @@ export default function AuthForm({
       code: string
     }) => {
       const result = await AuthService.humanAuthenticate({ requestBody: data })
-      localStorage.setItem("token", result.access_token)
+      setAuthToken(result.access_token)
       return result
     },
     onSuccess: () => {

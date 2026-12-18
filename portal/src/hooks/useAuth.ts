@@ -4,10 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { HumansService } from "@/client"
-import {
-  dispatchAuthChange,
-  useIsAuthenticated,
-} from "@/hooks/useIsAuthenticated"
+import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
+import { clearAuthToken } from "@/lib/auth-session"
 import { queryKeys } from "@/lib/query-keys"
 
 const useAuth = () => {
@@ -26,8 +24,7 @@ const useAuth = () => {
   })
 
   const logout = useCallback(() => {
-    localStorage.removeItem("token")
-    dispatchAuthChange()
+    clearAuthToken("notify")
     queryClient.clear()
 
     router.push("/auth")
