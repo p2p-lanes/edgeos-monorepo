@@ -327,10 +327,15 @@ ticket count, and sale time, with no buyer information.
 
 For custom receivers, verify `X-EdgeOS-Signature` (`t=<unix>,v1=<hex>`) using
 HMAC-SHA256 and the exact bytes `t + "." + raw_body`. The signing secret is
-shown only when created or rotated. Deduplicate by the `X-EdgeOS-Delivery` UUID;
-it stays stable across retries. EdgeOS retries HTTP 429, 5xx, and connection
-failures, but not ambiguous read or write failures. Delivery is best-effort;
-Redis must be available for new live sends so that replays cannot double-post.
+shown only when created or rotated. EdgeOS retries HTTP 429, 5xx, and connection
+failures, but not ambiguous read or write failures. Delivery is best-effort and
+does not require Redis.
+
+Each live event is sent once per webhook: only the request that commits the
+payment's single `pending` → `approved` transition (serialized by a row lock)
+schedules it, so provider replays and repeated approvals do not send again.
+Receivers should still deduplicate by the `X-EdgeOS-Delivery` UUID, which is
+derived from the webhook and the payment and stays stable across retries.
 
 ### Third-party refresh tokens
 
