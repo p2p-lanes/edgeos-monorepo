@@ -37,7 +37,12 @@ OpenAPI.interceptors.request.use((config) => {
   //
   // Shared with the language-dependent query keys via `resolveRequestLanguage`
   // so a cached response is always labelled with the language it was fetched in.
-  const language = resolveRequestLanguage()
+  // A request that names its language (a query keyed by language) keeps it,
+  // so its response always matches the key it is cached under.
+  const explicit = (config.headers as Record<string, unknown> | undefined)?.[
+    "Accept-Language"
+  ]
+  const language = explicit ? null : resolveRequestLanguage()
   if (language) {
     config.headers = { ...config.headers, "Accept-Language": language }
   }

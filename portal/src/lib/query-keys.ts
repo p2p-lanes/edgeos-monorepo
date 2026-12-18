@@ -1,6 +1,12 @@
 export const queryKeys = {
   popups: {
-    portal: () => ["popups", "portal"] as const,
+    // Popups are translated server-side from Accept-Language, so the request
+    // language is part of the identity: a list fetched in one language must
+    // never answer for another.
+    portal: (lang?: string | null) =>
+      ["popups", "portal", { lang: lang ?? null }] as const,
+    public: (lang?: string | null) =>
+      ["popups", "public", { lang: lang ?? null }] as const,
   },
   applications: {
     mine: () => ["applications", "mine"] as const,
@@ -27,13 +33,22 @@ export const queryKeys = {
   payments: {
     all: ["payments"] as const,
     byApp: (applicationId: string) => ["payments", applicationId] as const,
-    byPopup: (popupId: string) => ["payments", "popup", popupId] as const,
+    // Without a page: prefix of every page of the popup (for invalidation).
+    // With one: the page is part of the identity, so a short page fetched
+    // by one screen never stands in for a longer one another screen needs.
+    byPopup: (popupId: string, page?: { skip: number; limit: number }) =>
+      page
+        ? (["payments", "popup", popupId, page] as const)
+        : (["payments", "popup", popupId] as const),
   },
   humanPopupAccess: {
     byPopup: (popupId: string) => ["human-popup-access", popupId] as const,
   },
   groups: {
     mine: () => ["groups", "mine"] as const,
+    // The private-event group picker: the same endpoint, a larger page.
+    privateEventOptions: (popupId: string) =>
+      ["my-groups-private", popupId] as const,
     detail: (groupId: string) => ["groups", "detail", groupId] as const,
     public: (slug: string) => ["groups", "public", slug] as const,
   },
@@ -52,10 +67,20 @@ export const queryKeys = {
     // `salesFlowId` (sdd/sales-flows D6 URL scheme, task 9.4) is part of the
     // identity — a named flow's schema must never be served from the
     // another flow's cache entry.
-    portal: (popupId: string, salesFlowId?: string | null) =>
-      salesFlowId
-        ? (["form-schema", "portal", popupId, salesFlowId] as const)
-        : (["form-schema", "portal", popupId] as const),
+    // The schema is translated from Accept-Language, so the request language
+    // is part of the identity too. Both are labeled keys of a trailing filter
+    // object (as in `checkout.runtime`), so `portal(popupId)` alone still
+    // matches every flow/language variant for invalidation.
+    portal: (
+      popupId: string,
+      salesFlowId?: string | null,
+      lang?: string | null,
+    ) => {
+      const filter: { salesFlowId?: string; lang?: string } = {}
+      if (salesFlowId) filter.salesFlowId = salesFlowId
+      if (lang) filter.lang = lang
+      return ["form-schema", "portal", popupId, filter] as const
+    },
   },
   checkout: {
     // The runtime payload is translated server-side from Accept-Language, so

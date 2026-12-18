@@ -38,9 +38,11 @@ const CityProvider = ({
 }) => {
   const authenticatedQuery = usePopupsQuery(!isPublic)
   const publicQuery = usePublicPopupsQuery(isPublic)
-  const { data: popups = [], isFetched } = isPublic
-    ? publicQuery
-    : authenticatedQuery
+  const {
+    data: popups = [],
+    isFetched,
+    isPlaceholderData,
+  } = isPublic ? publicQuery : authenticatedQuery
   const [cityPreselected, setCityPreselected] = useState<string | null>(null)
   const [lastValidCity, setLastValidCity] = useState<PopupPublic | null>(null)
   const params = useParams()
@@ -50,7 +52,9 @@ const CityProvider = ({
   const rawSlug = params.popupSlug
   const currentSlug = Array.isArray(rawSlug) ? rawSlug[0] : rawSlug
 
-  const popupsLoaded = isFetched
+  // A language switch shows the previous list while the translated one loads:
+  // that list is loaded, so redirects and gates keep working on it.
+  const popupsLoaded = isFetched || isPlaceholderData
 
   const getValidCity = useCallback((): PopupPublic | null => {
     return popups.find((popup) => popup.slug === currentSlug) ?? null

@@ -1,9 +1,10 @@
-import { queryOptions, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { type PopupPublic, PopupsService } from "@/client"
 import { visiblePortalPopups } from "@/hooks/portalPopupList"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
+import { useRequestLanguage } from "@/hooks/useRequestLanguage"
 import { queryKeys } from "@/lib/query-keys"
 import { staleTimes } from "@/lib/query-stale-times"
 
@@ -26,31 +27,44 @@ const sortPopupsByUpcomingDate = (popups: PopupPublic[]) => {
   })
 }
 
-/** The popups the person can see. Needs only the session token. */
-export const portalPopupsQueryOptions = () =>
+/**
+ * The popups the person can see. Needs only the session token.
+ *
+ * `language` is the language the list is requested in (see
+ * `resolveRequestLanguage`): popups are translated server-side, so it is sent
+ * explicitly and is part of the key.
+ */
+export const portalPopupsQueryOptions = (language: string | null) =>
   queryOptions({
-    queryKey: queryKeys.popups.portal(),
+    queryKey: queryKeys.popups.portal(language),
     queryFn: async () => {
-      const result = await PopupsService.listPortalPopups()
+      const result = await PopupsService.listPortalPopups(
+        language ? { acceptLanguage: language } : {},
+      )
       return visiblePortalPopups(result)
     },
     // Popups are edited from the backoffice, not during a portal session.
     staleTime: staleTimes.session,
+    // A language switch keeps the current list on screen while the
+    // translated one loads, instead of emptying every popup-scoped screen.
+    placeholderData: keepPreviousData,
   })
 
 /** Authenticated query — uses HumanTenantSession (RLS-scoped) on the backend. */
 export function usePopupsQuery(enabled = true) {
   const isAuthenticated = useIsAuthenticated()
+  const language = useRequestLanguage()
   return useQuery({
-    ...portalPopupsQueryOptions(),
+    ...portalPopupsQueryOptions(language),
     enabled: enabled && isAuthenticated,
   })
 }
 
 /** Public query — uses X-Tenant-Id header, no auth required. */
 export function usePublicPopupsQuery(enabled = true) {
+  const language = useRequestLanguage()
   return useQuery({
-    queryKey: [...queryKeys.popups.portal(), "public"],
+    queryKey: queryKeys.popups.public(language),
     queryFn: async () => {
       const tenantId = localStorage.getItem("portal_tenant_id") ?? ""
       const result = await PopupsService.listPublicPopups({
@@ -59,6 +73,7 @@ export function usePublicPopupsQuery(enabled = true) {
       return sortPopupsByUpcomingDate(result)
     },
     enabled,
+    placeholderData: keepPreviousData,
   })
 }
 

@@ -10,6 +10,7 @@ import { myApplicationsQueryOptions } from "@/hooks/useGetApplications"
 import { portalPopupsQueryOptions } from "@/hooks/useGetPopups"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { portalPrimarySalesFlowQueryOptions } from "@/hooks/usePortalPrimarySalesFlow"
+import { resolveRequestLanguage } from "@/lib/language-storage"
 import { getAuthRedirectPath } from "@/lib/safe-return-to"
 
 const Authentication = ({ children }: { children: ReactNode }) => {
@@ -29,7 +30,9 @@ const Authentication = ({ children }: { children: ReactNode }) => {
   // before: the 401 sends the visitor to the login page.
   useEffect(() => {
     if (!hasToken) return
-    void queryClient.prefetchQuery(portalPopupsQueryOptions())
+    void queryClient.prefetchQuery(
+      portalPopupsQueryOptions(resolveRequestLanguage()),
+    )
     void queryClient.prefetchQuery(myApplicationsQueryOptions())
     void queryClient.prefetchQuery(myGroupsQueryOptions())
     if (popupSlug) {
