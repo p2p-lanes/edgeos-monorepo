@@ -1,7 +1,8 @@
 import uuid
 from html import escape
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -10,9 +11,12 @@ from app.api.audit_log.actor import actor_from_user
 from app.api.audit_log.constants import AuditAction
 from app.api.shared.enums import CredentialType, LandingMode, UserRole
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.api.shared.theme import ThemeEditor
+from app.api.shared.theme_schemas import ThemeDraftUpdate, ThemeStateResponse
 from app.api.tenant import crud
 from app.api.tenant.credential_models import TenantCredentials
 from app.api.tenant.credential_schemas import CredentialInfo, TenantCredentialResponse
+from app.api.tenant.models import Tenants
 from app.api.tenant.schemas import (
     TenantAnonymousPublic,
     TenantCreate,
@@ -380,14 +384,8 @@ def update_tenant(
             ),
         )
 
-    # 8. Snapshot old domain and fields for cache invalidation after update
-    old_domain = tenant.custom_domain
-    old_landing_mode = tenant.landing_mode
-    old_custom_domain_active = tenant.custom_domain_active
-    old_meta_tracking_enabled = tenant.meta_tracking_enabled
-    old_meta_pixel_id = tenant.meta_pixel_id
-    old_help_enabled = tenant.help_enabled
-    old_help_email = tenant.help_email
+    # Compare the complete cached projection so new public fields are covered.
+    previous = TenantAnonymousPublic.model_validate(tenant)
 
     # CDN image ingestion: rewrite external image URLs to CDN before commit.
     # Pattern B (async hook). Fail-open: any per-URL failure keeps the original URL.
@@ -456,49 +454,11 @@ def update_tenant(
             detail="This domain is already in use",
         )
 
-    # 10. Invalidate domain cache for old and new domain values, and on field changes
-    # that affect the cached TenantPublic payload (ADR-2).
-    new_domain = updated.custom_domain
-    new_landing_mode = updated.landing_mode
-    new_custom_domain_active = updated.custom_domain_active
-    new_meta_tracking_enabled = updated.meta_tracking_enabled
-    new_meta_pixel_id = updated.meta_pixel_id
-    new_help_enabled = updated.help_enabled
-    new_help_email = updated.help_email
-
-    domains_to_invalidate: set[str] = set()
-
-    # Always invalidate old domain when domain changes
-    if old_domain and new_domain != old_domain:
-        domains_to_invalidate.add(old_domain)
-
-    # Invalidate current domain when landing_mode changes (R-T4)
-    if new_landing_mode != old_landing_mode and new_domain:
-        domains_to_invalidate.add(new_domain)
-
-    # Invalidate current domain when custom_domain_active flips (ADR-2 latent gap fix)
-    if new_custom_domain_active != old_custom_domain_active and new_domain:
-        domains_to_invalidate.add(new_domain)
-
-    # Invalidate current domain when public marketing config changes.
     if (
-        new_meta_tracking_enabled != old_meta_tracking_enabled
-        or new_meta_pixel_id != old_meta_pixel_id
-    ) and new_domain:
-        domains_to_invalidate.add(new_domain)
-
-    # Invalidate current domain when the public help-button config changes.
-    if (
-        new_help_enabled != old_help_enabled or new_help_email != old_help_email
-    ) and new_domain:
-        domains_to_invalidate.add(new_domain)
-
-    # Also invalidate new domain when domain changes (existing behavior)
-    if new_domain and new_domain != old_domain:
-        domains_to_invalidate.add(new_domain)
-
-    for d in domains_to_invalidate:
-        domain_cache.invalidate(d)
+        previous != TenantAnonymousPublic.model_validate(updated)
+        or "ga_mp_api_secret" in tenant_in.model_fields_set
+    ):
+        _invalidate_domains(updated, previous.custom_domain)
 
     return TenantPublic.model_validate(updated)
 
@@ -672,3 +632,51 @@ def delete_credentials(
         credential_types=credential_types,
     )
     db.commit()
+
+
+def _invalidate_domains(tenant: Tenants, previous_domain: str | None = None) -> None:
+    hosts = {domain for domain in (previous_domain, tenant.custom_domain) if domain}
+    if settings.PORTAL_DOMAIN:
+        # Single-label custom domains also resolve under the platform domain.
+        aliases = {tenant.slug} | {host for host in hosts if "." not in host}
+        hosts.update(f"{alias}.{settings.PORTAL_DOMAIN}" for alias in aliases)
+    for host in hosts:
+        domain_cache.invalidate(host)
+
+
+def _tenant_theme(
+    tenant_id: uuid.UUID, request: Request, user: CurrentAdmin, db: SessionDep
+) -> ThemeEditor[Tenants]:
+    if user.role != UserRole.SUPERADMIN and user.tenant_id != tenant_id:
+        raise HTTPException(status_code=403, detail="Cannot access other tenants")
+    tenant = db.get(Tenants, tenant_id, with_for_update=request.method != "GET")
+    if tenant is None or tenant.deleted:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    return ThemeEditor(db, tenant)
+
+
+TenantTheme = Annotated[ThemeEditor[Tenants], Depends(_tenant_theme)]
+
+
+@router.get("/{tenant_id}/theme")
+def get_tenant_theme(editor: TenantTheme) -> ThemeStateResponse:
+    return editor.state()
+
+
+@router.put("/{tenant_id}/theme/draft")
+def save_tenant_theme_draft(
+    body: ThemeDraftUpdate, editor: TenantTheme
+) -> ThemeStateResponse:
+    return editor.save_draft(body.theme_config)
+
+
+@router.post("/{tenant_id}/theme/publish")
+def publish_tenant_theme(editor: TenantTheme) -> ThemeStateResponse:
+    result = editor.publish()
+    _invalidate_domains(editor.owner)
+    return result
+
+
+@router.delete("/{tenant_id}/theme/draft")
+def discard_tenant_theme_draft(editor: TenantTheme) -> ThemeStateResponse:
+    return editor.save_draft(None)

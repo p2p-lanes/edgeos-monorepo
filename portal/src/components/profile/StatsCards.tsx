@@ -150,7 +150,10 @@ function ConnectionsCard({
             {title}
           </h3>
         </div>
-        <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span
+          data-edgeos-part="badge"
+          className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           {topFiveLabel}
         </span>
       </div>

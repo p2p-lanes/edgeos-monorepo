@@ -107,6 +107,7 @@ function EmailField({
       ) : null}
       <div className="relative">
         <Input
+          data-edgeos-part="input"
           id={`email-${id}`}
           type="email"
           value={value}
@@ -155,7 +156,7 @@ export function OpenTicketingBuyerForm({
   // no BaseFieldConfigs renders none of the organizer's fields at all.
   const sections = getCheckoutSchemaSections(schema, {
     includeAllSections: true,
-  })
+  }).filter((section) => section.fields.length > 0)
   const genderField = schema.base_fields.gender
   const displayGender = getDisplayGender(values, schema)
   const genderSpecifyValue = getGenderSpecifyValue(values)
@@ -188,6 +189,7 @@ export function OpenTicketingBuyerForm({
 
   return (
     <div
+      data-edgeos-part="checkout-card"
       className="rounded-2xl overflow-hidden shadow-sm border border-border"
       style={stepCardSurfaceStyle()}
     >
@@ -232,119 +234,127 @@ export function OpenTicketingBuyerForm({
         </div>
       </div>
 
-      <section className="space-y-6 px-6 py-6">
-        {sections.map((section) => (
-          <section key={section.id} className="space-y-4">
-            {/* The whole buyer step already announces itself with its own
+      {/* No fields to ask for: the hero band closes the card on its own
+          instead of trailing an empty padded body. */}
+      {sections.length > 0 && (
+        <section className="space-y-6 px-6 py-6">
+          {sections.map((section) => (
+            <section key={section.id} className="space-y-4">
+              {/* The whole buyer step already announces itself with its own
                 step title, so the personal-info sections stay unlabelled —
                 the synthetic base group and any single configured section
                 both read as one block instead of a redundant heading. */}
-            <div className="grid gap-4 md:grid-cols-2">
-              {section.fields.map(({ name, field }) => {
-                if (name === "email") {
-                  return (
-                    <EmailField
-                      key={name}
-                      label={field.label}
-                      helpText={field.help_text ?? undefined}
-                      required={field.required}
-                      value={String(values.email ?? "")}
-                      onChange={(next) => onChange("email", next)}
-                      parentError={errors.email}
-                      touched={isTouched("email")}
-                      onBlur={() => markTouched("email")}
-                    />
-                  )
-                }
-
-                if (name === "gender" && genderField) {
-                  return (
-                    <div key={name} className="space-y-4 md:col-span-2">
-                      <SelectForm
-                        label={genderField.label}
-                        id="gender"
-                        value={displayGender}
-                        onChange={(value) => {
-                          onChange("gender", value)
-                          markTouched("gender")
-                        }}
-                        error={
-                          errors.gender ??
-                          (isTouched("gender") &&
-                          invalidFieldSet.has("gender") &&
-                          !displayGender
-                            ? t("checkout.field_required", {
-                                defaultValue: "Este campo es obligatorio",
-                              })
-                            : undefined)
-                        }
-                        errorTone="warning"
-                        isRequired={genderField.required}
-                        options={(genderField.options ?? []).map((option) => ({
-                          value: option,
-                          label: option,
-                        }))}
+              <div className="grid gap-4 md:grid-cols-2">
+                {section.fields.map(({ name, field }) => {
+                  if (name === "email") {
+                    return (
+                      <EmailField
+                        key={name}
+                        label={field.label}
+                        helpText={field.help_text ?? undefined}
+                        required={field.required}
+                        value={String(values.email ?? "")}
+                        onChange={(next) => onChange("email", next)}
+                        parentError={errors.email}
+                        touched={isTouched("email")}
+                        onBlur={() => markTouched("email")}
                       />
+                    )
+                  }
 
-                      {displayGender === "Specify" ? (
-                        <InputForm
-                          label={t("form.gender_specify")}
-                          id="gender_specify"
-                          value={genderSpecifyValue}
-                          onChange={(value) =>
-                            onChange("gender_specify", value)
+                  if (name === "gender" && genderField) {
+                    return (
+                      <div key={name} className="space-y-4 md:col-span-2">
+                        <SelectForm
+                          label={genderField.label}
+                          id="gender"
+                          value={displayGender}
+                          onChange={(value) => {
+                            onChange("gender", value)
+                            markTouched("gender")
+                          }}
+                          error={
+                            errors.gender ??
+                            (isTouched("gender") &&
+                            invalidFieldSet.has("gender") &&
+                            !displayGender
+                              ? t("checkout.field_required", {
+                                  defaultValue: "Este campo es obligatorio",
+                                })
+                              : undefined)
                           }
-                          error={errors.gender_specify}
                           errorTone="warning"
-                          isRequired
-                          placeholder={t("form.gender_specify_placeholder")}
+                          isRequired={genderField.required}
+                          options={(genderField.options ?? []).map(
+                            (option) => ({
+                              value: option,
+                              label: option,
+                            }),
+                          )}
                         />
-                      ) : null}
+
+                        {displayGender === "Specify" ? (
+                          <InputForm
+                            data-edgeos-part="input"
+                            label={t("form.gender_specify")}
+                            id="gender_specify"
+                            value={genderSpecifyValue}
+                            onChange={(value) =>
+                              onChange("gender_specify", value)
+                            }
+                            error={errors.gender_specify}
+                            errorTone="warning"
+                            isRequired
+                            placeholder={t("form.gender_specify_placeholder")}
+                          />
+                        ) : null}
+                      </div>
+                    )
+                  }
+
+                  // Compute an inline error for regular fields when the
+                  // Zod schema flags them AND the user has either touched
+                  // them or the funnel has forcefully revealed errors. Falls
+                  // back to the parent's `errors[name]` (server-side / async
+                  // validation), which always wins.
+                  const touched = isTouched(name)
+                  const isInvalid = invalidFieldSet.has(name)
+                  const inlineError =
+                    errors[name] ??
+                    (touched && isInvalid && field.required
+                      ? t("checkout.field_required", {
+                          defaultValue: "Este campo es obligatorio",
+                        })
+                      : undefined)
+
+                  return (
+                    <div
+                      key={name}
+                      data-checkout-invalid={inlineError ? "true" : undefined}
+                      onBlurCapture={() => markTouched(name)}
+                      className={
+                        field.type === "textarea" ||
+                        field.type === "multiselect"
+                          ? "md:col-span-2"
+                          : ""
+                      }
+                    >
+                      <DynamicField
+                        name={name}
+                        field={field}
+                        value={values[name]}
+                        error={inlineError}
+                        errorTone="warning"
+                        onChange={onChange}
+                      />
                     </div>
                   )
-                }
-
-                // Compute an inline error for regular fields when the
-                // Zod schema flags them AND the user has either touched
-                // them or the funnel has forcefully revealed errors. Falls
-                // back to the parent's `errors[name]` (server-side / async
-                // validation), which always wins.
-                const touched = isTouched(name)
-                const isInvalid = invalidFieldSet.has(name)
-                const inlineError =
-                  errors[name] ??
-                  (touched && isInvalid && field.required
-                    ? t("checkout.field_required", {
-                        defaultValue: "Este campo es obligatorio",
-                      })
-                    : undefined)
-
-                return (
-                  <div
-                    key={name}
-                    data-checkout-invalid={inlineError ? "true" : undefined}
-                    onBlurCapture={() => markTouched(name)}
-                    className={
-                      field.type === "textarea" || field.type === "multiselect"
-                        ? "md:col-span-2"
-                        : ""
-                    }
-                  >
-                    <DynamicField
-                      name={name}
-                      field={field}
-                      value={values[name]}
-                      error={inlineError}
-                      errorTone="warning"
-                      onChange={onChange}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        ))}
-      </section>
+                })}
+              </div>
+            </section>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import HTTPException, status
 from loguru import logger
-from sqlmodel import Session, not_, select
+from sqlmodel import Session, select
 
 from app.api.auth.pending_human_models import PendingHumans
 from app.api.auth.schemas import HumanAuth
@@ -14,6 +14,7 @@ from app.api.auth.utils import (
 from app.api.human.models import Humans
 from app.api.shared.enums import HumanRating, UserRole
 from app.api.tenant.models import Tenants
+from app.api.user.crud import users_crud
 from app.api.user.models import Users
 from app.core.concurrency import run_async
 from app.core.config import settings
@@ -76,12 +77,8 @@ def login_user(
     # Rate limit by email
     check_rate_limit(f"user:{email.lower()}")
 
-    # Find user
-    statement = select(Users).where(
-        email_equals(Users.email, email),
-        not_(Users.deleted),
-    )
-    user = session.exec(statement).first()
+    # Backoffice emails are globally unique, so this is the one active user.
+    user = users_crud.get_active_by_email(session, email)
 
     if not user:
         raise HTTPException(
@@ -169,11 +166,7 @@ def authenticate_user(
     allowed_roles: set[UserRole]
     | None = None,  # if set, role must be in this set after OTP success
 ) -> Users:
-    statement = select(Users).where(
-        email_equals(Users.email, email),
-        not_(Users.deleted),
-    )
-    user = session.exec(statement).first()
+    user = users_crud.get_active_by_email(session, email)
 
     if not user:
         raise HTTPException(

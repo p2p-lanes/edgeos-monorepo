@@ -16,7 +16,7 @@ Runs as the migration user, which bypasses RLS, so every tenant's flows are
 covered in one pass.
 
 Revision ID: 2a3f6419e975
-Revises: f3a8c2d6e9b1
+Revises: b7e3f1c9a2d4
 """
 
 from collections.abc import Sequence
@@ -26,7 +26,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "2a3f6419e975"
-down_revision: str | Sequence[str] | None = "f3a8c2d6e9b1"
+down_revision: str | Sequence[str] | None = "b7e3f1c9a2d4"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

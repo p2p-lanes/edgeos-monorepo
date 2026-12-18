@@ -20,8 +20,15 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
+let tenant: { name: string; logo_url?: string | null } | null = null
+let resolvedTheme: Record<string, unknown> = {}
+
 vi.mock("@/providers/tenantProvider", () => ({
-  useTenant: () => ({ tenantId: "tenant-1", tenant: null }),
+  useTenant: () => ({ tenantId: "tenant-1", tenant }),
+}))
+
+vi.mock("@/providers/themeProvider", () => ({
+  useResolvedTheme: () => resolvedTheme,
 }))
 
 vi.mock("@/client", () => ({
@@ -45,6 +52,8 @@ function submitEmail(value: string) {
 
 describe("AuthForm", () => {
   beforeEach(() => {
+    tenant = null
+    resolvedTheme = {}
     mocks.humanLogin.mockReset()
     mocks.humanAuthenticate.mockReset()
   })
@@ -79,5 +88,59 @@ describe("AuthForm", () => {
       target: { value: "12a34" },
     })
     expect((verify as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  describe("logo", () => {
+    it("shows the theme's light logo instead of the empty placeholder", () => {
+      tenant = { name: "Edge City", logo_url: null }
+      resolvedTheme = {
+        branding: { logo_light_url: "https://cdn.example.com/light.png" },
+      }
+
+      renderWithQueryClient(<AuthForm />)
+
+      const logo = screen.getByRole("img", { name: "Edge City" })
+      expect((logo as HTMLImageElement).src).toMatch(/light\.png/)
+    })
+
+    it("uses the dark logo on dark themes", () => {
+      tenant = { name: "Edge City", logo_url: "https://cdn.example.com/t.png" }
+      resolvedTheme = {
+        colors: { mode: "dark" },
+        branding: {
+          logo_light_url: "https://cdn.example.com/light.png",
+          logo_dark_url: "https://cdn.example.com/dark.png",
+        },
+      }
+
+      renderWithQueryClient(<AuthForm />)
+
+      const logo = screen.getByRole("img", { name: "Edge City" })
+      expect((logo as HTMLImageElement).src).toMatch(/dark\.png/)
+    })
+
+    it("falls back to the organization logo", () => {
+      tenant = { name: "Edge City", logo_url: "https://cdn.example.com/t.png" }
+
+      renderWithQueryClient(<AuthForm />)
+
+      const logo = screen.getByRole("img", { name: "Edge City" })
+      expect((logo as HTMLImageElement).src).toMatch(/t\.png/)
+    })
+  })
+
+  it("marks the headline and inputs with their Custom CSS hooks", () => {
+    resolvedTheme = { branding: { login_headline: "Welcome to Goa" } }
+
+    renderWithQueryClient(<AuthForm />)
+
+    expect(
+      document.querySelector('[data-edgeos-part="page-title"]')?.textContent,
+    ).toBe("Welcome to Goa")
+    expect(
+      screen
+        .getByPlaceholderText("auth.email_placeholder")
+        .getAttribute("data-edgeos-part"),
+    ).toBe("input")
   })
 })

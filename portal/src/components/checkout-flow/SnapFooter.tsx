@@ -47,6 +47,7 @@ function StripeFooter({
       <div className="flex items-center gap-3 px-4 py-3">
         <button
           type="button"
+          data-edgeos-part="checkout-back"
           onClick={onBack}
           className="text-checkout-subtitle hover:text-checkout-title transition-colors shrink-0"
         >
@@ -75,6 +76,7 @@ function StripeFooter({
         {!isOnConfirm && cart.passes.length > 0 ? (
           <button
             type="button"
+            data-edgeos-part="checkout-cta"
             onClick={nextSectionLabel ? onGoToNextSection : onGoToConfirm}
             className="px-5 py-2 rounded-xl text-sm font-semibold bg-checkout-badge-bg text-checkout-badge-title hover:opacity-90 shrink-0"
           >
@@ -83,6 +85,7 @@ function StripeFooter({
         ) : (
           <button
             type="button"
+            data-edgeos-part="checkout-cta"
             onClick={onPay}
             disabled={!canPay}
             className={cn(
@@ -134,6 +137,7 @@ function DockFooter({
       {/* back */}
       <button
         type="button"
+        data-edgeos-part="checkout-back"
         onClick={onBack}
         className="w-12 h-12 rounded-2xl bg-checkout-card-bg/90 backdrop-blur-sm shadow-lg border border-gray-200 flex items-center justify-center hover:scale-110 transition-transform"
       >
@@ -156,6 +160,7 @@ function DockFooter({
       {!isOnConfirm ? (
         <button
           type="button"
+          data-edgeos-part="checkout-cta"
           onClick={onGoToConfirm}
           disabled={cart.passes.length === 0}
           className={cn(
@@ -171,6 +176,7 @@ function DockFooter({
       ) : (
         <button
           type="button"
+          data-edgeos-part="checkout-cta"
           onClick={onPay}
           disabled={!canPay}
           className={cn(

@@ -282,6 +282,7 @@ export default function CartFooter({
             {(!isFirstStep || onBack) && (
               <button
                 type="button"
+                data-edgeos-part="checkout-back"
                 onClick={
                   isFirstStep ? onBack : (onPrevious ?? goToPreviousStep)
                 }
@@ -340,6 +341,7 @@ export default function CartFooter({
                 or scroll-jumps to the failing step + raises the toast. */}
             <button
               type="button"
+              data-edgeos-part="checkout-cta"
               onClick={handleContinue}
               disabled={isHardDisabled}
               className={cn(

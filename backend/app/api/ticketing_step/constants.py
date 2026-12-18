@@ -7,7 +7,6 @@ DEFAULT_TICKETING_STEPS = [
         "step_type": "tickets",
         "title": "Tickets",
         "description": "Choose passes for yourself and family members",
-        "watermark": "Passes",
         "template": "ticket-select",
         "template_config": {
             "sections": [
@@ -31,7 +30,6 @@ DEFAULT_TICKETING_STEPS = [
         "step_type": "housing",
         "title": "Housing",
         "description": "Optional: Book accommodation for your stay",
-        "watermark": "Housing",
         "template": "housing-date",
         "order": 1,
         "is_enabled": True,
@@ -42,7 +40,6 @@ DEFAULT_TICKETING_STEPS = [
         "step_type": "merch",
         "title": "Merchandise",
         "description": "Optional: Pick up exclusive merch at the event",
-        "watermark": "Merch",
         "template": "merch-image",
         "order": 2,
         "is_enabled": True,
@@ -53,7 +50,6 @@ DEFAULT_TICKETING_STEPS = [
         "step_type": "patron",
         "title": "Patron",
         "description": "Optional: Support the community with a contribution",
-        "watermark": "Patron",
         "template": "patron-preset",
         "template_config": {
             "presets": [2500, 5000, 7500],
@@ -73,7 +69,6 @@ DEFAULT_TICKETING_STEPS = [
         "step_type": "buyer",
         "title": "Your information",
         "description": "Complete your information before payment.",
-        "watermark": "Your info",
         "template": "buyer-form",
         "template_config": None,
         "order": 4,
@@ -85,7 +80,6 @@ DEFAULT_TICKETING_STEPS = [
         "step_type": "confirm",
         "title": "Review & Confirm",
         "description": "Review your order before payment",
-        "watermark": "Confirm",
         "order": 5,
         "is_enabled": True,
         "protected": True,

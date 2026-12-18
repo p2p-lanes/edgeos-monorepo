@@ -190,4 +190,18 @@ describe("PopupsMenu", () => {
     expect(container.textContent).not.toContain("Invalid Date")
     expect(container.textContent).not.toMatch(/\d{4}/)
   })
+
+  it("exposes the switcher icon as a theme hook without a default frame", () => {
+    const { container } = render(
+      <SidebarProvider>
+        <PopupsMenu />
+      </SidebarProvider>,
+    )
+
+    const icon = container.querySelector(
+      '[data-edgeos-part="popup-switcher-icon"]',
+    )
+    expect(icon).toBeTruthy()
+    expect(icon?.className).not.toMatch(/\bring-/)
+  })
 })
