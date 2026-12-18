@@ -416,6 +416,47 @@ describe("ResourcesMenu", () => {
     expect(screen.getAllByRole("region")).toHaveLength(1)
   })
 
+  it("hides a standalone groups block and the separator until the person has a group for this popup", () => {
+    configuredSidebar = {
+      layout: [{ id: "standalone-groups", type: "item", resource: "groups" }],
+    }
+    myGroups = [{ id: "g-other", name: "Other crew", popup_id: "popup-2" }]
+
+    render(<ResourcesMenu />)
+
+    const navigation = screen.getByRole("navigation", {
+      name: "Portal navigation",
+    })
+    expect(navigation.childElementCount).toBe(0)
+    expect(screen.queryByTestId("nav-separator")).toBeNull()
+
+    myGroups = [{ id: "g-1", name: "Builders", popup_id: "popup-1" }]
+    cleanup()
+    render(<ResourcesMenu />)
+
+    expect(screen.getByRole("link", { name: "Builders" })).toBeTruthy()
+    expect(screen.getByTestId("nav-separator")).toBeTruthy()
+  })
+
+  it("falls back to the URL as the name of an external link saved without a label", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "links",
+          type: "section",
+          title: "Links",
+          items: [],
+          links: [{ id: "l-1", label: "  ", url: "https://example.com/stay" }],
+        },
+      ],
+    }
+
+    render(<ResourcesMenu />)
+
+    const link = screen.getByRole("link", { name: "https://example.com/stay" })
+    expect(link.textContent).toBe("https://example.com/stay")
+  })
+
   it("renders the configured groups section when the person has a group for this popup", () => {
     configuredSidebar = {
       layout: [

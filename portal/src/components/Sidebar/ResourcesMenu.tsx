@@ -258,30 +258,33 @@ const ResourcesMenu = () => {
         <SidebarGroupContent className="pt-1">
           <SidebarMenu>
             {children}
-            {links.map((link) => (
-              <SidebarMenuItem key={link.id}>
-                <SidebarMenuButton
-                  asChild
-                  tooltip={link.label}
-                  className="py-5"
-                >
-                  <a
-                    data-edgeos-part="nav-item"
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={link.label}
-                  >
-                    {/* Same leading icon slot as the other items, so labels
-                        line up and the collapsed sidebar still shows it. */}
-                    <ArrowUpRight aria-hidden="true" className="mr-2 size-4" />
-                    <span className="group-data-[collapsible=icon]:hidden">
-                      {link.label}
-                    </span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
+            {links.map((link) => {
+              // A link saved without a label still needs an accessible name.
+              const label = link.label.trim() || link.url.trim()
+              return (
+                <SidebarMenuItem key={link.id}>
+                  <SidebarMenuButton asChild tooltip={label} className="py-5">
+                    <a
+                      data-edgeos-part="nav-item"
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={label}
+                    >
+                      {/* Same leading icon slot as the other items, so labels
+                          line up and the collapsed sidebar still shows it. */}
+                      <ArrowUpRight
+                        aria-hidden="true"
+                        className="mr-2 size-4"
+                      />
+                      <span className="group-data-[collapsible=icon]:hidden">
+                        {label}
+                      </span>
+                    </a>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )
+            })}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
