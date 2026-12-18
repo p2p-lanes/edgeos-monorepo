@@ -10,7 +10,6 @@ from uuid import uuid4, uuid5
 import httpx
 import pytest
 from loguru import logger
-from redis import ConnectionError as RedisConnectionError
 
 from app.api.payment.schemas import PaymentType
 from app.core.config import Environment, settings
@@ -157,13 +156,10 @@ def test_exclusions_return_before_loading_order(payment, monkeypatch, reason):
     spawn.assert_not_called()
 
 
-@pytest.mark.parametrize("claim", [None, RedisConnectionError("offline")])
-def test_claim_prevents_duplicate_and_fails_closed(
-    target, public_endpoint, claim, monkeypatch
-):
-    redis = Mock()
-    redis.set.side_effect = [True, claim]
-    monkeypatch.setattr(webhooks, "get_redis", lambda: redis)
+def test_live_delivery_does_not_need_redis(target, public_endpoint, monkeypatch):
+    # Duplicate protection comes from the single approval transition in the
+    # database, so live sends must not depend on Redis being configured.
+    monkeypatch.setattr("app.core.redis.get_redis", Mock(return_value=None))
     post = Mock(return_value=httpx.Response(204))
     monkeypatch.setattr(
         httpx, "AsyncHTTPTransport", lambda **_: httpx.MockTransport(post)
@@ -171,16 +167,18 @@ def test_claim_prevents_duplicate_and_fails_closed(
     record = Mock()
     monkeypatch.setattr(webhooks, "_record_delivery", record)
     text, data = webhooks.test_order_details(None, "UTC")
-    assert asyncio.run(webhooks.deliver(target, text, data)).ok
-    assert asyncio.run(webhooks.deliver(target, text, data)) is None
+    result = asyncio.run(webhooks.deliver(target, text, data))
+    assert result.ok
+    assert result.status_code == 204
     post.assert_called_once()
-    redis.set.assert_called_with(
-        f"outbound-webhook:delivery:{uuid5(target.id, data['payment_id'])}",
-        "1",
-        nx=True,
-        ex=400 * 86400,
-    )
-    assert record.call_count == (1 if claim is None else 2)
+    request = post.call_args.args[0]
+    delivery_id = str(uuid5(target.id, data["payment_id"]))
+    assert request.headers["x-edgeos-delivery"] == delivery_id
+    assert json.loads(request.content)["id"] == delivery_id
+    assert json.loads(request.content)["test"] is False
+    record.assert_called_once()
+    assert record.call_args.args[0] == target
+    assert record.call_args.args[2] == "204"
     public_endpoint.assert_awaited_once()
 
 

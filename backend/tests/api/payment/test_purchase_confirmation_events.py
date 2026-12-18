@@ -10,6 +10,7 @@ from threading import Barrier
 from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import UUID, uuid5
 
+import anyio.to_thread
 import httpx
 import pytest
 from fastapi import HTTPException
@@ -321,8 +322,8 @@ def outbound_posts(confirmed_purchase, db, test_engine, tenant_b, monkeypatch):
         "app.core.config.settings.OUTBOUND_WEBHOOKS_ALLOW_PRIVATE", True
     )
     monkeypatch.setattr(outbound_webhooks, "engine", test_engine)
-    # Grant every claim so these tests exercise the DB transition guard.
-    monkeypatch.setattr(outbound_webhooks, "_claim_delivery", Mock(return_value=True))
+    # Run without Redis: the DB approval transition is the only duplicate guard.
+    monkeypatch.setattr("app.core.redis.get_redis", Mock(return_value=None))
     post = Mock(return_value=httpx.Response(204))
     monkeypatch.setattr(
         outbound_webhooks.httpx,
@@ -356,6 +357,44 @@ def test_outbound_webhooks_send_once_when_approval_repeats(
         await drain(2.0)
 
     asyncio.run(approve_twice())
+    post, _ = outbound_posts
+    assert sorted(call.args[0].url.path for call in post.call_args_list) == [
+        "/popup",
+        "/tenant",
+    ]
+
+
+@pytest.mark.parametrize(
+    "paths", [("approve", "approve"), ("approve", "manual"), ("manual", "manual")]
+)
+def test_outbound_webhooks_send_once_when_approvals_race(
+    confirmed_purchase, test_engine, outbound_posts, paths
+):
+    payment_id, *_ = confirmed_purchase
+    ready = Barrier(len(paths))
+
+    def approve(path: str) -> str:
+        with Session(test_engine) as session:
+            assert session.get(Payments, payment_id).status == "pending"
+            ready.wait(timeout=10)
+            if path == "manual":
+                payment = payments_crud.update_status(
+                    session, payment_id, PaymentStatus.APPROVED
+                )
+            else:
+                payment = payments_crud.approve_payment(session, payment_id)
+            return payment.status
+
+    async def race() -> list[str]:
+        # Worker threads of the running loop, like sync route handlers, so the
+        # winner's spawn() reaches this loop and drain() can await the POSTs.
+        statuses = await asyncio.gather(
+            *(anyio.to_thread.run_sync(approve, path) for path in paths)
+        )
+        await drain(2.0)
+        return statuses
+
+    assert asyncio.run(race()) == ["approved"] * len(paths)
     post, _ = outbound_posts
     assert sorted(call.args[0].url.path for call in post.call_args_list) == [
         "/popup",
