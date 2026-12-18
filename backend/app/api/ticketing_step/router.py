@@ -120,7 +120,7 @@ def reorder_ticketing_steps(
     flow = _get_flow_or_404(db, body.popup_id, body.sales_flow_id)
     steps = crud.ticketing_steps_crud.reorder_flow(db, flow.id, body.step_ids)
     return ListModel[TicketingStepPublic](
-        results=[TicketingStepPublic.model_validate(s) for s in steps],
+        results=steps,
         paging=Paging(offset=0, limit=len(steps), total=len(steps)),
     )
 

@@ -28,11 +28,7 @@ vi.mock("@/client", async (importOriginal) => {
   }
 })
 
-import {
-  ApiError,
-  type TicketingStepPublic,
-  TicketingStepsService,
-} from "@/client"
+import { type TicketingStepPublic, TicketingStepsService } from "@/client"
 import { NewStepPanel } from "./NewStepPanel"
 import { stepReorderMutationKey } from "./useStepReorder"
 
@@ -57,20 +53,6 @@ function step(
     template: "ticket-select",
     ...overrides,
   }
-}
-
-function apiError(status: number, detail: string) {
-  return new ApiError(
-    { method: "POST", url: "/api/v1/ticketing-steps/reorder" },
-    {
-      url: "/api/v1/ticketing-steps/reorder",
-      ok: false,
-      status,
-      statusText: "",
-      body: { detail },
-    },
-    detail,
-  )
 }
 
 const FLOW = [
@@ -115,7 +97,7 @@ describe("NewStepPanel placement", () => {
     } as never)
   })
 
-  it("lands right before confirm, which stays last", async () => {
+  it("appends the step and leaves placing it before confirm to the server", async () => {
     const { onCreated } = renderPanel([
       step("tickets", 0),
       step("faqs", 1, { step_type: "faqs", template: "faqs" }),
@@ -125,72 +107,13 @@ describe("NewStepPanel placement", () => {
     await createStep("Merch")
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("new"))
-    // Sharing confirm's order sorts it before confirm on the server already.
     expect(mockCreate).toHaveBeenCalledWith({
-      requestBody: expect.objectContaining({ order: 2, title: "Merch" }),
+      requestBody: expect.objectContaining({ order: 3, title: "Merch" }),
     })
-    expect(mockReorder).toHaveBeenCalledWith({
-      requestBody: {
-        popup_id: "popup-1",
-        sales_flow_id: "flow-1",
-        step_ids: ["tickets", "faqs", "new", "confirm"],
-      },
-    })
-    expect(TicketingStepsService.updateTicketingStep).not.toHaveBeenCalled()
-  })
-
-  it("stays quiet when compacting is refused because the list changed", async () => {
-    mockReorder.mockRejectedValue(
-      apiError(422, "step_ids must list every step"),
-    )
-    const { onCreated } = renderPanel(FLOW)
-
-    await createStep("Merch")
-
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("new"))
-    expect(toast.showErrorToast).not.toHaveBeenCalled()
-  })
-
-  it("reports other compaction failures, still as a created step", async () => {
-    mockReorder.mockRejectedValue(apiError(403, "Not enough permissions"))
-    const { onCreated } = renderPanel(FLOW)
-
-    await createStep("Merch")
-
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("new"))
-    expect(toast.showErrorToast).toHaveBeenCalledWith("Not enough permissions")
-    expect(toast.showSuccessToast).toHaveBeenCalledWith("Step created")
-  })
-
-  it("does not compact when a drag starts saving during the create", async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { mutations: { retry: false } },
-    })
-    let finishCreate!: () => void
-    mockCreate.mockReturnValue(
-      new Promise((resolve) => {
-        finishCreate = () => resolve(step("new", 1))
-      }) as never,
-    )
-    const { onCreated } = renderPanel(FLOW, vi.fn(), queryClient)
-
-    await createStep("Merch")
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
-    // A drag save starts while the create is in flight, and never settles.
-    void queryClient
-      .getMutationCache()
-      .build(queryClient, {
-        mutationKey: stepReorderMutationKey("flow-1"),
-        mutationFn: () => new Promise(() => {}),
-      })
-      .execute(undefined)
-    finishCreate()
-
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("new"))
-    expect(mockCreate).toHaveBeenCalledWith({
-      requestBody: expect.objectContaining({ order: 1 }),
-    })
+    // No follow-up write: resending the whole order could undo a reorder
+    // another organizer saved meanwhile.
     expect(mockReorder).not.toHaveBeenCalled()
+    expect(TicketingStepsService.updateTicketingStep).not.toHaveBeenCalled()
   })
 
   it("keeps Create disabled while a drag is still saving", async () => {
@@ -239,7 +162,7 @@ describe("NewStepPanel placement", () => {
     expect(screen.getByRole("button", { name: "Create Step" })).toBeEnabled()
   })
 
-  it("goes last, without a reorder, in a flow with no confirm step", async () => {
+  it("goes last in a flow with no confirm step", async () => {
     const { onCreated } = renderPanel([step("tickets", 0), step("merch", 4)])
 
     await createStep("Patron")

@@ -51,19 +51,28 @@ describe("normalizeConfirmStepOrder", () => {
     ])
   })
 
-  it("moves only the first confirm step", () => {
+  it("moves every confirm step to the end, so nothing follows any of them", () => {
     const steps = [
       step("confirm", "confirm"),
       step("tickets", "tickets"),
       step("confirm-2", "confirm"),
-      step("faqs", "faqs", "faqs"),
+      step("merch", "merch", "merch-image"),
     ]
     expect(ids(normalizeConfirmStepOrder(steps))).toEqual([
       "tickets",
-      "confirm-2",
-      "faqs",
+      "merch",
       "confirm",
+      "confirm-2",
     ])
+  })
+
+  it("returns the same array when only confirm steps close the list", () => {
+    const steps = [
+      step("tickets", "tickets"),
+      step("confirm", "confirm"),
+      step("confirm-2", "confirm"),
+    ]
+    expect(normalizeConfirmStepOrder(steps)).toBe(steps)
   })
 
   it("does not mutate its input", () => {

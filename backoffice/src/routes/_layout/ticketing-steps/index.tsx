@@ -120,7 +120,7 @@ function TicketingStepsContent({ popupId }: { popupId: string }) {
       TicketingStepsService.listTicketingSteps({
         popupId,
         salesFlowId: activeFlowId,
-        limit: 100,
+        limit: 1000,
       }),
     enabled: !!activeFlowId,
   })

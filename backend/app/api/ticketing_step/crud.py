@@ -12,7 +12,11 @@ from app.api.ticketing_step.ordering import (
     lock_flow_steps,
     validate_confirm_step_last,
 )
-from app.api.ticketing_step.schemas import TicketingStepCreate, TicketingStepUpdate
+from app.api.ticketing_step.schemas import (
+    TicketingStepCreate,
+    TicketingStepPublic,
+    TicketingStepUpdate,
+)
 
 
 class TicketingStepsCRUD(
@@ -205,7 +209,7 @@ class TicketingStepsCRUD(
         session: Session,
         flow_id: uuid.UUID,
         step_ids: list[uuid.UUID],
-    ) -> list[TicketingSteps]:
+    ) -> list[TicketingStepPublic]:
         """Set the order of every step of `flow_id` in one transaction.
 
         `step_ids` must name each of the flow's steps exactly once; step
@@ -230,10 +234,13 @@ class TicketingStepsCRUD(
             raise
         for step in ordered:
             session.add(step)
+        session.flush()
+        # Snapshot while the flow lock is still held: once the commit releases
+        # it, a waiting copy-to-flow may replace these rows, and refreshing
+        # them afterwards would fail on a reorder that did succeed.
+        result = [TicketingStepPublic.model_validate(step) for step in ordered]
         session.commit()
-        for step in ordered:
-            session.refresh(step)
-        return ordered
+        return result
 
 
 ticketing_steps_crud = TicketingStepsCRUD()

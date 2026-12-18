@@ -112,20 +112,3 @@ export function planStepMove<T extends StepFields>(
   }
   return { kind: "valid", orderedIds: next }
 }
-
-/**
- * `orderedIds` with `newId` placed right before the first confirm step, or
- * at the end when the flow has none.
- */
-export function insertBeforeConfirm<T extends StepFields>(
-  orderedSteps: readonly T[],
-  newId: string,
-): string[] {
-  const ids = orderedSteps.map((step) => step.id).filter((id) => id !== newId)
-  const confirmIndex = orderedSteps
-    .filter((step) => step.id !== newId)
-    .findIndex(isConfirmStep)
-  if (confirmIndex === -1) return [...ids, newId]
-  ids.splice(confirmIndex, 0, newId)
-  return ids
-}

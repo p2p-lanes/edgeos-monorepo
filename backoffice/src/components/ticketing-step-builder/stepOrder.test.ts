@@ -4,7 +4,6 @@ import type { TicketingStepPublic } from "@/client"
 import {
   confirmLastViolationMessage,
   findStepAfterConfirm,
-  insertBeforeConfirm,
   planStepMove,
   sortSteps,
 } from "./stepOrder"
@@ -146,26 +145,5 @@ describe("planStepMove", () => {
   it("is a no-op when dropped on itself or an unknown id", () => {
     expect(planStepMove(ids, steps, "faqs", "faqs")).toEqual({ kind: "noop" })
     expect(planStepMove(ids, steps, "faqs", "nope")).toEqual({ kind: "noop" })
-  })
-})
-
-describe("insertBeforeConfirm", () => {
-  it("places the new id right before confirm", () => {
-    const ordered = [
-      step("a", 0),
-      faqs("f", 1),
-      step("new", 2),
-      confirm("c", 2),
-    ]
-    expect(insertBeforeConfirm(sortSteps(ordered), "new")).toEqual([
-      "a",
-      "f",
-      "new",
-      "c",
-    ])
-  })
-
-  it("appends when there is no confirm step", () => {
-    expect(insertBeforeConfirm([step("a", 0)], "new")).toEqual(["a", "new"])
   })
 })
