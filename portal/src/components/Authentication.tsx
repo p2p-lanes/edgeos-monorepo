@@ -39,14 +39,17 @@ const Authentication = ({ children }: { children: ReactNode }) => {
     }
   }, [hasToken, popupSlug, queryClient])
 
+  // Without a stored token the page is never shown, even if a profile is
+  // still cached (for example right after another tab signed out).
+  const signedOut = !hasToken || (!isUserLoading && !user)
   useEffect(() => {
-    if (!isUserLoading && !user) {
+    if (signedOut) {
       const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`
       router.replace(getAuthRedirectPath(returnTo))
     }
-  }, [user, isUserLoading, router])
+  }, [signedOut, router])
 
-  if (isUserLoading || !user) return <Loader fullScreen />
+  if (!hasToken || isUserLoading || !user) return <Loader fullScreen />
 
   return children
 }
