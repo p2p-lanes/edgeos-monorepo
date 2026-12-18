@@ -17,6 +17,8 @@ import uuid
 
 from sqlmodel import Session
 
+from app.api.application.crud import applications_crud
+from app.api.application.models import Applications
 from app.api.base_field_config.crud import base_field_configs_crud
 from app.api.base_field_config.models import BaseFieldConfigs
 from app.api.form_field.crud import form_fields_crud
@@ -127,6 +129,86 @@ def _make_base_config(
     db.commit()
     db.refresh(config)
     return config
+
+
+class TestRenderedFieldsForFlowOwnership:
+    def test_sibling_visible_field_cannot_clear_hidden_answer(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup(db, tenant_a)
+        reservation = _make_flow(db, tenant_a, popup, slug="reservation")
+        sibling = _make_flow(db, tenant_a, popup, slug="sibling")
+        hidden = _make_section(
+            db, tenant_a, popup, "Internal metadata", flow_id=reservation.id
+        )
+        hidden.hidden = True
+        db.add(hidden)
+        db.commit()
+        key = "reservation_campaign_attribution"
+        _make_field(
+            db,
+            tenant_a,
+            popup,
+            key,
+            flow_id=reservation.id,
+            section_id=hidden.id,
+        )
+        _make_field(db, tenant_a, popup, key, flow_id=sibling.id)
+        _make_field(db, tenant_a, popup, "nickname", flow_id=reservation.id)
+        stored = {key: '{"utm_source":"example"}', "nickname": "Old name"}
+        application = Applications(
+            tenant_id=tenant_a.id,
+            popup_id=popup.id,
+            sales_flow_id=reservation.id,
+            human_id=uuid.uuid4(),
+            status="draft",
+            custom_fields=stored,
+        )
+
+        schema = form_fields_crud.build_schema_for_flow(db, popup.id, reservation.id)
+        assert key not in schema["custom_fields"]
+        resolved = applications_crud.validate_portal_update(
+            db, application, {"custom_fields": {}}
+        )
+        assert resolved == {key: stored[key]}
+        assert application.custom_fields == stored
+
+    def test_empty_flow_does_not_borrow_sibling_rendered_names(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup(db, tenant_a)
+        empty = _make_flow(db, tenant_a, popup, slug="empty")
+        sibling = _make_flow(db, tenant_a, popup, slug="sibling")
+        _make_field(db, tenant_a, popup, "sibling_answer", flow_id=sibling.id)
+        assert (
+            form_fields_crud.get_portal_rendered_field_names(
+                db, popup.id, sales_flow_id=empty.id
+            )
+            == set()
+        )
+        # Existing callers without a flow retain their legacy scope.
+        assert form_fields_crud.get_portal_rendered_field_names(db, popup.id) == {
+            "sibling_answer"
+        }
+
+    def test_express_form_does_not_borrow_sibling_unsectioned_base_field(
+        self, db: Session, tenant_a: Tenants
+    ) -> None:
+        popup = _make_popup(db, tenant_a)
+        own = _make_flow(db, tenant_a, popup, slug="own")
+        sibling = _make_flow(db, tenant_a, popup, slug="sibling")
+        _make_field(db, tenant_a, popup, "own_answer", flow_id=own.id)
+        _make_base_config(db, tenant_a, popup, "first_name", flow_id=sibling.id)
+        assert (
+            form_fields_crud.get_portal_rendered_field_names(
+                db, popup.id, is_express_checkout=True, sales_flow_id=own.id
+            )
+            == set()
+        )
+        _make_base_config(db, tenant_a, popup, "first_name", flow_id=own.id)
+        assert form_fields_crud.get_portal_rendered_field_names(
+            db, popup.id, is_express_checkout=True, sales_flow_id=own.id
+        ) == {"own_answer"}
 
 
 class TestBuildSchemaForFlowOwnership:
