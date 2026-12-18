@@ -270,11 +270,19 @@ const useCheckoutState = ({
           queryKeys.applications.mine(),
           (current) => upsertCheckoutApplication(current, matchingApp),
         )
-        queryClient.invalidateQueries({
-          queryKey: [...queryKeys.applications.mine(), "checkout", popupId],
-          refetchType: "none",
-        })
       }
+      // Checkout writes the person's fields, and every application embeds
+      // the person: mark every application query stale (the upsert above
+      // just stamped the list fresh) and refetch the list if it is on screen.
+      // The checkout's own lookup only refetches when next used.
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.applications.mine(),
+        refetchType: "none",
+      })
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.applications.mine(),
+        exact: true,
+      })
       queryClient.invalidateQueries({
         queryKey: queryKeys.profile.current,
         refetchType: "active",

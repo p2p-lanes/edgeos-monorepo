@@ -297,6 +297,56 @@ describe("useCheckoutState update flow identity", () => {
     )
   })
 
+  it("marks every application stale after checkout writes the person's fields", async () => {
+    const queryClient = createQueryClient()
+    const submitted = {
+      id: "application-main",
+      popup_id: "popup-1",
+      sales_flow_id: "flow-main",
+      status: "draft",
+      human: { first_name: "Old" },
+    } as unknown as ApplicationPortalPublic
+    const otherDraft = {
+      id: "application-other",
+      popup_id: "popup-2",
+      sales_flow_id: "flow-other",
+      status: "draft",
+      human: { first_name: "Old" },
+    } as unknown as ApplicationPortalPublic
+    const checkoutLookup = ["applications", "mine", "checkout", "popup-2"]
+    queryClient.setQueryData(["applications", "mine"], [submitted, otherDraft])
+    queryClient.setQueryData(checkoutLookup, { id: "application-other" })
+    vi.mocked(ApplicationsService.updateMyApplication).mockResolvedValue({
+      ...submitted,
+      human: { first_name: "New" },
+    } as unknown as ApplicationPortalPublic)
+
+    const { result } = renderHook(
+      () =>
+        useCheckoutState({
+          popupId: "popup-1",
+          saleType: "application",
+          salesFlowId: "flow-main",
+          schema,
+        }),
+      { wrapper: createQueryWrapper(queryClient) },
+    )
+
+    await act(async () => result.current.handleSubmit({}))
+
+    // The submitted one is shown at once; the list as a whole (the other
+    // draft still embeds the old person) and every lookup are stale.
+    expect(
+      queryClient
+        .getQueryData<ApplicationPortalPublic[]>(["applications", "mine"])
+        ?.find((app) => app.id === "application-main")?.human,
+    ).toEqual({ first_name: "New" })
+    expect(
+      queryClient.getQueryState(["applications", "mine"])?.isInvalidated,
+    ).toBe(true)
+    expect(queryClient.getQueryState(checkoutLookup)?.isInvalidated).toBe(true)
+  })
+
   it("uses the selected sales flow when joining a group as an applicant", async () => {
     const queryClient = createQueryClient()
     const partner = {
