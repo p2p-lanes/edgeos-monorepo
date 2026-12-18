@@ -15,14 +15,13 @@ describe("staleTimes", () => {
     expect(staleTimes.session).toBeGreaterThan(staleTimes.default)
     expect(staleTimes.applications).toBeGreaterThan(staleTimes.default)
     expect(staleTimes.payments).toBeGreaterThan(staleTimes.default)
-    // A prefetch must survive until the page opens, but not much longer.
-    expect(staleTimes.entryGate).toBeGreaterThan(0)
-    expect(staleTimes.entryGate).toBeLessThanOrEqual(staleTimes.default)
+    // Only holds off repeated intent prefetches; the page always rechecks.
+    expect(staleTimes.entryGatePrefetch).toBeLessThanOrEqual(10_000)
   })
 
   it.each([
     ["current human", currentHumanQueryOptions(), staleTimes.session],
-    ["popups list", portalPopupsQueryOptions(), staleTimes.session],
+    ["popups list", portalPopupsQueryOptions("en"), staleTimes.session],
     ["my groups", myGroupsQueryOptions(), staleTimes.session],
     ["my applications", myApplicationsQueryOptions(), staleTimes.applications],
     ["payments", humanPaymentsQueryOptions("popup-1"), staleTimes.payments],
@@ -33,14 +32,11 @@ describe("staleTimes", () => {
     ],
     [
       "form schema",
-      applicationSchemaQueryOptions("popup-1", "flow-1"),
+      applicationSchemaQueryOptions("popup-1", "flow-1", "en"),
       staleTimes.session,
     ],
-    [
-      "application entry",
-      applicationEntryFlowQueryOptions("popup-1", null),
-      staleTimes.entryGate,
-    ],
+    // The gate is checked again every time the page opens.
+    ["application entry", applicationEntryFlowQueryOptions("popup-1", null), 0],
   ])("caches the %s for its configured time", (_name, options, expected) => {
     expect(options.staleTime).toBe(expected)
   })
@@ -48,6 +44,26 @@ describe("staleTimes", () => {
   it("keeps one cache entry for the current human across screens", () => {
     expect(currentHumanQueryOptions().queryKey).toEqual(
       queryKeys.profile.current,
+    )
+  })
+
+  it("labels translated data with its request language", () => {
+    expect(portalPopupsQueryOptions("en").queryKey).not.toEqual(
+      portalPopupsQueryOptions("es").queryKey,
+    )
+    expect(
+      applicationSchemaQueryOptions("popup-1", "flow-1", "en").queryKey,
+    ).not.toEqual(
+      applicationSchemaQueryOptions("popup-1", "flow-1", "es").queryKey,
+    )
+  })
+
+  it("keys each payments page separately, and shares the default page", () => {
+    expect(
+      humanPaymentsQueryOptions("popup-1", { limit: 50 }).queryKey,
+    ).not.toEqual(humanPaymentsQueryOptions("popup-1").queryKey)
+    expect(humanPaymentsQueryOptions("popup-1").queryKey).toEqual(
+      humanPaymentsQueryOptions("popup-1", { limit: 100, offset: 0 }).queryKey,
     )
   })
 

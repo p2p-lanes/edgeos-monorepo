@@ -26,9 +26,9 @@ export const staleTimes = {
    */
   payments: 60_000,
   /**
-   * Application entry gate (is this way in open to me?). Short, so a
-   * prefetch made on intent is reused when the page opens, while reopening
-   * it later checks the gate again. The backend enforces it on submit too.
+   * How long an intent prefetch of the application entry gate (hover, focus,
+   * touch of Apply) holds off another intent prefetch. The page itself always
+   * rechecks the gate when it opens, unless that prefetch is still in flight.
    */
-  entryGate: 30_000,
+  entryGatePrefetch: 5_000,
 } as const

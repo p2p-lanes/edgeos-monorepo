@@ -3,6 +3,8 @@ import { applicationEntryFlowQueryOptions } from "@/hooks/useApplicationEntryFlo
 import { applicationSchemaQueryOptions } from "@/hooks/useApplicationSchema"
 import { myApplicationsQueryOptions } from "@/hooks/useGetApplications"
 import { humanPaymentsQueryOptions } from "@/hooks/useHumanPaymentsQuery"
+import { resolveRequestLanguage } from "@/lib/language-storage"
+import { staleTimes } from "@/lib/query-stale-times"
 
 /**
  * Warm what `/portal/[popupSlug]/application` waits for, with the page's own
@@ -19,17 +21,27 @@ export function prefetchApplicationPage(
   identifier: string | null = null,
 ): Promise<void> {
   const entry = applicationEntryFlowQueryOptions(popupId, identifier)
+  const language = resolveRequestLanguage()
   return Promise.all([
     client.prefetchQuery(myApplicationsQueryOptions()),
-    client.prefetchQuery(entry).then(() => {
-      // The entry query starts the schema itself when it runs. When the entry
-      // was still cached it did not run, so start the schema from its result.
-      const flowId = client.getQueryData(entry.queryKey)?.id
-      if (!flowId) return
-      return client.prefetchQuery(
-        applicationSchemaQueryOptions(popupId, flowId),
-      )
-    }),
+    client
+      .prefetchQuery({
+        ...entry,
+        // The page rechecks the gate when it opens unless this request is
+        // still in flight. This only stops repeated hovers from asking again
+        // within a few seconds; a refusal is never held back.
+        staleTime: (query) =>
+          query.state.data ? staleTimes.entryGatePrefetch : 0,
+      })
+      .then(() => {
+        // The entry query starts the schema itself when it runs. When it did
+        // not run (asked a moment ago), start the schema from its result.
+        const flowId = client.getQueryData(entry.queryKey)?.id
+        if (!flowId) return
+        return client.prefetchQuery(
+          applicationSchemaQueryOptions(popupId, flowId, language),
+        )
+      }),
   ]).then(() => undefined)
 }
 

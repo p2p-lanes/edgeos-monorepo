@@ -4,11 +4,18 @@ import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query"
 import { ApiError, SalesFlowsService } from "@/client"
 import { applicationSchemaQueryOptions } from "@/hooks/useApplicationSchema"
 import { portalSalesFlowsQueryOptions } from "@/hooks/usePortalSalesFlows"
+import { resolveRequestLanguage } from "@/lib/language-storage"
 import { queryKeys } from "@/lib/query-keys"
-import { staleTimes } from "@/lib/query-stale-times"
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The gate refused the entry (closed, not for this person, unknown). */
+function isGateRefusal(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.status === 403 || error.status === 404)
+  )
+}
 
 /**
  * The flow id an entry identifier names, when it is known before the entry
@@ -30,7 +37,71 @@ export function knownApplicationFlowId(
   return UUID_PATTERN.test(identifier) ? identifier : null
 }
 
-/** Resolve an explicit entry separately from the portal's discovery list. */
+/** Ask the entry gate about one identifier; a refusal is `null`. */
+async function resolveEntry(
+  client: QueryClient,
+  popupId: string,
+  identifier: string,
+) {
+  // The form schema needs only the flow id. When it is already known, start
+  // it alongside the gate check instead of after it. A gate that says no
+  // costs one unused request; the page never shows that schema.
+  const flowId = knownApplicationFlowId(client, popupId, identifier)
+  if (flowId) {
+    void client.prefetchQuery(
+      applicationSchemaQueryOptions(popupId, flowId, resolveRequestLanguage()),
+    )
+  }
+  try {
+    return await SalesFlowsService.resolvePortalApplicationFlow({
+      popupId,
+      identifier,
+    })
+  } catch (error) {
+    if (isGateRefusal(error)) return null
+    throw error
+  }
+}
+
+/**
+ * The default entry: the single portal-listed flow, if there is exactly one.
+ * The overview usually cached the list already, and it is reused. A cached
+ * list never gets the last word on "no way in": when it shows none, several,
+ * or a flow the gate now refuses, it is fetched again before concluding.
+ */
+async function resolveDefaultEntry(client: QueryClient, popupId: string) {
+  const discovery = portalSalesFlowsQueryOptions(popupId)
+  const updatedAt = () =>
+    client.getQueryState(discovery.queryKey)?.dataUpdatedAt
+  const cachedAt = updatedAt()
+  // Retries stay with the entry query, as before.
+  let listed = await client.fetchQuery({ ...discovery, retry: false })
+  let fromCache = cachedAt !== undefined && cachedAt === updatedAt()
+  const revalidate = async () => {
+    fromCache = false
+    return client.fetchQuery({ ...discovery, staleTime: 0, retry: false })
+  }
+
+  if (listed.length !== 1 && fromCache) listed = await revalidate()
+  if (listed.length !== 1) return null
+
+  const entry = await resolveEntry(client, popupId, listed[0].id)
+  if (entry || !fromCache) return entry
+
+  const refusedId = listed[0].id
+  listed = await revalidate()
+  if (listed.length !== 1 || listed[0].id === refusedId) return null
+  return resolveEntry(client, popupId, listed[0].id)
+}
+
+/**
+ * Resolve an explicit entry separately from the portal's discovery list.
+ *
+ * Always stale: the page checks the gate every time it opens (including a
+ * flow closed a moment ago) and waits for that answer before showing the
+ * form. A request still in flight when it opens (an intent prefetch) is that
+ * answer; nothing older is.
+ */
 export const applicationEntryFlowQueryOptions = (
   popupId: string,
   identifier: string | null,
@@ -39,44 +110,15 @@ export const applicationEntryFlowQueryOptions = (
     queryKey: queryKeys.salesFlows.applicationEntry(popupId, identifier),
     queryFn: async ({ client }) => {
       try {
-        let entryIdentifier = identifier
-        if (!entryIdentifier) {
-          // The overview and the sidebar have usually loaded the discovery
-          // list already: reuse that cache entry instead of asking again.
-          // Retries stay with this query, as before.
-          const results = await client.fetchQuery({
-            ...portalSalesFlowsQueryOptions(popupId),
-            retry: false,
-          })
-          if (results.length !== 1) return null
-          entryIdentifier = results[0].id
-        }
-        // The form schema needs only the flow id. When it is already known,
-        // start it alongside the gate check instead of after it. A gate that
-        // says no costs one unused request; the page never shows it.
-        const flowId = knownApplicationFlowId(client, popupId, entryIdentifier)
-        if (flowId) {
-          void client.prefetchQuery(
-            applicationSchemaQueryOptions(popupId, flowId),
-          )
-        }
-        return await SalesFlowsService.resolvePortalApplicationFlow({
-          popupId,
-          identifier: entryIdentifier,
-        })
+        return identifier
+          ? await resolveEntry(client, popupId, identifier)
+          : await resolveDefaultEntry(client, popupId)
       } catch (error) {
-        if (
-          error instanceof ApiError &&
-          (error.status === 403 || error.status === 404)
-        ) {
-          return null
-        }
+        if (isGateRefusal(error)) return null
         throw error
       }
     },
-    // Recheck entry gates when reopening a link, including a recently closed
-    // flow, but reuse a prefetch made on intent (see prefetchApplicationPage).
-    staleTime: staleTimes.entryGate,
+    staleTime: 0,
   })
 
 export function useApplicationEntryFlow(

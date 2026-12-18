@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  ApiError,
   ApplicationsService,
   FormFieldsService,
   PaymentsService,
   SalesFlowsService,
 } from "@/client"
+import { humanPaymentsQueryOptions } from "@/hooks/useHumanPaymentsQuery"
 import { queryKeys } from "@/lib/query-keys"
 import { createTestQueryClient } from "@/test/query"
 import {
@@ -70,7 +72,7 @@ describe("prefetchApplicationPage", () => {
       flow,
     ])
     expect(
-      client.getQueryData(queryKeys.formSchema.portal(popup.id, flow.id)),
+      client.getQueryData(queryKeys.formSchema.portal(popup.id, flow.id, null)),
     ).toEqual({ sections: [] })
     expect(FormFieldsService.getPortalApplicationSchema).toHaveBeenCalledTimes(
       1,
@@ -112,14 +114,31 @@ describe("prefetchApplicationPage", () => {
 
   it("does not load a schema for a door the gate keeps closed", async () => {
     const client = createTestQueryClient()
-    client.setQueryData(
-      queryKeys.salesFlows.applicationEntry(popup.id, "closed"),
-      null,
+    vi.mocked(SalesFlowsService.resolvePortalApplicationFlow).mockRejectedValue(
+      new ApiError(
+        { method: "GET", url: "/sales-flows/portal/application" },
+        { url: "", ok: false, status: 403, statusText: "Closed", body: {} },
+        "Closed",
+      ),
     )
 
     await prefetchApplicationPage(client, popup.id, "closed")
 
     expect(FormFieldsService.getPortalApplicationSchema).not.toHaveBeenCalled()
+  })
+
+  it("never holds back a refusal: the next intent asks the gate again", async () => {
+    const client = createTestQueryClient()
+    client.setQueryData(
+      queryKeys.salesFlows.applicationEntry(popup.id, "attendee"),
+      null,
+    )
+
+    await prefetchApplicationPage(client, popup.id, "attendee")
+
+    expect(
+      SalesFlowsService.resolvePortalApplicationFlow,
+    ).toHaveBeenCalledOnce()
   })
 })
 
@@ -132,9 +151,16 @@ describe("prefetchPortalRouteData", () => {
     expect(PaymentsService.listMyPaymentsByPopup).toHaveBeenCalledWith(
       expect.objectContaining({ popupId: popup.id }),
     )
-    expect(client.getQueryData(queryKeys.payments.byPopup(popup.id))).toEqual(
-      [],
-    )
+    // The page Payments and Passes both read: a hover never caches a
+    // shorter page under the key another screen uses.
+    expect(
+      client.getQueryData(humanPaymentsQueryOptions(popup.id).queryKey),
+    ).toEqual([])
+    expect(PaymentsService.listMyPaymentsByPopup).toHaveBeenCalledWith({
+      popupId: popup.id,
+      skip: 0,
+      limit: 100,
+    })
   })
 
   it("warms the application page for the flow the link names", async () => {
