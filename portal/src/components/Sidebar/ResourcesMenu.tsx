@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
@@ -8,6 +9,7 @@ import type { Resource, ResourceGroup } from "@/types/resources"
 import { Separator } from "../ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip"
 import GroupsResources from "./Groups/GroupsResources"
+import { usePopupGroups } from "./hooks/useGetGroups"
 import {
   SidebarContent,
   SidebarGroup,
@@ -117,6 +119,10 @@ const ResourcesMenu = () => {
   const router = useRouter()
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
+  // Decide groups visibility from data, not from rendered elements: a section
+  // must only render when at least one of its items shows something.
+  const popupGroups = usePopupGroups(city?.id)
+  const hasGroups = popupGroups.length > 0
 
   // Every sidebar click closes the mobile sheet, including one on the page
   // already open; only an actual route change is pushed and tracked.
@@ -155,7 +161,8 @@ const ResourcesMenu = () => {
       (resource) =>
         resource.status !== "hidden" && (resource.group ?? "general") === group,
     )
-    if (groupResources.length === 0) return null
+    const showGroups = group === "community" && hasGroups
+    if (groupResources.length === 0 && !showGroups) return null
 
     const groupLabelId = `portal-navigation-${group}`
     return (
@@ -180,8 +187,11 @@ const ResourcesMenu = () => {
                 hiddenItems={hiddenItems}
               />
             ))}
-            {group === "community" && (
-              <GroupsResources onNavigate={handleNavigate} />
+            {showGroups && (
+              <GroupsResources
+                groups={popupGroups}
+                onNavigate={handleNavigate}
+              />
             )}
           </SidebarMenu>
         </SidebarGroupContent>
@@ -191,9 +201,11 @@ const ResourcesMenu = () => {
 
   const renderResource = (resourceKey: string, keyPrefix: string) => {
     if (resourceKey === "groups") {
+      if (!hasGroups) return []
       return [
         <GroupsResources
           key={`${keyPrefix}-groups`}
+          groups={popupGroups}
           onNavigate={handleNavigate}
         />,
       ]
@@ -248,14 +260,24 @@ const ResourcesMenu = () => {
             {children}
             {links.map((link) => (
               <SidebarMenuItem key={link.id}>
-                <SidebarMenuButton asChild tooltip={link.label}>
+                <SidebarMenuButton
+                  asChild
+                  tooltip={link.label}
+                  className="py-5"
+                >
                   <a
                     data-edgeos-part="nav-item"
                     href={link.url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-label={link.label}
                   >
-                    <span>{link.label}</span>
+                    {/* Same leading icon slot as the other items, so labels
+                        line up and the collapsed sidebar still shows it. */}
+                    <ArrowUpRight aria-hidden="true" className="mr-2 size-4" />
+                    <span className="group-data-[collapsible=icon]:hidden">
+                      {link.label}
+                    </span>
                   </a>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -281,20 +303,19 @@ const ResourcesMenu = () => {
     )
   }
 
-  const hasVisibleNavigation = configuredLayout
-    ? configuredLayout.length > 0
-    : resources.some((resource) => resource.status !== "hidden")
+  const navigationBlocks = configuredLayout
+    ? configuredLayout.map((block) =>
+        block.type === "section"
+          ? renderConfiguredSection(block)
+          : renderStandaloneResource(block),
+      )
+    : resourceGroups.map((group) => renderResourceSection(group))
+  const hasVisibleNavigation = navigationBlocks.some(Boolean)
 
   return (
     <SidebarContent>
       <nav aria-label={t("sidebar.navigation")}>
-        {configuredLayout
-          ? configuredLayout.map((block) =>
-              block.type === "section"
-                ? renderConfiguredSection(block)
-                : renderStandaloneResource(block),
-            )
-          : resourceGroups.map((group) => renderResourceSection(group))}
+        {navigationBlocks}
         {hasVisibleNavigation && <Separator className="my-4" />}
       </nav>
     </SidebarContent>

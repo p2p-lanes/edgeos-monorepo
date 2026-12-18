@@ -90,7 +90,8 @@ const PopupsMenu = () => {
                           // Above the fold on every portal page; lazy loading
                           // made it the page's late Largest Contentful Paint.
                           loading="eager"
-                          className="rounded-lg object-cover"
+                          // Contain, not cover: icons are not always square.
+                          className="rounded-lg object-contain"
                           {...imageOptimization(city.icon_url)}
                         />
                       ) : (
