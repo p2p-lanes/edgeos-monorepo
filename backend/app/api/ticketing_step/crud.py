@@ -7,7 +7,17 @@ from sqlmodel import Session, func, select
 from app.api.attendee_category.crud import attendee_categories_crud
 from app.api.shared.crud import BaseCRUD
 from app.api.ticketing_step.models import TicketingSteps
-from app.api.ticketing_step.schemas import TicketingStepCreate, TicketingStepUpdate
+from app.api.ticketing_step.ordering import (
+    STEP_ORDER_BY,
+    lock_flow_steps,
+    validate_confirm_step_last,
+    validate_step_count,
+)
+from app.api.ticketing_step.schemas import (
+    TicketingStepCreate,
+    TicketingStepPublic,
+    TicketingStepUpdate,
+)
 
 
 class TicketingStepsCRUD(
@@ -54,7 +64,7 @@ class TicketingStepsCRUD(
         statement = (
             select(TicketingSteps)
             .where(TicketingSteps.popup_id == popup_id)
-            .order_by(TicketingSteps.order)
+            .order_by(*STEP_ORDER_BY)
         )
 
         count_statement = select(func.count()).select_from(statement.subquery())
@@ -78,7 +88,7 @@ class TicketingStepsCRUD(
         statement = (
             select(TicketingSteps)
             .where(TicketingSteps.sales_flow_id == flow_id)
-            .order_by(TicketingSteps.order)
+            .order_by(*STEP_ORDER_BY)
         )
 
         count_statement = select(func.count()).select_from(statement.subquery())
@@ -103,7 +113,7 @@ class TicketingStepsCRUD(
                 TicketingSteps.sales_flow_id == flow_id,
                 TicketingSteps.is_enabled == True,  # noqa: E712
             )
-            .order_by(TicketingSteps.order)
+            .order_by(*STEP_ORDER_BY)
         )
         return list(session.exec(statement).all())
 
@@ -128,12 +138,20 @@ class TicketingStepsCRUD(
         REPLACES rather than appends — matching what the create screen
         promises when it offers to start from another flow.
         """
-        existing, _ = self.find_by_flow(session, target_flow_id, limit=1000)
+        source, total = self.find_by_flow(session, source_flow_id, limit=1000)
+        # The copy keeps each step's order, so it is valid exactly when the
+        # source is. Checked before the target's steps are touched.
+        validate_step_count(total)
+        validate_confirm_step_last(source)
+
+        # Held until the commit, so a step created on the target meanwhile
+        # can't survive next to the copied ones and end up after Review &
+        # Confirm.
+        existing = lock_flow_steps(session, target_flow_id)
         for step in existing:
             session.delete(step)
         session.flush()
 
-        source, _ = self.find_by_flow(session, source_flow_id, limit=1000)
         target_categories = {
             category.key: str(category.id)
             for category in attendee_categories_crud.list_by_flow(
@@ -187,6 +205,44 @@ class TicketingStepsCRUD(
             )
         session.commit()
         return len(source)
+
+    def reorder_flow(
+        self,
+        session: Session,
+        flow_id: uuid.UUID,
+        step_ids: list[uuid.UUID],
+    ) -> list[TicketingStepPublic]:
+        """Set the order of every step of `flow_id` in one transaction.
+
+        `step_ids` must name each of the flow's steps exactly once; step
+        `step_ids[i]` gets `order = i`. The final order is validated as a
+        whole, so intermediate states of a drag never matter.
+        """
+        steps = lock_flow_steps(session, flow_id)
+        by_id = {step.id: step for step in steps}
+        if len(step_ids) != len(set(step_ids)) or set(step_ids) != set(by_id):
+            session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="step_ids must list every step of this sales flow exactly once",
+            )
+        ordered = [by_id[step_id] for step_id in step_ids]
+        for index, step in enumerate(ordered):
+            step.order = index
+        try:
+            validate_confirm_step_last(ordered)
+        except HTTPException:
+            session.rollback()
+            raise
+        for step in ordered:
+            session.add(step)
+        session.flush()
+        # Snapshot while the flow lock is still held: once the commit releases
+        # it, a waiting copy-to-flow may replace these rows, and refreshing
+        # them afterwards would fail on a reorder that did succeed.
+        result = [TicketingStepPublic.model_validate(step) for step in ordered]
+        session.commit()
+        return result
 
 
 ticketing_steps_crud = TicketingStepsCRUD()
