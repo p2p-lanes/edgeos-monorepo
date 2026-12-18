@@ -4,8 +4,8 @@ import { queryKeys } from "@/lib/query-keys"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 
 /**
- * The application form schema query, shared by the hook below and by
- * prefetches so both read and write the same cache entry.
+ * The application form schema query, shared by the hook below and by the
+ * parallel start in useApplicationEntryFlow, so both use the same cache entry.
  */
 export const applicationSchemaQueryOptions = (
   popupId: string,

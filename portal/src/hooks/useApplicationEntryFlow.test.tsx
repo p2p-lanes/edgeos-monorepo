@@ -201,11 +201,13 @@ describe("schema in parallel with the entry gate", () => {
     expect(FormFieldsService.getPortalApplicationSchema).not.toHaveBeenCalled()
   })
 
-  it("reuses a fresh portal listing already in the cache", async () => {
-    vi.mocked(SalesFlowsService.resolvePortalApplicationFlow).mockResolvedValue(
-      { ...invited, id: FLOW_ID },
-    )
+  it("fetches discovery on entry even when the home's listing is cached", async () => {
+    vi.mocked(SalesFlowsService.listPortalSalesFlows).mockResolvedValue({
+      results: [],
+      paging: { offset: 0, limit: 0, total: 0 },
+    })
     const client = createTestQueryClient()
+    // The popup home's listing still says one flow; it may be outdated.
     client.setQueryData(queryKeys.salesFlows.portal("popup-id"), [
       { ...invited, id: FLOW_ID },
     ])
@@ -214,11 +216,37 @@ describe("schema in parallel with the entry gate", () => {
       { wrapper: createQueryWrapper(client) },
     )
 
-    await waitFor(() => expect(result.current.data?.id).toBe(FLOW_ID))
-    expect(SalesFlowsService.listPortalSalesFlows).not.toHaveBeenCalled()
-    // The gate itself is always asked.
-    expect(SalesFlowsService.resolvePortalApplicationFlow).toHaveBeenCalledWith(
-      { popupId: "popup-id", identifier: FLOW_ID },
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(SalesFlowsService.listPortalSalesFlows).toHaveBeenCalledTimes(1)
+    expect(result.current.data).toBeNull()
+    expect(
+      SalesFlowsService.resolvePortalApplicationFlow,
+    ).not.toHaveBeenCalled()
+    expect(FormFieldsService.getPortalApplicationSchema).not.toHaveBeenCalled()
+  })
+
+  it("keeps listing attempts to the entry query's own retries", async () => {
+    vi.mocked(SalesFlowsService.listPortalSalesFlows).mockRejectedValue(
+      apiError(500),
     )
+    // Same retry policy as QueryProvider's production client (not exported);
+    // no delay between attempts so the test stays fast.
+    const client = createTestQueryClient({
+      queries: {
+        retry: (failureCount, error) => {
+          if (error instanceof ApiError && error.status === 401) return false
+          return failureCount < 3
+        },
+        retryDelay: 0,
+      },
+    })
+    const { result } = renderHook(
+      () => useApplicationEntryFlow("popup-id", null),
+      { wrapper: createQueryWrapper(client) },
+    )
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    // One request per attempt: the first plus three retries.
+    expect(SalesFlowsService.listPortalSalesFlows).toHaveBeenCalledTimes(4)
   })
 })

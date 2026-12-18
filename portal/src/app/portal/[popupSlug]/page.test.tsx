@@ -35,11 +35,15 @@ const mocks = vi.hoisted(() => ({
   search: "",
   getRelevantApplication: vi.fn(),
   feeBanner: vi.fn(),
-  warmApplicationEntry: vi.fn(),
+  prefetch: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
+  useRouter: () => ({
+    push: mocks.push,
+    replace: mocks.replace,
+    prefetch: mocks.prefetch,
+  }),
   useSearchParams: () => new URLSearchParams(mocks.search),
 }))
 
@@ -76,10 +80,6 @@ vi.mock("@/hooks/usePortalPrimarySalesFlow", () => ({
       ? { flow_slug: mocks.primaryFlowSlug }
       : undefined,
   }),
-}))
-
-vi.mock("@/hooks/useWarmApplicationEntry", () => ({
-  useWarmApplicationEntry: () => mocks.warmApplicationEntry,
 }))
 
 vi.mock("@/hooks/useHumanPopupAccess", () => ({
@@ -169,23 +169,23 @@ describe("portal event overview", () => {
     mocks.search = ""
     mocks.getRelevantApplication.mockReset().mockReturnValue(null)
     mocks.feeBanner.mockClear()
-    mocks.warmApplicationEntry.mockClear()
+    mocks.prefetch.mockClear()
   })
 
-  it("warms the application entry when the Apply button is about to open it", () => {
+  it("prefetches the application route when the Apply button is about to open it", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.doors = [{ flowId: "application-1" }]
 
     render(<Home />)
 
     fireEvent.pointerEnter(screen.getByRole("button", { name: "Apply" }))
-    expect(mocks.warmApplicationEntry).toHaveBeenCalledWith(mocks.city)
+    expect(mocks.prefetch).toHaveBeenCalledWith("/portal/my-event/application")
   })
 
   it.each([
     ["a ticket holder", "cta.accepted"],
     ["a direct-sale gathering", "cta.buy_tickets"],
-  ])("does not warm the application entry for %s", (_, label) => {
+  ])("does not prefetch the application route for %s", (_, label) => {
     if (label === "cta.accepted") {
       if (mocks.city) mocks.city.takes_applications = true
       mocks.doors = [{ flowId: "application-1" }]
@@ -197,7 +197,7 @@ describe("portal event overview", () => {
     render(<Home />)
 
     fireEvent.pointerEnter(screen.getByRole("button", { name: label }))
-    expect(mocks.warmApplicationEntry).not.toHaveBeenCalled()
+    expect(mocks.prefetch).not.toHaveBeenCalled()
   })
 
   it.each([

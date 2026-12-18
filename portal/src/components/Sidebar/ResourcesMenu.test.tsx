@@ -83,6 +83,12 @@ const resources = [
 ]
 
 let includeCheckoutResources = true
+let extraResources: {
+  name: string
+  status: "active"
+  path: string
+  group: "community"
+}[] = []
 let resourcesFilter: (resource: (typeof resources)[number]) => boolean = () =>
   true
 let myGroups: { id: string; name: string; popup_id: string }[] = []
@@ -149,10 +155,12 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/hooks/useResources", () => ({
   default: () => ({
-    resources: (includeCheckoutResources
-      ? resources
-      : resources.filter((resource) => resource.group !== "checkouts")
-    ).filter(resourcesFilter),
+    resources: [
+      ...(includeCheckoutResources
+        ? resources
+        : resources.filter((resource) => resource.group !== "checkouts")),
+      ...extraResources,
+    ].filter(resourcesFilter),
     doorName: null,
   }),
 }))
@@ -244,6 +252,7 @@ import ResourcesMenu from "./ResourcesMenu"
 describe("ResourcesMenu", () => {
   beforeEach(() => {
     includeCheckoutResources = true
+    extraResources = []
     myGroups = []
     resourcesFilter = () => true
     configuredSidebar = null
@@ -278,6 +287,30 @@ describe("ResourcesMenu", () => {
 
     rerender(<ResourcesMenu />)
     expect(navigation.prefetch).toHaveBeenCalledTimes(11)
+  })
+
+  it("prefetches a path with a newline in its flow param as one route, injecting nothing", () => {
+    // A decoded `flow` query value ends up verbatim in sidebar paths.
+    const injected = "/portal/summit/referrals?flow=x\n/portal/other/orders"
+    extraResources = [
+      {
+        name: "Referrals",
+        status: "active",
+        path: injected,
+        group: "community",
+      },
+    ]
+
+    render(<ResourcesMenu />)
+
+    expect(prefetched()).toContain(injected)
+    expect(prefetched()).not.toContain("/portal/other/orders")
+    expect(
+      prefetched().every(
+        (path) =>
+          path === "/portal/profile" || path.startsWith("/portal/summit"),
+      ),
+    ).toBe(true)
   })
 
   it("prefetches only what a configured layout shows, never its external links", () => {

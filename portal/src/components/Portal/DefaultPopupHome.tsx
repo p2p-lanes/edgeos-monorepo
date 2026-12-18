@@ -15,7 +15,6 @@ import { useGatheringDoors } from "@/hooks/useGatheringDoors"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
-import { useWarmApplicationEntry } from "@/hooks/useWarmApplicationEntry"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -24,7 +23,6 @@ export default function DefaultPopupHome() {
   const { getCity, popupsLoaded } = useCityProvider()
   const { getRelevantApplication, participation } = useApplication()
   const router = useRouter()
-  const warmApplicationEntry = useWarmApplicationEntry()
   const searchParams = useSearchParams()
   const feeFlowId = searchParams.has("checkout", "success")
     ? searchParams.get("flow")
@@ -142,8 +140,10 @@ export default function DefaultPopupHome() {
 
   const opensApplication =
     !hasTicketAccess && !nobodyApplies && status !== "accepted"
-  // Hover, focus or touch of a button that opens the application.
-  const warmApplication = () => warmApplicationEntry(city)
+  // Hover, focus or touch of a button that opens the application: fetch the
+  // route only. Its data is requested by the page itself, as before.
+  const prefetchApplicationRoute = () =>
+    router.prefetch(`/portal/${city.slug}/application`)
 
   const onClickApply = () => {
     if (hasTicketAccess) {
@@ -188,7 +188,9 @@ export default function DefaultPopupHome() {
                 (!nobodyApplies || listedDirectFlow))) && (
               <EventCard.ApplyButton
                 onClick={onClickApply}
-                onIntent={opensApplication ? warmApplication : undefined}
+                onIntent={
+                  opensApplication ? prefetchApplicationRoute : undefined
+                }
                 labelKey={
                   hasTicketAccess
                     ? "cta.accepted"

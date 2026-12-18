@@ -184,15 +184,16 @@ const ResourcesMenu = () => {
     city?.slug,
     pathname,
   )
+  // Paths are used exactly as filtered above, never re-parsed from a joined
+  // string; the Set keeps each one to a single prefetch per mount.
   const prefetched = useRef(new Set<string>())
-  const prefetchKey = prefetchPaths.join("\n")
   useEffect(() => {
-    for (const path of prefetchKey.split("\n")) {
-      if (!path || prefetched.current.has(path)) continue
+    for (const path of prefetchPaths) {
+      if (prefetched.current.has(path)) continue
       prefetched.current.add(path)
       router.prefetch(path)
     }
-  }, [prefetchKey, router])
+  }, [prefetchPaths, router])
 
   const renderResourceSection = (group: ResourceGroup) => {
     const groupResources = resources.filter(
