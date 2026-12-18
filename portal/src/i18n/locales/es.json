@@ -234,6 +234,10 @@
   "application": {
     "unavailable": "Aplicación no disponible",
     "unavailable_description": "El formulario de aplicación para este evento aún no está configurado.",
+    "check_failed": "No pudimos abrir la solicitud",
+    "check_failed_description": "Algo salió mal al verificar esta solicitud. Inténtalo de nuevo.",
+    "check_offline_description": "Parece que no tienes conexión. Vuelve a conectarte e inténtalo de nuevo.",
+    "check_retry": "Reintentar",
     "step_of": "Paso {{current}} de {{total}}",
     "existing_found": "Aplicación existente encontrada",
     "existing_description": "Encontramos una aplicación previa asociada a tu email.",

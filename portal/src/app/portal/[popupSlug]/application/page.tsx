@@ -6,7 +6,10 @@ import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import type { ApplicationPortalPublic } from "@/client"
-import { ApplicationUnavailable } from "@/components/Portal/ApplicationUnavailable"
+import {
+  ApplicationCheckFailed,
+  ApplicationUnavailable,
+} from "@/components/Portal/ApplicationUnavailable"
 import { Loader } from "@/components/ui/Loader"
 import { compareOptionalDates } from "@/helpers/dates"
 import { useApplicationEntryFlow } from "@/hooks/useApplicationEntryFlow"
@@ -14,7 +17,10 @@ import { useApplicationSchema } from "@/hooks/useApplicationSchema"
 import { useApplicationsQuery } from "@/hooks/useGetApplications"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
-import { useInitialQueryResolution } from "@/lib/initial-query-resolution"
+import {
+  useFreshQueryResolution,
+  useInitialQueryResolution,
+} from "@/lib/initial-query-resolution"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -98,11 +104,15 @@ export default function FormPage() {
     "applications",
     applicationsQuery,
   )
-  const flowsLoading = useInitialQueryResolution(
+  // The gate is answered anew on every opening: a cached answer (an open
+  // door that may have closed since) never shows the form, and a failed or
+  // offline check shows a retry instead of it.
+  const gate = useFreshQueryResolution(
     `application-flows:${city?.id ?? ""}:${flowIdentifier ?? ""}`,
     flowsQuery,
   )
-  const initialFlowsReady = !flowsLoading
+  const flowsLoading = gate === "pending"
+  const initialFlowsReady = gate === "ready"
   const selectedFlowId = initialFlowsReady ? (selectedFlow?.id ?? null) : null
   const hasTicketForPrimaryFlow =
     selectedFlowId != null &&
@@ -206,7 +216,16 @@ export default function FormPage() {
     return <Loader />
   }
 
-  if (applicationsQuery.isLoadingError || flowsQuery.isLoadingError) {
+  if (gate === "failed" || gate === "offline") {
+    return (
+      <ApplicationCheckFailed
+        offline={gate === "offline"}
+        onRetry={() => void flowsQuery.refetch()}
+      />
+    )
+  }
+
+  if (applicationsQuery.isLoadingError) {
     return <ApplicationUnavailable />
   }
 

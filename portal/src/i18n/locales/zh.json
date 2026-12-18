@@ -218,6 +218,10 @@
   "application": {
     "unavailable": "申请不可用",
     "unavailable_description": "此活动的申请表尚未配置。",
+    "check_failed": "无法打开申请",
+    "check_failed_description": "检查此申请时出错，请重试。",
+    "check_offline_description": "你似乎已离线，请重新连接后重试。",
+    "check_retry": "重试",
     "step_of": "第 {{current}} 步，共 {{total}} 步",
     "existing_found": "发现已有申请",
     "existing_description": "我们发现了与您电子邮件关联的先前申请。",

@@ -219,6 +219,10 @@
   "application": {
     "unavailable": "Umsókn ekki í boði",
     "unavailable_description": "Umsóknarformið fyrir þennan viðburð er ekki enn stillt.",
+    "check_failed": "Ekki tókst að opna umsóknina",
+    "check_failed_description": "Eitthvað fór úrskeiðis við að athuga þessa umsókn. Reyndu aftur.",
+    "check_offline_description": "Engin nettenging virðist vera til staðar. Tengstu aftur og reyndu aftur.",
+    "check_retry": "Reyna aftur",
     "step_of": "Skref {{current}} af {{total}}",
     "existing_found": "Fyrri umsókn fundin",
     "existing_description": "Við fundum fyrri umsókn tengda við netfangið þitt.",

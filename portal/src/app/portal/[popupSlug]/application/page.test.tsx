@@ -33,7 +33,17 @@ const mocks = vi.hoisted(() => ({
     isFetching: false,
     isFetchedAfterMount: true,
     isLoadingError: false,
+  } as {
+    isPending: boolean
+    isFetching: boolean
+    isFetchedAfterMount: boolean
+    isLoadingError: boolean
+    /** A refetch failed while cached data is kept. */
+    isRefetchError?: boolean
+    /** Waiting for the network. */
+    isPaused?: boolean
   },
+  refetchFlows: vi.fn(),
   schemaResult: {
     data: {
       base_fields: {},
@@ -113,6 +123,18 @@ vi.mock("@/hooks/useApplicationEntryFlow", () => ({
           }
         : selected,
       ...mocks.flowState,
+      status:
+        mocks.flowState.isLoadingError || mocks.flowState.isRefetchError
+          ? "error"
+          : mocks.flowState.isPending
+            ? "pending"
+            : "success",
+      fetchStatus: mocks.flowState.isPaused
+        ? "paused"
+        : mocks.flowState.isFetching
+          ? "fetching"
+          : "idle",
+      refetch: mocks.refetchFlows,
     }
   },
 }))
@@ -218,7 +240,7 @@ describe("application flow routing", () => {
     expect(mocks.schemaHook).toHaveBeenCalledWith("popup-1", null)
   })
 
-  it("renders the existing application error treatment after flow query failure", () => {
+  it("offers a retry, not the form, after the gate check fails", () => {
     mocks.portalFlows = undefined
     mocks.flowState = {
       isPending: false,
@@ -229,7 +251,9 @@ describe("application flow routing", () => {
 
     render(<FormPage />)
 
-    expect(screen.getByText("application.unavailable")).toBeTruthy()
+    expect(screen.getByText("application.check_failed")).toBeTruthy()
+    screen.getByRole("button", { name: "application.check_retry" }).click()
+    expect(mocks.refetchFlows).toHaveBeenCalledOnce()
     expect(screen.queryByTestId("loader")).toBeNull()
     expect(screen.queryByTestId("application-form")).toBeNull()
     expect(mocks.replace).not.toHaveBeenCalled()
@@ -366,6 +390,51 @@ describe("application flow routing", () => {
     )
   })
 
+  it("never shows the form from a cached open door when its recheck fails", () => {
+    // Cached door, recheck on this opening failed: data stays, but it is not
+    // an answer for this visit.
+    mocks.flowState = {
+      isPending: false,
+      isFetching: false,
+      isFetchedAfterMount: true,
+      isLoadingError: false,
+      isRefetchError: true,
+    }
+
+    render(<FormPage />)
+
+    expect(screen.getByText("application.check_failed")).toBeTruthy()
+    expect(mocks.dynamicForm).not.toHaveBeenCalled()
+    expect(mocks.schemaRequest).not.toHaveBeenCalled()
+  })
+
+  it("never shows the form from a cached open door while offline", () => {
+    mocks.flowState = {
+      isPending: false,
+      isFetching: false,
+      isFetchedAfterMount: false,
+      isLoadingError: false,
+      isPaused: true,
+    }
+
+    render(<FormPage />)
+
+    expect(
+      screen.getByText("application.check_offline_description"),
+    ).toBeTruthy()
+    expect(mocks.dynamicForm).not.toHaveBeenCalled()
+  })
+
+  it("keeps the form once this visit's check succeeded, even if a later refetch fails", () => {
+    const { rerender } = render(<FormPage />)
+    expect(screen.getByTestId("application-form")).toBeTruthy()
+
+    mocks.flowState = { ...mocks.flowState, isRefetchError: true }
+    rerender(<FormPage />)
+
+    expect(screen.getByTestId("application-form")).toBeTruthy()
+  })
+
   it("waits for a stale flow refresh on mount without loading on later refetches", () => {
     mocks.flowState = {
       isPending: false,
@@ -380,11 +449,21 @@ describe("application flow routing", () => {
     expect(mocks.schemaHook).toHaveBeenCalledWith("popup-1", null)
     expect(mocks.schemaRequest).not.toHaveBeenCalled()
 
-    mocks.flowState = { ...mocks.flowState, isFetchedAfterMount: true }
+    mocks.flowState = {
+      ...mocks.flowState,
+      isFetching: false,
+      isFetchedAfterMount: true,
+    }
     rerender(<FormPage />)
 
     expect(screen.getByTestId("application-form")).toBeTruthy()
     expect(mocks.schemaRequest).toHaveBeenCalledWith("flow-a")
+
+    // A later background refetch keeps the form.
+    mocks.flowState = { ...mocks.flowState, isFetching: true }
+    rerender(<FormPage />)
+
+    expect(screen.getByTestId("application-form")).toBeTruthy()
   })
 
   it("does not auto-select a cached single flow before it refreshes to multiple flows", async () => {

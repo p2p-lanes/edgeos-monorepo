@@ -1,8 +1,12 @@
+import { onlineManager } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest"
 import { ApiError, FormFieldsService, SalesFlowsService } from "@/client"
 import { CancelablePromise } from "@/client/core/CancelablePromise"
-import { useInitialQueryResolution } from "@/lib/initial-query-resolution"
+import {
+  useFreshQueryResolution,
+  useInitialQueryResolution,
+} from "@/lib/initial-query-resolution"
 import { queryKeys } from "@/lib/query-keys"
 import {
   createQueryWrapper,
@@ -351,4 +355,56 @@ it("asks for the list again when the gate refuses the cached door", async () => 
 
   await waitFor(() => expect(result.current.data).toEqual(current))
   expect(SalesFlowsService.listPortalSalesFlows).toHaveBeenCalledOnce()
+})
+
+function renderGate(client: ReturnType<typeof createTestQueryClient>) {
+  const seen: Array<{ gate: string; data: unknown }> = []
+  const view = renderHook(
+    () => {
+      const query = useApplicationEntryFlow("popup-id", "invited")
+      const gate = useFreshQueryResolution("entry", query)
+      seen.push({ gate, data: query.data })
+      return { query, gate }
+    },
+    { wrapper: createQueryWrapper(client) },
+  )
+  return { ...view, seen }
+}
+
+it("treats a failed recheck of a cached open door as failed, never as ready", async () => {
+  const client = createTestQueryClient()
+  client.setQueryData(
+    queryKeys.salesFlows.applicationEntry("popup-id", "invited"),
+    invited,
+  )
+  vi.mocked(SalesFlowsService.resolvePortalApplicationFlow).mockRejectedValue(
+    apiError(500),
+  )
+
+  const { result, seen } = renderGate(client)
+
+  await waitFor(() => expect(result.current.gate).toBe("failed"))
+  // The cached door is still in the query, but this visit never used it.
+  expect(result.current.query.data).toEqual(invited)
+  expect(seen.some((s) => s.gate === "ready")).toBe(false)
+})
+
+it("treats a cached open door as offline, never as ready, without a network", async () => {
+  const client = createTestQueryClient()
+  client.setQueryData(
+    queryKeys.salesFlows.applicationEntry("popup-id", "invited"),
+    invited,
+  )
+  onlineManager.setOnline(false)
+  try {
+    const { result, seen } = renderGate(client)
+
+    await waitFor(() => expect(result.current.gate).toBe("offline"))
+    expect(seen.some((s) => s.gate === "ready")).toBe(false)
+    expect(
+      SalesFlowsService.resolvePortalApplicationFlow,
+    ).not.toHaveBeenCalled()
+  } finally {
+    onlineManager.setOnline(true)
+  }
 })

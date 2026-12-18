@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import {
+  freshQueryResolution,
   isInitialQueryResolutionPending,
   useInitialQueryResolution,
 } from "./initial-query-resolution"
@@ -49,5 +50,40 @@ describe("isInitialQueryResolutionPending", () => {
     rerender()
 
     expect(result.current).toBe(false)
+  })
+})
+
+describe("freshQueryResolution", () => {
+  it.each([
+    [
+      { status: "success", fetchStatus: "idle", isFetchedAfterMount: false },
+      "pending",
+    ],
+    [
+      {
+        status: "success",
+        fetchStatus: "fetching",
+        isFetchedAfterMount: false,
+      },
+      "pending",
+    ],
+    [
+      { status: "success", fetchStatus: "idle", isFetchedAfterMount: true },
+      "ready",
+    ],
+    [
+      { status: "error", fetchStatus: "idle", isFetchedAfterMount: true },
+      "failed",
+    ],
+    [
+      { status: "error", fetchStatus: "fetching", isFetchedAfterMount: true },
+      "pending",
+    ],
+    [
+      { status: "success", fetchStatus: "paused", isFetchedAfterMount: false },
+      "offline",
+    ],
+  ] as const)("%o → %s", (state, expected) => {
+    expect(freshQueryResolution(state)).toBe(expected)
   })
 })
