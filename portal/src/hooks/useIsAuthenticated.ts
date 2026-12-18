@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { AUTH_CHANGE_EVENT } from "@/lib/auth-session"
+import { AUTH_CHANGE_EVENT, readSessionToken } from "@/lib/auth-session"
 
 function subscribe(callback: () => void) {
   window.addEventListener(AUTH_CHANGE_EVENT, callback)
@@ -13,7 +13,7 @@ function subscribe(callback: () => void) {
 }
 
 function getSnapshot() {
-  return localStorage.getItem("token") !== null
+  return readSessionToken() !== null
 }
 
 function getServerSnapshot() {

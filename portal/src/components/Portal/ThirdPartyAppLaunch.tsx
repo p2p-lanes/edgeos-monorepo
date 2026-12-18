@@ -11,6 +11,9 @@ import "@/lib/api-client"
 import {
   clearAuthToken,
   isCurrentSessionUnauthorized,
+  isDeparting,
+  isSessionStillCurrent,
+  readSessionToken,
 } from "@/lib/auth-session"
 
 /** Trusted portal UI performs auth; untrusted custom-home HTML remains scriptless. */
@@ -24,7 +27,11 @@ export function ThirdPartyAppLaunch({
   const query = search.toString()
   const { t } = useTranslation()
   const [error, setError] = useState(false)
-  const action = useRef<{ key: string; promise: Promise<string> } | null>(null)
+  const action = useRef<{
+    key: string
+    promise: Promise<string>
+    startedWith: string | null
+  } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -59,20 +66,26 @@ export function ThirdPartyAppLaunch({
         target.searchParams.set("authorize_url", callback.toString())
         return target.toString()
       }
-      action.current = { key, promise: run() }
+      // The session the redirect is for: a result that arrives after another
+      // person signed in (or this page started leaving) is not followed.
+      action.current = { key, promise: run(), startedWith: readSessionToken() }
     }
-    action.current.promise
+    const { promise, startedWith } = action.current
+    promise
       .then((url) => {
-        if (active) window.location.replace(url)
+        if (active && isSessionStillCurrent(startedWith)) {
+          window.location.replace(url)
+        }
       })
       .catch((err: unknown) => {
         if (active) {
           // Don't log error bodies/URLs: they can include transaction values.
           if (err instanceof ApiError && err.status === 401) {
             // A late 401 from an older session must not sign out this one.
-            if (isCurrentSessionUnauthorized(err)) clearAuthToken("none")
-            window.location.reload() // Existing Authentication handles returnTo.
-          } else setError(true)
+            if (isCurrentSessionUnauthorized(err)) clearAuthToken()
+            // Existing Authentication handles returnTo.
+            else if (!isDeparting()) window.location.reload()
+          } else if (!isDeparting()) setError(true)
         }
       })
     return () => {

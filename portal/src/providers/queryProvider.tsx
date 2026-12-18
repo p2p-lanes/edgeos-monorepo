@@ -11,9 +11,9 @@ import { ApiError } from "@/client"
 import {
   authRedirectFromHere,
   clearAuthToken,
-  handleTokenChangedInAnotherTab,
+  handleStorageChange,
   isCurrentSessionUnauthorized,
-  isPrivateRoute,
+  isGuardedRoute,
 } from "@/lib/auth-session"
 
 function handleApiError(error: Error) {
@@ -22,14 +22,13 @@ function handleApiError(error: Error) {
   // whoever is signed in now. An anonymous request never matches, so the
   // reload below cannot loop.
   if (!isCurrentSessionUnauthorized(error)) return
-  clearAuthToken("none")
   // A full page load either way, so nothing cached for the signed-out person
   // stays in memory.
-  if (isPrivateRoute(window.location.pathname)) {
-    window.location.replace(authRedirectFromHere())
-  } else {
-    window.location.reload()
-  }
+  clearAuthToken(
+    isGuardedRoute(window.location.pathname)
+      ? { replace: authRedirectFromHere() }
+      : "reload",
+  )
 }
 
 function makeQueryClient() {
@@ -53,9 +52,8 @@ export default function QueryProvider({ children }: { children: ReactNode }) {
 
   // The token is shared by every tab but each tab has its own cache.
   useEffect(() => {
-    window.addEventListener("storage", handleTokenChangedInAnotherTab)
-    return () =>
-      window.removeEventListener("storage", handleTokenChangedInAnotherTab)
+    window.addEventListener("storage", handleStorageChange)
+    return () => window.removeEventListener("storage", handleStorageChange)
   }, [])
 
   return (

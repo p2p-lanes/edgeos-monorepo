@@ -2,7 +2,10 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query"
 import { act, cleanup, render } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/client"
-import { readAuthToken, rememberRequestToken } from "@/lib/auth-session"
+import { readSessionToken, rememberRequestToken } from "@/lib/auth-session"
+
+const storedToken = () => localStorage.getItem("token")
+
 import QueryProvider from "./queryProvider"
 
 let client: QueryClient
@@ -21,6 +24,8 @@ function renderProvider(path: string) {
     search: url.search,
     hash: url.hash,
   })
+  // The page loads with whatever token is stored now.
+  readSessionToken()
   render(
     <QueryProvider>
       <ClientProbe />
@@ -36,7 +41,7 @@ function noNavigation() {
 
 /** What the browser does in this tab when another tab writes the token. */
 function anotherTabWrites(newValue: string | null) {
-  const oldValue = readAuthToken()
+  const oldValue = storedToken()
   if (newValue === null) localStorage.removeItem("token")
   else localStorage.setItem("token", newValue)
   act(() => {
@@ -92,9 +97,17 @@ describe("QueryProvider when another tab changes the token", () => {
     expect(location.reload).not.toHaveBeenCalled()
   })
 
-  it("reloads a public page when the other tab signs out", () => {
+  it.each([
+    "/checkout/gathering/main",
+    // A custom domain serves its checkout and thank-you page at these.
+    "/",
+    "/thank-you",
+    "/u/token",
+    "/gathering/calendar",
+    "/coming-soon",
+  ])("reloads public page %s when the other tab signs out", (path) => {
     localStorage.setItem("token", "a")
-    renderProvider("/checkout/gathering/main")
+    renderProvider(path)
 
     anotherTabWrites(null)
 
@@ -151,7 +164,7 @@ describe("QueryProvider 401 handling", () => {
 
     await failWith(unauthorized("a"))
 
-    expect(readAuthToken()).toBe("b")
+    expect(storedToken()).toBe("b")
     noNavigation()
   })
 
@@ -161,8 +174,19 @@ describe("QueryProvider 401 handling", () => {
 
     await failWith(unauthorized(null))
 
-    expect(readAuthToken()).toBe("b")
+    expect(storedToken()).toBe("b")
     noNavigation()
+  })
+
+  it("keeps a token another tab stored when this page's session gets a 401", async () => {
+    localStorage.setItem("token", "a")
+    renderProvider("/checkout/gathering/main")
+    localStorage.setItem("token", "b")
+
+    await failWith(unauthorized("a"))
+
+    expect(storedToken()).toBe("b")
+    expect(location.reload).toHaveBeenCalledOnce()
   })
 
   it("signs out and reloads on a current-session 401 on a public route", async () => {
@@ -171,7 +195,7 @@ describe("QueryProvider 401 handling", () => {
 
     await failWith(unauthorized("a"))
 
-    expect(readAuthToken()).toBeNull()
+    expect(storedToken()).toBeNull()
     expect(location.reload).toHaveBeenCalledOnce()
     expect(location.replace).not.toHaveBeenCalled()
   })
@@ -182,7 +206,7 @@ describe("QueryProvider 401 handling", () => {
 
     await failWith(unauthorized("a"))
 
-    expect(readAuthToken()).toBeNull()
+    expect(storedToken()).toBeNull()
     expect(location.replace).toHaveBeenCalledWith(
       "/auth?redirect=%2Fportal%2Fgathering",
     )

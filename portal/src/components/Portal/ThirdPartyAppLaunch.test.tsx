@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { StrictMode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/client"
-import { rememberRequestToken } from "@/lib/auth-session"
+import { handleStorageChange, rememberRequestToken } from "@/lib/auth-session"
 import { ThirdPartyAppLaunch } from "./ThirdPartyAppLaunch"
 
 const mocks = vi.hoisted(() => ({
@@ -105,5 +105,57 @@ describe("third-party app launch", () => {
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(localStorage.getItem("token")).toBe(expectedToken)
+  })
+  it.each([
+    ["after its storage event", true],
+    ["before its storage event arrives", false],
+  ])("does not follow a launch that resolves after someone else signed in (%s)", async (_, deliver) => {
+    // Regression: a redirect obtained for the previous person was followed
+    // after another tab had signed in someone else.
+    const replace = vi.fn()
+    const reload = vi.fn()
+    vi.stubGlobal("location", { ...window.location, replace, reload })
+    localStorage.setItem("token", "a")
+    let resolveLaunch!: (app: { start_url: string }) => void
+    mocks.launch.mockReturnValue(
+      new Promise((resolve) => {
+        resolveLaunch = resolve
+      }),
+    )
+    render(<ThirdPartyAppLaunch />)
+    await waitFor(() => expect(mocks.launch).toHaveBeenCalled())
+
+    localStorage.setItem("token", "b")
+    if (deliver) {
+      handleStorageChange(
+        new StorageEvent("storage", {
+          key: "token",
+          oldValue: "a",
+          newValue: "b",
+        }),
+      )
+    }
+    resolveLaunch({ start_url: "https://app.example.test/start" })
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(replace).not.toHaveBeenCalled()
+    expect(localStorage.getItem("token")).toBe("b")
+  })
+
+  it("follows the launch while the same person is signed in", async () => {
+    const replace = vi.fn()
+    vi.stubGlobal("location", { ...window.location, replace })
+    localStorage.setItem("token", "a")
+    mocks.launch.mockResolvedValue({
+      start_url: "https://app.example.test/start",
+    })
+
+    render(<ThirdPartyAppLaunch />)
+
+    await waitFor(() => expect(replace).toHaveBeenCalledOnce())
+    expect(replace.mock.calls[0][0]).toMatch(
+      /^https:\/\/app\.example\.test\/start\?/,
+    )
   })
 })

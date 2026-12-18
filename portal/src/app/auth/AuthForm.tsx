@@ -2,7 +2,6 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Image from "next/image"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, AuthService } from "@/client"
@@ -12,7 +11,6 @@ import { setAuthToken } from "@/lib/auth-session"
 import { isValidEmail, isValidLoginCode } from "@/lib/auth-validation"
 import { imageOptimization } from "@/lib/image-optimization"
 import { queryKeys } from "@/lib/query-keys"
-import { getSafeReturnTo } from "@/lib/safe-return-to"
 import { resolveThemeLogoUrl } from "@/lib/theme-logo"
 import { cn } from "@/lib/utils"
 import { useTenant } from "@/providers/tenantProvider"
@@ -32,8 +30,6 @@ export default function AuthForm({
   const logoUrl = resolveThemeLogoUrl(resolvedTheme, tenant?.logo_url)
   const loginHeadline = branding?.login_headline?.trim()
   const loginSubtitle = branding?.login_subtitle?.trim()
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState("")
@@ -88,16 +84,19 @@ export default function AuthForm({
       code: string
     }) => {
       const result = await AuthService.humanAuthenticate({ requestBody: data })
-      setAuthToken(result.access_token)
-      return result
+      // True when the page is reloading for another person's session.
+      const leaving = setAuthToken(result.access_token)
+      return { result, leaving }
     },
-    onSuccess: () => {
+    onSuccess: ({ leaving }) => {
+      if (leaving) return
       if (timerRef.current) {
         clearInterval(timerRef.current)
         timerRef.current = null
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.current })
-      router.replace(getSafeReturnTo(searchParams.get("redirect")) ?? "/portal")
+      // The auth page sends a signed-in visitor on to `redirect`; doing it here
+      // too would navigate twice.
     },
     onError: (err) => {
       if (err instanceof ApiError) {

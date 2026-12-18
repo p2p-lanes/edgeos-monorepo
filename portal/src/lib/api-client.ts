@@ -1,5 +1,5 @@
 import { OpenAPI } from "@/client"
-import { readAuthToken, rememberRequestToken } from "@/lib/auth-session"
+import { rememberRequestToken, tokenForRequest } from "@/lib/auth-session"
 import { resolveRequestLanguage } from "@/lib/language-storage"
 
 if (!process.env.NEXT_PUBLIC_API_URL) {
@@ -9,7 +9,9 @@ if (!process.env.NEXT_PUBLIC_API_URL) {
 OpenAPI.BASE = process.env.NEXT_PUBLIC_API_URL
 
 OpenAPI.TOKEN = async (request) => {
-  const token = readAuthToken()
+  // This page's own token, never one another tab stored since; rejects once
+  // the page is leaving, so no request goes out after a change of person.
+  const token = tokenForRequest()
   // Lets the 401 handler tell this session's failures from late ones.
   rememberRequestToken(request, token)
   return token ?? ""

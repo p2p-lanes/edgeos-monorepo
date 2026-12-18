@@ -1,7 +1,6 @@
 "use client"
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useRouter } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
 import { useCallback } from "react"
 import { HumansService } from "@/client"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
@@ -9,8 +8,6 @@ import { clearAuthToken } from "@/lib/auth-session"
 import { queryKeys } from "@/lib/query-keys"
 
 const useAuth = () => {
-  const router = useRouter()
-  const queryClient = useQueryClient()
   const isAuthenticated = useIsAuthenticated()
 
   const {
@@ -24,11 +21,10 @@ const useAuth = () => {
   })
 
   const logout = useCallback(() => {
-    clearAuthToken("notify")
-    queryClient.clear()
-
-    router.push("/auth")
-  }, [queryClient, router])
+    // A full page load, so nothing in flight for this person can write to
+    // the next one's cache.
+    clearAuthToken({ assign: "/auth" })
+  }, [])
 
   return {
     user,
