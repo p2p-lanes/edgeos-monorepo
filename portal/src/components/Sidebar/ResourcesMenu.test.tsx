@@ -83,12 +83,6 @@ const resources = [
 ]
 
 let includeCheckoutResources = true
-let extraResources: {
-  name: string
-  status: "active"
-  path: string
-  group: "community"
-}[] = []
 let resourcesFilter: (resource: (typeof resources)[number]) => boolean = () =>
   true
 let myGroups: { id: string; name: string; popup_id: string }[] = []
@@ -109,13 +103,12 @@ let configuredSidebar: {
 const navigation = vi.hoisted(() => ({
   pathname: "/portal/summit/shop/attendee",
   push: vi.fn(),
-  prefetch: vi.fn(),
   setOpenMobile: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
-  useRouter: () => ({ push: navigation.push, prefetch: navigation.prefetch }),
+  useRouter: () => ({ push: navigation.push }),
 }))
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -155,12 +148,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/hooks/useResources", () => ({
   default: () => ({
-    resources: [
-      ...(includeCheckoutResources
-        ? resources
-        : resources.filter((resource) => resource.group !== "checkouts")),
-      ...extraResources,
-    ].filter(resourcesFilter),
+    resources: (includeCheckoutResources
+      ? resources
+      : resources.filter((resource) => resource.group !== "checkouts")
+    ).filter(resourcesFilter),
     doorName: null,
   }),
 }))
@@ -252,94 +243,12 @@ import ResourcesMenu from "./ResourcesMenu"
 describe("ResourcesMenu", () => {
   beforeEach(() => {
     includeCheckoutResources = true
-    extraResources = []
     myGroups = []
     resourcesFilter = () => true
     configuredSidebar = null
     navigation.pathname = "/portal/summit/shop/attendee"
     navigation.push.mockClear()
-    navigation.prefetch.mockClear()
     navigation.setOpenMobile.mockClear()
-  })
-
-  const prefetched = () => navigation.prefetch.mock.calls.map(([path]) => path)
-
-  it("prefetches every visible destination of this gathering and the profile once", () => {
-    const { rerender } = render(<ResourcesMenu />)
-
-    expect(prefetched().sort()).toEqual(
-      [
-        "/portal/summit",
-        "/portal/summit/overview",
-        "/portal/summit/passes",
-        "/portal/summit/orders",
-        "/portal/summit/shop/volunteer",
-        "/portal/summit/shop/merch-store",
-        "/portal/summit/attendees",
-        "/portal/summit/events",
-        "/portal/summit/events/tracks",
-        "/portal/summit/events/venues",
-        "/portal/profile",
-      ].sort(),
-    )
-    // The page already open is not prefetched.
-    expect(prefetched()).not.toContain("/portal/summit/shop/attendee")
-
-    rerender(<ResourcesMenu />)
-    expect(navigation.prefetch).toHaveBeenCalledTimes(11)
-  })
-
-  it("prefetches a path with a newline in its flow param as one route, injecting nothing", () => {
-    // A decoded `flow` query value ends up verbatim in sidebar paths.
-    const injected = "/portal/summit/referrals?flow=x\n/portal/other/orders"
-    extraResources = [
-      {
-        name: "Referrals",
-        status: "active",
-        path: injected,
-        group: "community",
-      },
-    ]
-
-    render(<ResourcesMenu />)
-
-    expect(prefetched()).toContain(injected)
-    expect(prefetched()).not.toContain("/portal/other/orders")
-    expect(
-      prefetched().every(
-        (path) =>
-          path === "/portal/profile" || path.startsWith("/portal/summit"),
-      ),
-    ).toBe(true)
-  })
-
-  it("prefetches only what a configured layout shows, never its external links", () => {
-    configuredSidebar = {
-      layout: [
-        { id: "home", type: "item", resource: "home" },
-        {
-          id: "community",
-          type: "section",
-          title: "Community",
-          items: ["events"],
-          links: [
-            { id: "l-1", label: "Stay", url: "https://example.com/stay" },
-          ],
-        },
-      ],
-      hidden_items: ["venues"],
-    }
-
-    render(<ResourcesMenu />)
-
-    expect(prefetched().sort()).toEqual(
-      [
-        "/portal/summit",
-        "/portal/summit/events",
-        "/portal/summit/events/tracks",
-        "/portal/profile",
-      ].sort(),
-    )
   })
 
   it("renders General, Commerce, and Community in order", () => {

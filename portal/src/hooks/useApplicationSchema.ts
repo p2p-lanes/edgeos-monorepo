@@ -3,9 +3,20 @@ import { FormFieldsService } from "@/client"
 import { queryKeys } from "@/lib/query-keys"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 
+/** The schema request itself, as the query below makes it. */
+export async function requestApplicationSchema(
+  popupId: string,
+  salesFlowId?: string | null,
+): Promise<ApplicationFormSchema> {
+  const result = await FormFieldsService.getPortalApplicationSchema(
+    salesFlowId ? { popupId, salesFlowId } : { popupId },
+  )
+  return result as unknown as ApplicationFormSchema
+}
+
 /**
- * The application form schema query, shared by the hook below and by the
- * parallel start in useApplicationEntryFlow, so both use the same cache entry.
+ * The application form schema query. Shared with useApplicationEntryFlow,
+ * which seeds this exact entry when it already holds the response.
  */
 export const applicationSchemaQueryOptions = (
   popupId: string,
@@ -13,12 +24,7 @@ export const applicationSchemaQueryOptions = (
 ) =>
   queryOptions({
     queryKey: queryKeys.formSchema.portal(popupId, salesFlowId),
-    queryFn: async () => {
-      const result = await FormFieldsService.getPortalApplicationSchema(
-        salesFlowId ? { popupId, salesFlowId } : { popupId },
-      )
-      return result as unknown as ApplicationFormSchema
-    },
+    queryFn: () => requestApplicationSchema(popupId, salesFlowId),
     staleTime: 5 * 60 * 1000,
   })
 
