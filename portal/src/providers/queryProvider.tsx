@@ -11,6 +11,7 @@ import { ApiError } from "@/client"
 import {
   authRedirectFromHere,
   clearAuthToken,
+  handlePageShow,
   handleStorageChange,
   isCurrentSessionUnauthorized,
   isGuardedRoute,
@@ -53,7 +54,11 @@ export default function QueryProvider({ children }: { children: ReactNode }) {
   // The token is shared by every tab but each tab has its own cache.
   useEffect(() => {
     window.addEventListener("storage", handleStorageChange)
-    return () => window.removeEventListener("storage", handleStorageChange)
+    window.addEventListener("pageshow", handlePageShow)
+    return () => {
+      window.removeEventListener("storage", handleStorageChange)
+      window.removeEventListener("pageshow", handlePageShow)
+    }
   }, [])
 
   return (

@@ -9,6 +9,7 @@ import type { ApplicationPortalPublic, PopupPublic } from "@/client"
 import { ApplicationsService } from "@/client"
 import { withCheckoutLocale } from "@/helpers/checkout"
 import { useApplicationFee } from "@/hooks/useApplicationFee"
+import { navigateBrowser } from "@/lib/browser-navigation"
 import { splitForCreate, splitForUpdate } from "@/lib/form-data-splitter"
 import { trackGAApplicationEvent } from "@/lib/google-analytics"
 import { queryKeys } from "@/lib/query-keys"
@@ -217,9 +218,8 @@ export function useSubmitApplication({
           throw new Error(t("application.fee.missing_checkout_url"))
         }
 
-        window.location.href = withCheckoutLocale(
-          feePayment.checkoutUrl,
-          i18n.language,
+        navigateBrowser(
+          withCheckoutLocale(feePayment.checkoutUrl, i18n.language),
         )
         return
       }

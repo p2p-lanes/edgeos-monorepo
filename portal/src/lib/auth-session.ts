@@ -99,6 +99,17 @@ export function syncWithStoredToken() {
   )
 }
 
+/**
+ * `pageshow` listener. A page restored from the back/forward cache (e.g. Back
+ * after logging out) keeps its memory: one that was leaving reloads, any other
+ * re-checks the stored token in case someone else signed in meanwhile.
+ */
+export function handlePageShow(event: PageTransitionEvent) {
+  if (!event.persisted) return
+  if (isDeparting()) window.location.reload()
+  else syncWithStoredToken()
+}
+
 /** `storage` listener: another tab wrote to localStorage. */
 export function handleStorageChange(event: StorageEvent) {
   // A null key means the other tab cleared all of localStorage.

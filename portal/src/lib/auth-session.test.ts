@@ -4,8 +4,10 @@ import axios, { type AxiosRequestConfig } from "axios"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError, ApplicationsService, HumansService } from "@/client"
 import "@/lib/api-client"
+import { navigateBrowser } from "@/lib/browser-navigation"
 import {
   clearAuthToken,
+  handlePageShow,
   handleStorageChange,
   isCurrentSessionUnauthorized,
   isGuardedRoute,
@@ -274,6 +276,58 @@ describe("clearAuthToken", () => {
 
     expect(localStorage.getItem("token")).toBe("b")
     expect(location.reload).toHaveBeenCalledOnce()
+  })
+})
+
+const restoredFromCache = (persisted = true) =>
+  handlePageShow(new PageTransitionEvent("pageshow", { persisted }))
+
+describe("pages restored from the back/forward cache", () => {
+  it("reload when they were leaving (Back after logout)", () => {
+    loadPageAs("a", "/portal/popup")
+    clearAuthToken({ assign: "/auth" })
+    setAuthToken("b")
+
+    restoredFromCache()
+
+    expect(location.reload).toHaveBeenCalledOnce()
+  })
+
+  it("reload when someone else signed in meanwhile", () => {
+    loadPageAs("a")
+    anotherTabStores("b", { deliver: false })
+
+    restoredFromCache()
+
+    expect(location.reload).toHaveBeenCalledOnce()
+  })
+
+  it("stay as they are on an ordinary page load", () => {
+    loadPageAs("a")
+    anotherTabStores("b", { deliver: false })
+
+    restoredFromCache(false)
+
+    expect(location.reload).not.toHaveBeenCalled()
+  })
+})
+
+describe("navigateBrowser", () => {
+  it("does not override a page that is leaving", () => {
+    loadPageAs("a")
+    clearAuthToken()
+
+    navigateBrowser("https://payments.example/checkout")
+
+    expect(window.location.href).not.toBe("https://payments.example/checkout")
+  })
+
+  it("navigates otherwise", () => {
+    loadPageAs("a")
+
+    navigateBrowser("https://payments.example/checkout")
+
+    expect(window.location.href).toBe("https://payments.example/checkout")
   })
 })
 
