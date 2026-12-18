@@ -1,9 +1,25 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 import type { SalesFlowPortalPublic } from "@/client"
 import { SalesFlowsService } from "@/client"
 import { queryKeys } from "@/lib/query-keys"
+
+/**
+ * The portal listing's query, shared by the hook below and by prefetches so
+ * both read and write the same cache entry.
+ */
+export const portalSalesFlowsQueryOptions = (popupId: string) =>
+  queryOptions<SalesFlowPortalPublic[]>({
+    queryKey: queryKeys.salesFlows.portal(popupId),
+    queryFn: async () => {
+      const result = await SalesFlowsService.listPortalSalesFlows({
+        popupId,
+      })
+      return result.results
+    },
+    staleTime: 5 * 60 * 1000,
+  })
 
 /**
  * Portal-listed application flows for a popup (sdd/sales-flows G0, task
@@ -12,15 +28,8 @@ import { queryKeys } from "@/lib/query-keys"
  * (backend-filtered).
  */
 export function usePortalSalesFlows(popupId: string | undefined) {
-  return useQuery<SalesFlowPortalPublic[]>({
-    queryKey: queryKeys.salesFlows.portal(popupId ?? ""),
-    queryFn: async () => {
-      const result = await SalesFlowsService.listPortalSalesFlows({
-        popupId: popupId!,
-      })
-      return result.results
-    },
+  return useQuery({
+    ...portalSalesFlowsQueryOptions(popupId ?? ""),
     enabled: !!popupId,
-    staleTime: 5 * 60 * 1000,
   })
 }

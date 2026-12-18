@@ -103,12 +103,13 @@ let configuredSidebar: {
 const navigation = vi.hoisted(() => ({
   pathname: "/portal/summit/shop/attendee",
   push: vi.fn(),
+  prefetch: vi.fn(),
   setOpenMobile: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
-  useRouter: () => ({ push: navigation.push }),
+  useRouter: () => ({ push: navigation.push, prefetch: navigation.prefetch }),
 }))
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -248,7 +249,64 @@ describe("ResourcesMenu", () => {
     configuredSidebar = null
     navigation.pathname = "/portal/summit/shop/attendee"
     navigation.push.mockClear()
+    navigation.prefetch.mockClear()
     navigation.setOpenMobile.mockClear()
+  })
+
+  const prefetched = () => navigation.prefetch.mock.calls.map(([path]) => path)
+
+  it("prefetches every visible destination of this gathering and the profile once", () => {
+    const { rerender } = render(<ResourcesMenu />)
+
+    expect(prefetched().sort()).toEqual(
+      [
+        "/portal/summit",
+        "/portal/summit/overview",
+        "/portal/summit/passes",
+        "/portal/summit/orders",
+        "/portal/summit/shop/volunteer",
+        "/portal/summit/shop/merch-store",
+        "/portal/summit/attendees",
+        "/portal/summit/events",
+        "/portal/summit/events/tracks",
+        "/portal/summit/events/venues",
+        "/portal/profile",
+      ].sort(),
+    )
+    // The page already open is not prefetched.
+    expect(prefetched()).not.toContain("/portal/summit/shop/attendee")
+
+    rerender(<ResourcesMenu />)
+    expect(navigation.prefetch).toHaveBeenCalledTimes(11)
+  })
+
+  it("prefetches only what a configured layout shows, never its external links", () => {
+    configuredSidebar = {
+      layout: [
+        { id: "home", type: "item", resource: "home" },
+        {
+          id: "community",
+          type: "section",
+          title: "Community",
+          items: ["events"],
+          links: [
+            { id: "l-1", label: "Stay", url: "https://example.com/stay" },
+          ],
+        },
+      ],
+      hidden_items: ["venues"],
+    }
+
+    render(<ResourcesMenu />)
+
+    expect(prefetched().sort()).toEqual(
+      [
+        "/portal/summit",
+        "/portal/summit/events",
+        "/portal/summit/events/tracks",
+        "/portal/profile",
+      ].sort(),
+    )
   })
 
   it("renders General, Commerce, and Community in order", () => {

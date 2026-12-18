@@ -1,8 +1,13 @@
 import { renderHook, waitFor } from "@testing-library/react"
-import { beforeEach, expect, it, vi } from "vitest"
-import { ApiError, SalesFlowsService } from "@/client"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError, FormFieldsService, SalesFlowsService } from "@/client"
 import { CancelablePromise } from "@/client/core/CancelablePromise"
-import { TestQueryProvider } from "@/test/query"
+import { queryKeys } from "@/lib/query-keys"
+import {
+  createQueryWrapper,
+  createTestQueryClient,
+  TestQueryProvider,
+} from "@/test/query"
 import { useApplicationEntryFlow } from "./useApplicationEntryFlow"
 
 vi.mock("@/client", async (importOriginal) => ({
@@ -11,6 +16,7 @@ vi.mock("@/client", async (importOriginal) => ({
     resolvePortalApplicationFlow: vi.fn(),
     listPortalSalesFlows: vi.fn(),
   },
+  FormFieldsService: { getPortalApplicationSchema: vi.fn() },
 }))
 
 const invited = {
@@ -32,7 +38,17 @@ function apiError(status: number) {
   )
 }
 
-beforeEach(() => vi.resetAllMocks())
+const FLOW_ID = "0b6a3c1e-2f4d-4a5b-8c9d-0e1f2a3b4c5d"
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(FormFieldsService.getPortalApplicationSchema).mockResolvedValue({})
+})
+
+const pending = () =>
+  new CancelablePromise<
+    Awaited<ReturnType<typeof SalesFlowsService.resolvePortalApplicationFlow>>
+  >(() => {})
 
 it.each([
   "invited",
@@ -127,4 +143,82 @@ it("does not reuse the previous flow when the URL identifier changes", async () 
 
   expect(result.current.data).toBeUndefined()
   expect(result.current.isPending).toBe(true)
+})
+
+describe("schema in parallel with the entry gate", () => {
+  it("starts the schema of the only listed flow before the gate answers", async () => {
+    vi.mocked(SalesFlowsService.listPortalSalesFlows).mockResolvedValue({
+      results: [{ ...invited, id: FLOW_ID }],
+      paging: { offset: 0, limit: 1, total: 1 },
+    })
+    vi.mocked(SalesFlowsService.resolvePortalApplicationFlow).mockReturnValue(
+      pending(),
+    )
+    const client = createTestQueryClient()
+    renderHook(() => useApplicationEntryFlow("popup-id", null), {
+      wrapper: createQueryWrapper(client),
+    })
+
+    await waitFor(() =>
+      expect(FormFieldsService.getPortalApplicationSchema).toHaveBeenCalledWith(
+        { popupId: "popup-id", salesFlowId: FLOW_ID },
+      ),
+    )
+    expect(SalesFlowsService.resolvePortalApplicationFlow).toHaveBeenCalled()
+    // Same entry the application page reads with useApplicationSchema.
+    await waitFor(() =>
+      expect(
+        client.getQueryData(queryKeys.formSchema.portal("popup-id", FLOW_ID)),
+      ).toEqual({}),
+    )
+  })
+
+  it("starts the schema at once for a flow id in the URL", async () => {
+    vi.mocked(SalesFlowsService.resolvePortalApplicationFlow).mockReturnValue(
+      pending(),
+    )
+    renderHook(() => useApplicationEntryFlow("popup-id", FLOW_ID), {
+      wrapper: TestQueryProvider,
+    })
+
+    await waitFor(() =>
+      expect(FormFieldsService.getPortalApplicationSchema).toHaveBeenCalledWith(
+        { popupId: "popup-id", salesFlowId: FLOW_ID },
+      ),
+    )
+  })
+
+  it("waits for the gate when the URL names the flow by slug", async () => {
+    vi.mocked(SalesFlowsService.resolvePortalApplicationFlow).mockResolvedValue(
+      invited,
+    )
+    const { result } = renderHook(
+      () => useApplicationEntryFlow("popup-id", "invited"),
+      { wrapper: TestQueryProvider },
+    )
+
+    await waitFor(() => expect(result.current.data).toEqual(invited))
+    expect(FormFieldsService.getPortalApplicationSchema).not.toHaveBeenCalled()
+  })
+
+  it("reuses a fresh portal listing already in the cache", async () => {
+    vi.mocked(SalesFlowsService.resolvePortalApplicationFlow).mockResolvedValue(
+      { ...invited, id: FLOW_ID },
+    )
+    const client = createTestQueryClient()
+    client.setQueryData(queryKeys.salesFlows.portal("popup-id"), [
+      { ...invited, id: FLOW_ID },
+    ])
+    const { result } = renderHook(
+      () => useApplicationEntryFlow("popup-id", null),
+      { wrapper: createQueryWrapper(client) },
+    )
+
+    await waitFor(() => expect(result.current.data?.id).toBe(FLOW_ID))
+    expect(SalesFlowsService.listPortalSalesFlows).not.toHaveBeenCalled()
+    // The gate itself is always asked.
+    expect(SalesFlowsService.resolvePortalApplicationFlow).toHaveBeenCalledWith(
+      { popupId: "popup-id", identifier: FLOW_ID },
+    )
+  })
 })

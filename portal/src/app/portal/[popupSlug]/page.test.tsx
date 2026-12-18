@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   search: "",
   getRelevantApplication: vi.fn(),
   feeBanner: vi.fn(),
+  warmApplicationEntry: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -77,6 +78,10 @@ vi.mock("@/hooks/usePortalPrimarySalesFlow", () => ({
   }),
 }))
 
+vi.mock("@/hooks/useWarmApplicationEntry", () => ({
+  useWarmApplicationEntry: () => mocks.warmApplicationEntry,
+}))
+
 vi.mock("@/hooks/useHumanPopupAccess", () => ({
   useHumanPopupAccess: () => mocks.access,
 }))
@@ -97,11 +102,13 @@ vi.mock("@/components/Card/EventCard", () => {
       ApplyButton: ({
         onClick,
         labelKey,
+        onIntent,
       }: {
         onClick: () => void
         labelKey?: string
+        onIntent?: () => void
       }) => (
-        <button type="button" onClick={onClick}>
+        <button type="button" onClick={onClick} onPointerEnter={onIntent}>
           {labelKey ?? "Apply"}
         </button>
       ),
@@ -162,6 +169,35 @@ describe("portal event overview", () => {
     mocks.search = ""
     mocks.getRelevantApplication.mockReset().mockReturnValue(null)
     mocks.feeBanner.mockClear()
+    mocks.warmApplicationEntry.mockClear()
+  })
+
+  it("warms the application entry when the Apply button is about to open it", () => {
+    if (mocks.city) mocks.city.takes_applications = true
+    mocks.doors = [{ flowId: "application-1" }]
+
+    render(<Home />)
+
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Apply" }))
+    expect(mocks.warmApplicationEntry).toHaveBeenCalledWith(mocks.city)
+  })
+
+  it.each([
+    ["a ticket holder", "cta.accepted"],
+    ["a direct-sale gathering", "cta.buy_tickets"],
+  ])("does not warm the application entry for %s", (_, label) => {
+    if (label === "cta.accepted") {
+      if (mocks.city) mocks.city.takes_applications = true
+      mocks.doors = [{ flowId: "application-1" }]
+      mocks.access = { state: "allowed", source: "attendee" }
+    } else {
+      mocks.directFlows = [{ id: "flow-1", slug: "checkout", name: "Checkout" }]
+    }
+
+    render(<Home />)
+
+    fireEvent.pointerEnter(screen.getByRole("button", { name: label }))
+    expect(mocks.warmApplicationEntry).not.toHaveBeenCalled()
   })
 
   it.each([

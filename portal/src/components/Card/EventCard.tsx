@@ -14,6 +14,7 @@ import { ThemeBackgroundLayer } from "@/components/ThemeBackgroundLayer"
 import { ButtonAnimated } from "@/components/ui/button"
 import { CardAnimation, CardContent } from "@/components/ui/card"
 import { formatDateRange } from "@/helpers/dates"
+import { useIntentHandlers } from "@/hooks/useIntentHandlers"
 import { imageOptimization } from "@/lib/image-optimization"
 import { cn } from "@/lib/utils"
 import { useResolvedTheme } from "@/providers/themeProvider"
@@ -257,17 +258,24 @@ function Progress() {
 interface ApplyButtonProps {
   onClick: () => void
   labelKey?: string
+  /** Hover, focus or touch: the person is about to click. */
+  onIntent?: () => void
 }
 
-function ApplyButton({ onClick, labelKey }: ApplyButtonProps) {
+function ApplyButton({ onClick, labelKey, onIntent }: ApplyButtonProps) {
   const { status } = useEventCard()
   const { t } = useTranslation()
+  const intentHandlers = useIntentHandlers(onIntent)
   const key = labelKey ?? CTA_KEYS[status]
   if (!key) return null
 
   return (
     <div className="flex items-end justify-end sm:justify-end">
-      <ButtonAnimated onClick={onClick} className="w-full md:w-auto px-9">
+      <ButtonAnimated
+        onClick={onClick}
+        {...intentHandlers}
+        className="w-full md:w-auto px-9"
+      >
         {t(key)}
       </ButtonAnimated>
     </div>

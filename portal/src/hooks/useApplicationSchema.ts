@@ -1,7 +1,26 @@
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 import { FormFieldsService } from "@/client"
 import { queryKeys } from "@/lib/query-keys"
 import type { ApplicationFormSchema } from "@/types/form-schema"
+
+/**
+ * The application form schema query, shared by the hook below and by
+ * prefetches so both read and write the same cache entry.
+ */
+export const applicationSchemaQueryOptions = (
+  popupId: string,
+  salesFlowId?: string | null,
+) =>
+  queryOptions({
+    queryKey: queryKeys.formSchema.portal(popupId, salesFlowId),
+    queryFn: async () => {
+      const result = await FormFieldsService.getPortalApplicationSchema(
+        salesFlowId ? { popupId, salesFlowId } : { popupId },
+      )
+      return result as unknown as ApplicationFormSchema
+    },
+    staleTime: 5 * 60 * 1000,
+  })
 
 export function useApplicationSchema(
   popupId: string | undefined,
@@ -13,16 +32,7 @@ export function useApplicationSchema(
   salesFlowId?: string | null,
 ) {
   return useQuery({
-    queryKey: queryKeys.formSchema.portal(popupId ?? "", salesFlowId),
-    queryFn: async () => {
-      const result = await FormFieldsService.getPortalApplicationSchema(
-        salesFlowId
-          ? { popupId: popupId!, salesFlowId }
-          : { popupId: popupId! },
-      )
-      return result as unknown as ApplicationFormSchema
-    },
+    ...applicationSchemaQueryOptions(popupId ?? "", salesFlowId),
     enabled: !!popupId && salesFlowId !== null,
-    staleTime: 5 * 60 * 1000,
   })
 }

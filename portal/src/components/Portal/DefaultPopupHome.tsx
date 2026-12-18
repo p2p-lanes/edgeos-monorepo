@@ -15,6 +15,7 @@ import { useGatheringDoors } from "@/hooks/useGatheringDoors"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
+import { useWarmApplicationEntry } from "@/hooks/useWarmApplicationEntry"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -23,6 +24,7 @@ export default function DefaultPopupHome() {
   const { getCity, popupsLoaded } = useCityProvider()
   const { getRelevantApplication, participation } = useApplication()
   const router = useRouter()
+  const warmApplicationEntry = useWarmApplicationEntry()
   const searchParams = useSearchParams()
   const feeFlowId = searchParams.has("checkout", "success")
     ? searchParams.get("flow")
@@ -138,6 +140,11 @@ export default function DefaultPopupHome() {
       ? "accepted"
       : ((relevantApplication?.status as EventStatus) ?? "not_started")
 
+  const opensApplication =
+    !hasTicketAccess && !nobodyApplies && status !== "accepted"
+  // Hover, focus or touch of a button that opens the application.
+  const warmApplication = () => warmApplicationEntry(city)
+
   const onClickApply = () => {
     if (hasTicketAccess) {
       router.push(`/portal/${city.slug}/passes`)
@@ -181,6 +188,7 @@ export default function DefaultPopupHome() {
                 (!nobodyApplies || listedDirectFlow))) && (
               <EventCard.ApplyButton
                 onClick={onClickApply}
+                onIntent={opensApplication ? warmApplication : undefined}
                 labelKey={
                   hasTicketAccess
                     ? "cta.accepted"

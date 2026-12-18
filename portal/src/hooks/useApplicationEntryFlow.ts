@@ -1,7 +1,12 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, SalesFlowsService } from "@/client"
+import {
+  applicationEntryFlowId,
+  startApplicationSchema,
+} from "@/hooks/applicationEntryPrefetch"
+import { portalSalesFlowsQueryOptions } from "@/hooks/usePortalSalesFlows"
 import { queryKeys } from "@/lib/query-keys"
 
 /** Resolve an explicit entry separately from the portal's discovery list. */
@@ -9,17 +14,29 @@ export function useApplicationEntryFlow(
   popupId: string | undefined,
   identifier: string | null,
 ) {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: queryKeys.salesFlows.applicationEntry(popupId ?? "", identifier),
     queryFn: async () => {
       try {
         let entryIdentifier = identifier
         if (!entryIdentifier) {
-          const { results } = await SalesFlowsService.listPortalSalesFlows({
-            popupId: popupId!,
-          })
+          // Same query as the gathering overview's listing, so a list it
+          // already holds is reused under that query's own staleTime.
+          const results = await queryClient.fetchQuery(
+            portalSalesFlowsQueryOptions(popupId!),
+          )
           if (results.length !== 1) return null
           entryIdentifier = results[0].id
+        }
+        // The schema does not depend on the gate's answer, only on the flow
+        // id: start it now so both requests run in parallel. The page still
+        // renders nothing from it until the gate has resolved.
+        const schemaFlowId = identifier
+          ? applicationEntryFlowId(identifier, null)
+          : entryIdentifier
+        if (schemaFlowId) {
+          void startApplicationSchema(queryClient, popupId!, schemaFlowId)
         }
         return await SalesFlowsService.resolvePortalApplicationFlow({
           popupId: popupId!,

@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
-import { useCallback } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import useResources from "@/hooks/useResources"
 import { trackPortalTelemetry } from "@/lib/portal-telemetry"
@@ -22,6 +22,12 @@ import {
   useSidebar,
 } from "./SidebarComponents"
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
+import {
+  isHiddenSidebarChild,
+  openableResourcePaths,
+  PROFILE_PATH,
+  sidebarPrefetchPaths,
+} from "./sidebarPrefetch"
 
 const statusColor = (status: string) => {
   if (status === "pending") return "bg-warning-muted text-warning"
@@ -69,16 +75,7 @@ const ResourceItem: React.FC<{
       {resource.children && (
         <SidebarMenuSub>
           {resource.children
-            .filter(
-              (child) =>
-                !hiddenItems.some((key) =>
-                  key === "tracks"
-                    ? child.path?.endsWith("/events/tracks")
-                    : key === "venues"
-                      ? child.path?.endsWith("/events/venues")
-                      : false,
-                ),
-            )
+            .filter((child) => !isHiddenSidebarChild(child, hiddenItems))
             .map((child) => (
               <ResourceItem
                 key={child.name}
@@ -155,6 +152,47 @@ const ResourcesMenu = () => {
 
   const hiddenItems = sidebarConfig?.hidden_items ?? []
   const configuredLayout = sidebarConfig?.layout
+
+  // Navigation uses router.push, so Next's <Link> prefetching never runs.
+  // Prefetch each visible destination once instead: routes of this gathering
+  // plus the profile (see sidebarPrefetchPaths).
+  const configuredKeys = configuredLayout
+    ? new Set(
+        configuredLayout.flatMap((block) =>
+          block.type === "section" ? block.items : [block.resource],
+        ),
+      )
+    : null
+  const visibleResources = resources.filter((resource) => {
+    if (resource.status === "hidden") return false
+    if (!configuredKeys) {
+      return resourceGroups.includes(resource.group ?? "general")
+    }
+    const key = menuItemKey(resource)
+    return key !== undefined && configuredKeys.has(key)
+  })
+  const groupsVisible =
+    hasGroups && (!configuredKeys || configuredKeys.has("groups"))
+  const prefetchPaths = sidebarPrefetchPaths(
+    [
+      ...openableResourcePaths(visibleResources, hiddenItems),
+      ...(groupsVisible
+        ? popupGroups.map((group) => `/portal/${city?.slug}/groups/${group.id}`)
+        : []),
+      PROFILE_PATH,
+    ],
+    city?.slug,
+    pathname,
+  )
+  const prefetched = useRef(new Set<string>())
+  const prefetchKey = prefetchPaths.join("\n")
+  useEffect(() => {
+    for (const path of prefetchKey.split("\n")) {
+      if (!path || prefetched.current.has(path)) continue
+      prefetched.current.add(path)
+      router.prefetch(path)
+    }
+  }, [prefetchKey, router])
 
   const renderResourceSection = (group: ResourceGroup) => {
     const groupResources = resources.filter(
