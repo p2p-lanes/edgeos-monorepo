@@ -1,7 +1,10 @@
 import { renderHook } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest"
 import { TestQueryProvider } from "@/test/query"
-import { usePortalRoutePrefetch } from "./usePortalRoutePrefetch"
+import {
+  isPrefetchablePortalPath,
+  usePortalRoutePrefetch,
+} from "./usePortalRoutePrefetch"
 
 const mocks = vi.hoisted(() => ({
   prefetch: vi.fn(),
@@ -84,5 +87,31 @@ it("warms no data before a popup is known", () => {
   result.current.prefetchIntent("/portal/profile")
 
   expect(mocks.prefetch).toHaveBeenCalledWith("/portal/profile")
+  expect(mocks.prefetchPortalRouteData).not.toHaveBeenCalled()
+})
+
+it.each([
+  ["/portal/summit/orders", true],
+  ["/portal/summit", true],
+  ["/portal/profile", true],
+  ["/portal/agentic-access", true],
+  ["/portal/other-popup/orders", false],
+  ["/portal/summit-2/orders", false],
+  ["/checkout/summit", false],
+  ["https://example.com/portal/summit", false],
+  ["//example.com/portal/summit", false],
+])("prefetches %s only for the popup in use: %s", (path, allowed) => {
+  expect(isPrefetchablePortalPath(path, "summit")).toBe(allowed)
+})
+
+it("never warms another popup's page or data", () => {
+  const { result } = renderHook(() => usePortalRoutePrefetch(), {
+    wrapper: TestQueryProvider,
+  })
+
+  result.current.prefetchRoute("/portal/other-popup/passes")
+  result.current.prefetchIntent("/portal/other-popup/orders")
+
+  expect(mocks.prefetch).not.toHaveBeenCalled()
   expect(mocks.prefetchPortalRouteData).not.toHaveBeenCalled()
 })
