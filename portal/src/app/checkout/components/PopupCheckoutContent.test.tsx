@@ -285,10 +285,11 @@ describe("PopupCheckoutContent application schema gating", () => {
     expect(screen.getByText("schema-form")).toBeTruthy()
   })
 
-  it("clears every query before returning a direct checkout to email entry", async () => {
+  it("drops the person's cached data before returning a direct checkout to email entry", async () => {
     const clear = vi.fn()
     const removeQueries = vi.fn()
     const setCheckoutState = vi.fn()
+    localStorage.setItem("token", "session-token")
     mockUseQueryClient.mockReturnValue({ clear, removeQueries })
     mockUseCheckoutState.mockReturnValue({
       checkoutState: "passes",
@@ -310,8 +311,19 @@ describe("PopupCheckoutContent application schema gating", () => {
     )
     fireEvent.click(await screen.findByRole("button", { name: "Change email" }))
 
-    expect(clear).toHaveBeenCalledOnce()
-    expect(removeQueries).not.toHaveBeenCalled()
+    expect(localStorage.getItem("token")).toBeNull()
+    expect(removeQueries).toHaveBeenCalledOnce()
+    const { predicate } = removeQueries.mock.calls[0][0] as {
+      predicate: (query: { queryKey: readonly unknown[] }) => boolean
+    }
+    // Everything that can depend on who is signed in goes; public data stays.
+    expect(predicate({ queryKey: ["profile", "current"] })).toBe(true)
+    expect(predicate({ queryKey: ["checkout", "runtime", "summit", {}] })).toBe(
+      true,
+    )
+    expect(
+      predicate({ queryKey: ["portal-primary-sales-flow", "summit"] }),
+    ).toBe(false)
     expect(setCheckoutState).toHaveBeenCalledWith("form")
   })
 

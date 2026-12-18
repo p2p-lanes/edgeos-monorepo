@@ -12,6 +12,7 @@ import { isValidEmail, isValidLoginCode } from "@/lib/auth-validation"
 import { imageOptimization } from "@/lib/image-optimization"
 import { queryKeys } from "@/lib/query-keys"
 import { getSafeReturnTo } from "@/lib/safe-return-to"
+import { startSession } from "@/lib/session"
 import { resolveThemeLogoUrl } from "@/lib/theme-logo"
 import { cn } from "@/lib/utils"
 import { useTenant } from "@/providers/tenantProvider"
@@ -87,7 +88,7 @@ export default function AuthForm({
       code: string
     }) => {
       const result = await AuthService.humanAuthenticate({ requestBody: data })
-      localStorage.setItem("token", result.access_token)
+      startSession(queryClient, result.access_token)
       return result
     },
     onSuccess: () => {

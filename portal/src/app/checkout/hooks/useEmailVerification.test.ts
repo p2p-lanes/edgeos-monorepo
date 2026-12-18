@@ -1,5 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { ApiError, AuthService, CancelablePromise, type Token } from "@/client"
+import { queryKeys } from "@/lib/query-keys"
+import { resetSessionOwnerForTests } from "@/lib/session"
+import {
+  createQueryWrapper,
+  createTestQueryClient,
+  TestQueryProvider,
+} from "@/test/query"
 import { useEmailVerification } from "./useEmailVerification"
 import "@/i18n/config"
 
@@ -36,11 +43,13 @@ describe("checkout email verification", () => {
       .mockRejectedValueOnce(error)
       // Bound the old retry loop so a regression fails without flooding requests.
       .mockImplementation(() => new CancelablePromise(() => {}))
-    const { result, rerender } = renderHook(() =>
-      useEmailVerification({
-        email: "guest@example.com",
-        onVerificationSuccess: () => {},
-      }),
+    const { result, rerender } = renderHook(
+      () =>
+        useEmailVerification({
+          email: "guest@example.com",
+          onVerificationSuccess: () => {},
+        }),
+      { wrapper: TestQueryProvider },
     )
 
     await act(async () => {
@@ -60,11 +69,13 @@ describe("checkout email verification", () => {
     const authenticate = vi
       .spyOn(AuthService, "humanAuthenticate")
       .mockRejectedValue(new Error("offline"))
-    const { result } = renderHook(() =>
-      useEmailVerification({
-        email: "guest@example.com",
-        onVerificationSuccess: () => {},
-      }),
+    const { result } = renderHook(
+      () =>
+        useEmailVerification({
+          email: "guest@example.com",
+          onVerificationSuccess: () => {},
+        }),
+      { wrapper: TestQueryProvider },
     )
     await act(async () => {
       await result.current.handleSendVerificationCode()
@@ -105,11 +116,13 @@ describe("checkout email verification", () => {
           }),
       )
     const onSuccess = vi.fn()
-    const { result } = renderHook(() =>
-      useEmailVerification({
-        email: "guest@example.com",
-        onVerificationSuccess: onSuccess,
-      }),
+    const { result } = renderHook(
+      () =>
+        useEmailVerification({
+          email: "guest@example.com",
+          onVerificationSuccess: onSuccess,
+        }),
+      { wrapper: TestQueryProvider },
     )
     await act(async () => {
       await result.current.handleSendVerificationCode()
@@ -182,11 +195,13 @@ describe("checkout email verification", () => {
           detail,
         ),
       )
-    const { result } = renderHook(() =>
-      useEmailVerification({
-        email: "guest@example.com",
-        onVerificationSuccess: () => {},
-      }),
+    const { result } = renderHook(
+      () =>
+        useEmailVerification({
+          email: "guest@example.com",
+          onVerificationSuccess: () => {},
+        }),
+      { wrapper: TestQueryProvider },
     )
     await act(async () => {
       await result.current.handleSendVerificationCode()
@@ -209,11 +224,13 @@ describe("checkout email verification", () => {
     const authenticate = vi
       .spyOn(AuthService, "humanAuthenticate")
       .mockRejectedValue(new Error("offline"))
-    const { result } = renderHook(() =>
-      useEmailVerification({
-        email: "guest@example.com",
-        onVerificationSuccess: () => {},
-      }),
+    const { result } = renderHook(
+      () =>
+        useEmailVerification({
+          email: "guest@example.com",
+          onVerificationSuccess: () => {},
+        }),
+      { wrapper: TestQueryProvider },
     )
     await act(async () => {
       await result.current.handleSendVerificationCode()
@@ -227,4 +244,49 @@ describe("checkout email verification", () => {
     expect(authenticate).toHaveBeenCalledTimes(1)
     expect(result.current.requiresNewCode).toBe(false)
   })
+
+  it("drops the previous person's cached data when another person signs in", async () => {
+    const client = createTestQueryClient()
+    localStorage.setItem("token", fakeToken("human-a"))
+    resetSessionOwnerForTests()
+    client.setQueryData(queryKeys.profile.current, { id: "human-a" })
+    client.setQueryData(queryKeys.applications.mine(), [{ id: "app-a" }])
+    client.setQueryData(["portal-primary-sales-flow", "summit"], {
+      flow_slug: "attendee",
+    })
+    vi.spyOn(AuthService, "humanAuthenticate").mockResolvedValue({
+      access_token: fakeToken("human-b"),
+    } as Token)
+    const { result } = renderHook(
+      () =>
+        useEmailVerification({
+          email: "b@example.com",
+          onVerificationSuccess: () => {},
+        }),
+      { wrapper: createQueryWrapper(client) },
+    )
+
+    await act(async () => {
+      await result.current.handleSendVerificationCode()
+    })
+    act(() => result.current.setVerificationCode("123456"))
+    await act(async () => {
+      await result.current.handleVerifyCode()
+    })
+
+    await waitFor(() =>
+      expect(localStorage.getItem("token")).toBe(fakeToken("human-b")),
+    )
+    expect(client.getQueryData(queryKeys.profile.current)).toBeUndefined()
+    expect(client.getQueryData(queryKeys.applications.mine())).toBeUndefined()
+    // Identity-independent data survives the switch.
+    expect(
+      client.getQueryData(["portal-primary-sales-flow", "summit"]),
+    ).toEqual({ flow_slug: "attendee" })
+  })
 })
+
+function fakeToken(sub: string) {
+  const payload = btoa(JSON.stringify({ sub })).replace(/=+$/, "")
+  return `header.${payload}.signature`
+}

@@ -3,6 +3,7 @@ import { ApiError, AuthService, CancelablePromise } from "@/client"
 import { useEmailVerification } from "../../hooks/useEmailVerification"
 import EmailVerification from "./EmailVerification"
 import "@/i18n/config"
+import { TestQueryProvider } from "@/test/query"
 
 vi.mock("@/providers/tenantProvider", () => ({
   useTenant: () => ({ tenantId: "tenant-1" }),
@@ -65,7 +66,7 @@ describe("checkout verification recovery", () => {
         ),
       )
       .mockResolvedValue({ access_token: "test-token" })
-    render(<VerificationForm />)
+    render(<VerificationForm />, { wrapper: TestQueryProvider })
     fireEvent.click(screen.getByRole("button", { name: "Send initial code" }))
     await screen.findByLabelText("Digit 1 of verification code")
     fireEvent.paste(screen.getByLabelText("Digit 1 of verification code"), {

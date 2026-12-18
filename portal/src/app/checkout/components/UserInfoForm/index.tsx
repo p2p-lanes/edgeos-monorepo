@@ -1,5 +1,6 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
@@ -11,7 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { dispatchAuthChange } from "@/hooks/useIsAuthenticated"
+import { endSession } from "@/lib/session"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 import { useApplicationData } from "../../hooks/useApplicationData"
 import { useEmailVerification } from "../../hooks/useEmailVerification"
@@ -41,6 +42,7 @@ const UserInfoForm = ({
   isSubmitting,
 }: UserInfoFormProps) => {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const [_isAutoFilled, setIsAutoFilled] = useState(false)
 
   const {
@@ -103,11 +105,10 @@ const UserInfoForm = ({
     handleChangeEmail()
     resetForm()
     setIsAutoFilled(false)
-    window?.localStorage?.removeItem("token")
-    // Notify useIsAuthenticated subscribers so the checkout shell re-evaluates
-    // immediately. Without this, the token-removed state only propagates after
-    // the next unrelated re-render — making the user click "Change email" twice.
-    dispatchAuthChange()
+    // Signs out and drops that person's cached data. It also notifies
+    // useIsAuthenticated subscribers so the checkout shell re-evaluates
+    // immediately (otherwise "Change email" needed two clicks).
+    endSession(queryClient)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {

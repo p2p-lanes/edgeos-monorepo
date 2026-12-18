@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { TestQueryProvider } from "@/test/query"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 import UserInfoForm from "."
 
@@ -131,6 +132,7 @@ describe("UserInfoForm application checkout", () => {
         onSubmit={onSubmit}
         isSubmitting={false}
       />,
+      { wrapper: TestQueryProvider },
     )
 
     expect(screen.getByDisplayValue("human@example.com")).toHaveProperty(
@@ -190,6 +192,7 @@ describe("UserInfoForm application checkout", () => {
         onSubmit={onSubmit}
         isSubmitting={false}
       />,
+      { wrapper: TestQueryProvider },
     )
 
     expect(screen.queryByLabelText(/Telegram/)).toBeNull()

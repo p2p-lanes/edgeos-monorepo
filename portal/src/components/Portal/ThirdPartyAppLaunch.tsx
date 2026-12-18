@@ -8,6 +8,7 @@ import { ApiError, ThirdPartySsoService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Loader } from "@/components/ui/Loader"
 import "@/lib/api-client"
+import { discardSessionToken } from "@/lib/session"
 
 /** Trusted portal UI performs auth; untrusted custom-home HTML remains scriptless. */
 export function ThirdPartyAppLaunch({
@@ -65,7 +66,7 @@ export function ThirdPartyAppLaunch({
         if (active) {
           // Don't log error bodies/URLs: they can include transaction values.
           if (err instanceof ApiError && err.status === 401) {
-            localStorage.removeItem("token")
+            discardSessionToken()
             window.location.reload() // Existing Authentication handles returnTo.
           } else setError(true)
         }

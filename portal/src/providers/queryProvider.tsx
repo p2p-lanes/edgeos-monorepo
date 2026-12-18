@@ -6,15 +6,16 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { ApiError } from "@/client"
 import { staleTimes } from "@/lib/query-stale-times"
 import { getAuthRedirectPath } from "@/lib/safe-return-to"
+import { discardSessionToken, syncSessionFromStorage } from "@/lib/session"
 
 function handleApiError(error: Error) {
   if (error instanceof ApiError && error.status === 401) {
     if (typeof window !== "undefined") {
-      localStorage.removeItem("token")
+      discardSessionToken()
       const { pathname, search, hash } = window.location
       const isPublicRoute =
         pathname.startsWith("/checkout") ||
@@ -50,6 +51,17 @@ function makeQueryClient() {
 
 export default function QueryProvider({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient)
+
+  // Another tab signed in or out: never keep showing the previous person.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === "token") {
+        syncSessionFromStorage(queryClient)
+      }
+    }
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
+  }, [queryClient])
 
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
