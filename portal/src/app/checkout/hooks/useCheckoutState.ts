@@ -278,6 +278,8 @@ const useCheckoutState = ({
         queryKey: queryKeys.profile.current,
         refetchType: "active",
       })
+      // An application can carry a group, which puts the person in it.
+      queryClient.invalidateQueries({ queryKey: queryKeys.groups.mine() })
       // The application create endpoint also creates the main attendee. Refetch
       // the human's attendees so the passes step sees it (otherwise attendee_id
       // resolves to "" and the payment POST fails with a UUID parse error).
@@ -368,6 +370,7 @@ const useCheckoutState = ({
         queryKeys.applications.mine(),
         (current) => upsertCheckoutApplication(current, application),
       )
+      queryClient.invalidateQueries({ queryKey: queryKeys.groups.mine() })
       queryClient.invalidateQueries({
         queryKey: queryKeys.attendees.byHumanPopup(popupId),
       })

@@ -8,6 +8,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }))
 vi.mock("@tanstack/react-query", () => ({
+  queryOptions: <T,>(options: T) => options,
   useQuery: () => ({ data: undefined, isLoading: false }),
 }))
 vi.mock("./useEventRsvp", () => ({

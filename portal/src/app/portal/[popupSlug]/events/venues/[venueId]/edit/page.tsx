@@ -12,7 +12,6 @@ import {
   ApiError,
   type EventVenuePublic,
   EventVenuesService,
-  HumansService,
   VenuePropertyTypesService,
 } from "@/client"
 import { CoverImageCropper } from "@/components/CoverImageCropper"
@@ -28,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { imageOptimization } from "@/lib/image-optimization"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -44,11 +44,7 @@ export default function EditPortalVenuePage() {
   const city = getCity()
   const popupSlug = city?.slug
 
-  const { data: currentHuman } = useQuery({
-    queryKey: ["current-human"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: currentHuman } = useQuery(currentHumanQueryOptions())
 
   // Same pattern as the detail page: no single-venue portal endpoint, so we
   // pull the list and pick the match.

@@ -23,7 +23,6 @@ import {
   type EventSettingsPublic,
   EventsService,
   GroupsService,
-  HumansService,
   type PopupPublic,
   type TrackPublic,
   TracksService,
@@ -39,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { imageOptimization } from "@/lib/image-optimization"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -153,10 +153,7 @@ function NewPortalEventForm({
   // Current human is used by the "Use my name" quick-fill on the Displayed
   // host field. Mirrors the same query already used by the event list and
   // detail pages for ownership checks.
-  const { data: currentHuman } = useQuery({
-    queryKey: ["currentHuman"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-  })
+  const { data: currentHuman } = useQuery(currentHumanQueryOptions())
   const currentHumanName =
     [currentHuman?.first_name, currentHuman?.last_name]
       .filter(Boolean)

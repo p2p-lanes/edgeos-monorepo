@@ -14,8 +14,9 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
-import { type EventPublic, EventsService, HumansService } from "@/client"
+import { type EventPublic, EventsService } from "@/client"
 import { Button } from "@/components/ui/button"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -346,11 +347,7 @@ export default function EventsPage() {
     ],
   )
 
-  const { data: currentHuman } = useQuery({
-    queryKey: ["current-human"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: currentHuman } = useQuery(currentHumanQueryOptions())
   const {
     timezone,
     formatTime,

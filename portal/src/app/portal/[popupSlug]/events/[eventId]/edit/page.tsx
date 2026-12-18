@@ -6,7 +6,7 @@ import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { EventsService, HumansService } from "@/client"
+import { EventsService } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
 import { canManageEvent } from "../../lib/eventPermissions"
@@ -42,11 +43,9 @@ export default function EditPortalEventPage() {
     enabled: !!params.eventId,
   })
 
-  const { data: currentHuman, isLoading: humanLoading } = useQuery({
-    queryKey: ["current-human"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: currentHuman, isLoading: humanLoading } = useQuery(
+    currentHumanQueryOptions(),
+  )
 
   if (eventLoading || humanLoading || !city?.id) {
     return (

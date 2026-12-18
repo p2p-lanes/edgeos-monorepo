@@ -168,9 +168,11 @@ vi.mock("@/client", () => ({
 // TanStack Query — useQuery is keyed on `queryKey`; we hand back different
 // shapes per key so the form doesn't crash on null returns.
 vi.mock("@tanstack/react-query", () => ({
+  queryOptions: <T,>(options: T) => options,
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     const key = queryKey[0]
-    if (key === "currentHuman") {
+    // The current human (`queryKeys.profile.current`).
+    if (key === "profile") {
       return {
         data: { id: "h-1", first_name: "Test", last_name: "User" },
         isLoading: false,

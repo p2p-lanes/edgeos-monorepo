@@ -95,12 +95,14 @@ const mockEvents = [
 ]
 
 vi.mock("@tanstack/react-query", () => ({
+  queryOptions: <T,>(options: T) => options,
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     const key = queryKey[0]
     if (key === "portal-events") {
       return { data: { results: mockEvents }, isLoading: false }
     }
-    if (key === "current-human") {
+    // The current human (`queryKeys.profile.current`).
+    if (key === "profile") {
       return { data: { id: "h-1" }, isLoading: false }
     }
     if (key === "portal-tracks") {

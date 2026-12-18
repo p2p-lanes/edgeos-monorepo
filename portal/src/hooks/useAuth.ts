@@ -3,12 +3,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { useCallback } from "react"
-import { HumansService } from "@/client"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import {
   dispatchAuthChange,
   useIsAuthenticated,
 } from "@/hooks/useIsAuthenticated"
-import { queryKeys } from "@/lib/query-keys"
 
 const useAuth = () => {
   const router = useRouter()
@@ -20,8 +19,7 @@ const useAuth = () => {
     isLoading: isUserLoading,
     isError,
   } = useQuery({
-    queryKey: queryKeys.profile.current,
-    queryFn: async () => HumansService.getCurrentHumanInfo(),
+    ...currentHumanQueryOptions(),
     enabled: isAuthenticated,
   })
 

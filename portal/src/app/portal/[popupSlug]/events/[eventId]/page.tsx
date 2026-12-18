@@ -41,7 +41,6 @@ import {
   type EventParticipantPublic,
   EventParticipantsService,
   EventsService,
-  HumansService,
 } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -62,6 +61,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -243,10 +243,7 @@ export default function EventDetailPage() {
     enabled: !!params.eventId && !!event,
   })
 
-  const { data: currentHuman } = useQuery({
-    queryKey: ["current-human"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-  })
+  const { data: currentHuman } = useQuery(currentHumanQueryOptions())
 
   const participants = participantsData?.results ?? []
   const activeParticipants = participants.filter(

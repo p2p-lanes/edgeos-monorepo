@@ -35,6 +35,7 @@ vi.mock("./usePublicCalendarEvents", () => ({
   }),
 }))
 vi.mock("@tanstack/react-query", () => ({
+  queryOptions: <T,>(options: T) => options,
   useQuery: () => ({ data: undefined, isLoading: false }),
 }))
 vi.mock("@/app/portal/[popupSlug]/events/lib/useEventRsvp", () => ({

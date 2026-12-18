@@ -32,8 +32,9 @@ import Link from "next/link"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { type EventPublic, EventsService, HumansService } from "@/client"
+import { type EventPublic, EventsService } from "@/client"
 import { Button } from "@/components/ui/button"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { cn } from "@/lib/utils"
 import { CoverImage } from "./CoverImage"
 import { todayInTimezone } from "./calendarDate"
@@ -180,9 +181,7 @@ export function CalendarBody({
     }).format(d)
 
   const { data: currentHuman } = useQuery({
-    queryKey: ["current-human"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-    staleTime: 5 * 60 * 1000,
+    ...currentHumanQueryOptions(),
     enabled: isAuthed,
   })
 

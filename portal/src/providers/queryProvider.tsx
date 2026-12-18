@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
 import { ApiError } from "@/client"
+import { staleTimes } from "@/lib/query-stale-times"
 import { getAuthRedirectPath } from "@/lib/safe-return-to"
 
 function handleApiError(error: Error) {
@@ -34,7 +35,8 @@ function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 30_000,
+        // Per-resource values live in the query options (see staleTimes).
+        staleTime: staleTimes.default,
         retry: (failureCount, error) => {
           if (error instanceof ApiError && error.status === 401) return false
           return failureCount < 3

@@ -26,7 +26,6 @@ import {
   type EventOpaque,
   type EventPublic,
   EventVenuesService,
-  HumansService,
 } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -35,6 +34,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { cn } from "@/lib/utils"
 import { todayInTimezone } from "./calendarDate"
 import type { EventsScrollSnapshot } from "./eventsViewState"
@@ -244,9 +244,7 @@ export function DayBody({
   }, [selectedDate])
 
   const { data: currentHuman } = useQuery({
-    queryKey: ["current-human"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-    staleTime: 5 * 60 * 1000,
+    ...currentHumanQueryOptions(),
     enabled: isAuthed,
   })
 

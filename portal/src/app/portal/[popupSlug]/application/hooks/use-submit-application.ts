@@ -142,6 +142,8 @@ export function useSubmitApplication({
       updateApplication(result)
       const popupId = String(popup.id)
       queryClient.invalidateQueries({ queryKey: queryKeys.applications.mine() })
+      // An application can carry a group, which puts the person in it.
+      queryClient.invalidateQueries({ queryKey: queryKeys.groups.mine() })
       queryClient.invalidateQueries({
         queryKey: queryKeys.attendees.byHumanPopup(popupId),
       })

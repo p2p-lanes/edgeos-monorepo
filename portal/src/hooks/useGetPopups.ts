@@ -5,6 +5,7 @@ import { type PopupPublic, PopupsService } from "@/client"
 import { visiblePortalPopups } from "@/hooks/portalPopupList"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { queryKeys } from "@/lib/query-keys"
+import { staleTimes } from "@/lib/query-stale-times"
 
 const getPopupStartTime = (popup: PopupPublic) => {
   if (!popup.start_date) return Number.POSITIVE_INFINITY
@@ -33,6 +34,8 @@ export const portalPopupsQueryOptions = () =>
       const result = await PopupsService.listPortalPopups()
       return visiblePortalPopups(result)
     },
+    // Popups are edited from the backoffice, not during a portal session.
+    staleTime: staleTimes.session,
   })
 
 /** Authenticated query — uses HumanTenantSession (RLS-scoped) on the backend. */

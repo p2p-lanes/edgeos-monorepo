@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { HumanProfileUpdate } from "@/client"
 import { type HumanSelfPublic, HumansService } from "@/client"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { queryKeys } from "@/lib/query-keys"
 
 export type UpdateProfilePayload = Partial<
@@ -38,12 +39,7 @@ const useGetProfile = (): UseGetProfileReturn => {
     isLoading,
     error: queryError,
     refetch,
-  } = useQuery({
-    queryKey: queryKeys.profile.current,
-    queryFn: async () => {
-      return HumansService.getCurrentHumanInfo()
-    },
-  })
+  } = useQuery(currentHumanQueryOptions())
 
   const updateMutation = useMutation({
     mutationFn: async (payload: UpdateProfilePayload) => {

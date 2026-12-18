@@ -14,12 +14,12 @@ import {
   EventsService,
   type EventUpdate,
   GroupsService,
-  HumansService,
   type TrackPublic,
   TracksService,
 } from "@/client"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { CollaboratorsField } from "../../components/CollaboratorsField"
 import { EventScheduleFields } from "../../components/EventScheduleFields"
 import { HostDisplayField } from "../../components/HostDisplayField"
@@ -74,10 +74,7 @@ export function EditEventForm({
   // Current human is used by the "Use my name" quick-fill on the Displayed
   // host field. Matches the same query used elsewhere in the portal for
   // ownership checks, so the cache is shared.
-  const { data: currentHuman } = useQuery({
-    queryKey: ["currentHuman"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-  })
+  const { data: currentHuman } = useQuery(currentHumanQueryOptions())
   const currentHumanName =
     [currentHuman?.first_name, currentHuman?.last_name]
       .filter(Boolean)

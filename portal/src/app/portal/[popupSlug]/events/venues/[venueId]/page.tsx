@@ -14,14 +14,11 @@ import Image from "next/image"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { useTranslation } from "react-i18next"
-import {
-  type EventVenuePublic,
-  EventVenuesService,
-  HumansService,
-} from "@/client"
+import { type EventVenuePublic, EventVenuesService } from "@/client"
 import { LucideIcon } from "@/components/LucideIcon"
 import { Pill } from "@/components/ui/pill"
 import { VenueHoursPreview } from "@/components/VenueHoursPreview"
+import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
 import { imageOptimization } from "@/lib/image-optimization"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -55,11 +52,7 @@ export default function PortalVenueDetailPage() {
     enabled: !!city?.id,
   })
 
-  const { data: currentHuman } = useQuery({
-    queryKey: ["current-human"],
-    queryFn: () => HumansService.getCurrentHumanInfo(),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: currentHuman } = useQuery(currentHumanQueryOptions())
 
   const venue: EventVenuePublic | undefined = data?.results.find(
     (v) => v.id === params.venueId,
