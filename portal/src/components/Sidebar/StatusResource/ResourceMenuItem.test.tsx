@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { Home } from "lucide-react"
 import { describe, expect, it, vi } from "vitest"
 import type { Resource } from "@/types/resources"
@@ -15,13 +15,17 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }))
 
-function renderItem(resource: Partial<Resource>) {
+function renderItem(
+  resource: Partial<Resource>,
+  onIntent?: (path: string) => void,
+) {
   return render(
     <SidebarProvider>
       <ResourceMenuItem
         resource={{ name: "Home", icon: Home, ...resource } as Resource}
         color=""
         onNavigate={vi.fn()}
+        onIntent={onIntent}
       />
     </SidebarProvider>,
   )
@@ -50,5 +54,27 @@ describe("ResourceMenuItem", () => {
     const badge = screen.getByText("sidebar.soon_badge")
     expect(badge.classList).toContain("text-sidebar-foreground/70")
     expect(badge.className).not.toContain("text-muted-foreground")
+  })
+
+  it("reports intent on hover, focus and touch of an openable item", () => {
+    const onIntent = vi.fn()
+    renderItem({ status: "active", path: "/portal/summit/orders" }, onIntent)
+
+    const item = screen.getByRole("button", { name: "Home" })
+    fireEvent.pointerEnter(item)
+    fireEvent.focus(item)
+    fireEvent.touchStart(item)
+
+    expect(onIntent).toHaveBeenCalledTimes(3)
+    expect(onIntent).toHaveBeenCalledWith("/portal/summit/orders")
+  })
+
+  it("reports no intent for an item that cannot be opened", () => {
+    const onIntent = vi.fn()
+    renderItem({ status: "soon", path: "/portal/summit/soon" }, onIntent)
+
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Home" }))
+
+    expect(onIntent).not.toHaveBeenCalled()
   })
 })

@@ -1,5 +1,5 @@
 import { usePathname, useRouter } from "next/navigation"
-import { useCallback } from "react"
+import { useCallback, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import useResources from "@/hooks/useResources"
 import { trackPortalTelemetry } from "@/lib/portal-telemetry"
@@ -8,6 +8,7 @@ import type { Resource, ResourceGroup } from "@/types/resources"
 import { Separator } from "../ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip"
 import GroupsResources from "./Groups/GroupsResources"
+import { usePortalRoutePrefetch } from "./hooks/usePortalRoutePrefetch"
 import {
   SidebarContent,
   SidebarGroup,
@@ -32,16 +33,37 @@ const statusColor = (status: string) => {
 
 const resourceGroups: ResourceGroup[] = ["commerce", "checkouts", "community"]
 
+interface RoutePrefetch {
+  prefetchRoute: (path: string) => void
+  prefetchIntent: (path: string) => void
+}
+
 const ResourceItem: React.FC<{
   resource: Resource
   level?: number
   onNavigate: (path: string) => void
   pathname: string
   hiddenItems?: string[]
-}> = ({ resource, level = 0, onNavigate, pathname, hiddenItems = [] }) => {
+  prefetch: RoutePrefetch
+}> = ({
+  resource,
+  level = 0,
+  onNavigate,
+  pathname,
+  hiddenItems = [],
+  prefetch,
+}) => {
   const { t } = useTranslation()
 
   const isActive = resource.path === pathname
+  // An item on screen that can be opened: fetch its route ahead of the
+  // click, so navigating shows the page (or its loading state) at once.
+  const openablePath =
+    resource.status === "active" && !isActive ? resource.path : undefined
+  const { prefetchRoute, prefetchIntent } = prefetch
+  useEffect(() => {
+    if (openablePath) prefetchRoute(openablePath)
+  }, [openablePath, prefetchRoute])
 
   return (
     <SidebarMenuItem>
@@ -52,6 +74,7 @@ const ResourceItem: React.FC<{
             level={level}
             color={statusColor(resource.value as string)}
             onNavigate={onNavigate}
+            onIntent={openablePath ? prefetchIntent : undefined}
             isActive={isActive}
           />
         </TooltipTrigger>
@@ -85,6 +108,7 @@ const ResourceItem: React.FC<{
                 onNavigate={onNavigate}
                 pathname={pathname}
                 hiddenItems={hiddenItems}
+                prefetch={prefetch}
               />
             ))}
         </SidebarMenuSub>
@@ -117,6 +141,7 @@ const ResourcesMenu = () => {
   const router = useRouter()
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
+  const prefetch = usePortalRoutePrefetch()
 
   // Every sidebar click closes the mobile sheet, including one on the page
   // already open; only an actual route change is pushed and tracked.
@@ -178,6 +203,7 @@ const ResourcesMenu = () => {
                 onNavigate={handleNavigate}
                 pathname={pathname}
                 hiddenItems={hiddenItems}
+                prefetch={prefetch}
               />
             ))}
             {group === "community" && (
@@ -210,6 +236,7 @@ const ResourcesMenu = () => {
           onNavigate={handleNavigate}
           pathname={pathname}
           hiddenItems={hiddenItems}
+          prefetch={prefetch}
         />
       ))
   }

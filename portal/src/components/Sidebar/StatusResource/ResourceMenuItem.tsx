@@ -9,6 +9,8 @@ interface ResourceMenuItemProps {
   level?: number
   color: string
   onNavigate: (path: string) => void
+  /** Hover, focus or touch of an openable item: about to navigate there. */
+  onIntent?: (path: string) => void
   isGroup?: boolean
   isActive?: boolean
 }
@@ -18,6 +20,7 @@ const ResourceMenuItem = ({
   level = 0,
   color,
   onNavigate,
+  onIntent,
   isGroup = false,
   isActive = false,
 }: ResourceMenuItemProps) => {
@@ -54,6 +57,9 @@ const ResourceMenuItem = ({
   }
 
   const isDisabled = status === "disabled" || status === "soon"
+  const intentPath = status === "active" ? resource.path : undefined
+  const handleIntent =
+    onIntent && intentPath ? () => onIntent(intentPath) : undefined
 
   return (
     <SidebarMenuButton
@@ -63,6 +69,9 @@ const ResourceMenuItem = ({
       aria-current={isActive ? "page" : undefined}
       aria-label={resource.name}
       onClick={handleClick}
+      onPointerEnter={handleIntent}
+      onFocus={handleIntent}
+      onTouchStart={handleIntent}
       className={cn(isGroup ? "py-2" : "py-5", level > 0 && "pl-6")}
     >
       {resource.icon && <resource.icon className="mr-2 size-4" />}

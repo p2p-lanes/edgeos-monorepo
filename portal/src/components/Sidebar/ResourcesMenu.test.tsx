@@ -94,6 +94,15 @@ const navigation = vi.hoisted(() => ({
   pathname: "/portal/summit/shop/attendee",
   push: vi.fn(),
   setOpenMobile: vi.fn(),
+  prefetchRoute: vi.fn(),
+  prefetchIntent: vi.fn(),
+}))
+
+vi.mock("./hooks/usePortalRoutePrefetch", () => ({
+  usePortalRoutePrefetch: () => ({
+    prefetchRoute: navigation.prefetchRoute,
+    prefetchIntent: navigation.prefetchIntent,
+  }),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -225,6 +234,17 @@ describe("ResourcesMenu", () => {
     navigation.pathname = "/portal/summit/shop/attendee"
     navigation.push.mockClear()
     navigation.setOpenMobile.mockClear()
+    navigation.prefetchRoute.mockClear()
+    navigation.prefetchIntent.mockClear()
+  })
+
+  it("prefetches each item on screen except the page already open", () => {
+    render(<ResourcesMenu />)
+
+    const prefetched = navigation.prefetchRoute.mock.calls.map(([path]) => path)
+    expect(prefetched).toContain("/portal/summit/orders")
+    expect(prefetched).toContain("/portal/summit/events/venues")
+    expect(prefetched).not.toContain("/portal/summit/shop/attendee")
   })
 
   it("renders General, Commerce, and Community in order", () => {
