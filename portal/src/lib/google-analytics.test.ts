@@ -231,6 +231,33 @@ describe("trackGAPurchase", () => {
     })
   })
 
+  it("allows a failed fee event to retry, then deduplicates after success", () => {
+    const gtag = vi.fn().mockImplementationOnce(() => {
+      throw new Error("tag unavailable")
+    })
+    ;(window as Window & { gtag?: unknown }).gtag = gtag
+    const payment = {
+      id: "fee-retry",
+      popup_id: "popup_1",
+      application_id: "app_1",
+      payment_type: "application_fee",
+      status: "approved",
+      amount: "999",
+      currency: "USD",
+    } as PaymentPortalPublic
+    const key = `edgeos_ga4_fee_purchase_${payment.id}`
+    window.localStorage.removeItem(key)
+
+    expect(() => trackGAApplicationFeePurchase({ payment })).not.toThrow()
+    expect(window.localStorage.getItem(key)).toBeNull()
+
+    trackGAApplicationFeePurchase({ payment })
+    expect(window.localStorage.getItem(key)).toBe("1")
+    trackGAApplicationFeePurchase({ payment })
+    expect(gtag).toHaveBeenCalledTimes(2)
+    window.localStorage.removeItem(key)
+  })
+
   it("ignores pending fees, non-fee payments, and unavailable gtag", () => {
     const gtag = vi.fn()
     const payment = {
