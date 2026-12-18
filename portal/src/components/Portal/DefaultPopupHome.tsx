@@ -1,5 +1,6 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect } from "react"
 import { FeePaymentBanner } from "@/app/portal/[popupSlug]/application/components/fee-payment-banner"
@@ -11,6 +12,7 @@ import { ApplicationUnavailable } from "@/components/Portal/ApplicationUnavailab
 import { GatheringDoorCard } from "@/components/Portal/GatheringDoorCard"
 import { ScholarshipStatusBadge } from "@/components/ScholarshipStatusBadge"
 import { Loader } from "@/components/ui/Loader"
+import { prefetchApplicationPage } from "@/hooks/portalRoutePrefetch"
 import { useGatheringDoors } from "@/hooks/useGatheringDoors"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
@@ -23,6 +25,7 @@ export default function DefaultPopupHome() {
   const { getCity, popupsLoaded } = useCityProvider()
   const { getRelevantApplication, participation } = useApplication()
   const router = useRouter()
+  const queryClient = useQueryClient()
   const searchParams = useSearchParams()
   const feeFlowId = searchParams.has("checkout", "success")
     ? searchParams.get("flow")
@@ -50,6 +53,15 @@ export default function DefaultPopupHome() {
 
   const nobodyApplies = city?.takes_applications === false
   const listedDirectFlow = directFlowsQuery.data?.[0]
+
+  // About to open the application (hover, focus or touch of its button):
+  // fetch the route and the data it waits for, so it opens from the cache.
+  const warmApplicationPage = (flowId: string | null) => {
+    router.prefetch(
+      `/portal/${city.slug}/application${flowId ? `?flow=${flowId}` : ""}`,
+    )
+    void prefetchApplicationPage(queryClient, city.id, flowId)
+  }
 
   if (!nobodyApplies && !hasTicketAccess && doorsLoading) return <Loader />
   if (!nobodyApplies && !hasTicketAccess && doorsError)
@@ -123,6 +135,7 @@ export default function DefaultPopupHome() {
                   }
                   popupSlug={city.slug}
                   showName
+                  onApplicationIntent={warmApplicationPage}
                 />
               )
             })}
@@ -137,6 +150,9 @@ export default function DefaultPopupHome() {
     : hasTicketAccess
       ? "accepted"
       : ((relevantApplication?.status as EventStatus) ?? "not_started")
+
+  const opensApplication =
+    !hasTicketAccess && !nobodyApplies && status !== "accepted"
 
   const onClickApply = () => {
     if (hasTicketAccess) {
@@ -181,6 +197,9 @@ export default function DefaultPopupHome() {
                 (!nobodyApplies || listedDirectFlow))) && (
               <EventCard.ApplyButton
                 onClick={onClickApply}
+                onIntent={
+                  opensApplication ? () => warmApplicationPage(null) : undefined
+                }
                 labelKey={
                   hasTicketAccess
                     ? "cta.accepted"

@@ -257,9 +257,11 @@ function Progress() {
 interface ApplyButtonProps {
   onClick: () => void
   labelKey?: string
+  /** Hover, focus or touch: the person is about to click. */
+  onIntent?: () => void
 }
 
-function ApplyButton({ onClick, labelKey }: ApplyButtonProps) {
+function ApplyButton({ onClick, labelKey, onIntent }: ApplyButtonProps) {
   const { status } = useEventCard()
   const { t } = useTranslation()
   const key = labelKey ?? CTA_KEYS[status]
@@ -267,7 +269,13 @@ function ApplyButton({ onClick, labelKey }: ApplyButtonProps) {
 
   return (
     <div className="flex items-end justify-end sm:justify-end">
-      <ButtonAnimated onClick={onClick} className="w-full md:w-auto px-9">
+      <ButtonAnimated
+        onClick={onClick}
+        onPointerEnter={onIntent}
+        onFocus={onIntent}
+        onTouchStart={onIntent}
+        className="w-full md:w-auto px-9"
+      >
         {t(key)}
       </ButtonAnimated>
     </div>

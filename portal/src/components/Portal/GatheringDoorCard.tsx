@@ -11,6 +11,11 @@ interface GatheringDoorCardProps {
   popupSlug: string
   /** False when the gathering has a single door — then it goes unnamed. */
   showName: boolean
+  /**
+   * Hover, focus or touch of an action that opens this door's application,
+   * so the caller can warm that page.
+   */
+  onApplicationIntent?: (flowId: string) => void
 }
 
 const STATUS_TONE: Record<GatheringDoor["status"], string> = {
@@ -38,6 +43,7 @@ export function GatheringDoorCard({
   door,
   popupSlug,
   showName,
+  onApplicationIntent,
 }: GatheringDoorCardProps) {
   const router = useRouter()
   const { t } = useTranslation()
@@ -61,6 +67,10 @@ export function GatheringDoorCard({
     }
     router.push(`/portal/${popupSlug}/application${flow}`)
   }
+  const onIntent =
+    !isAccepted && onApplicationIntent
+      ? () => onApplicationIntent(door.flowId)
+      : undefined
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border bg-card p-5 text-card-foreground shadow-sm">
@@ -89,6 +99,9 @@ export function GatheringDoorCard({
       {door.status !== "rejected" && door.status !== "withdrawn" && (
         <Button
           onClick={onClick}
+          onPointerEnter={onIntent}
+          onFocus={onIntent}
+          onTouchStart={onIntent}
           variant={isAccepted ? "default" : "outline"}
           className={isAccepted ? undefined : "text-card-foreground"}
         >

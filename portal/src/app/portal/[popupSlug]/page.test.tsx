@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { TestQueryProvider } from "@/test/query"
 import Home from "./page"
 
 const mocks = vi.hoisted(() => ({
@@ -32,14 +33,24 @@ const mocks = vi.hoisted(() => ({
   directFlows: [] as Array<{ id: string; slug: string; name: string }>,
   push: vi.fn(),
   replace: vi.fn(),
+  prefetch: vi.fn(),
+  prefetchApplicationPage: vi.fn(),
   search: "",
   getRelevantApplication: vi.fn(),
   feeBanner: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
+  useRouter: () => ({
+    push: mocks.push,
+    replace: mocks.replace,
+    prefetch: mocks.prefetch,
+  }),
   useSearchParams: () => new URLSearchParams(mocks.search),
+}))
+
+vi.mock("@/hooks/portalRoutePrefetch", () => ({
+  prefetchApplicationPage: mocks.prefetchApplicationPage,
 }))
 
 vi.mock("react-i18next", () => ({
@@ -97,11 +108,13 @@ vi.mock("@/components/Card/EventCard", () => {
       ApplyButton: ({
         onClick,
         labelKey,
+        onIntent,
       }: {
         onClick: () => void
         labelKey?: string
+        onIntent?: () => void
       }) => (
-        <button type="button" onClick={onClick}>
+        <button type="button" onClick={onClick} onPointerEnter={onIntent}>
           {labelKey ?? "Apply"}
         </button>
       ),
@@ -159,6 +172,8 @@ describe("portal event overview", () => {
     mocks.directFlows = []
     mocks.push.mockClear()
     mocks.replace.mockClear()
+    mocks.prefetch.mockClear()
+    mocks.prefetchApplicationPage.mockClear()
     mocks.search = ""
     mocks.getRelevantApplication.mockReset().mockReturnValue(null)
     mocks.feeBanner.mockClear()
@@ -173,7 +188,7 @@ describe("portal event overview", () => {
     }))
     mocks.access = { state: "allowed", source: "attendee" }
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     fireEvent.click(screen.getByRole("button", { name: "cta.accepted" }))
     expect(mocks.push).toHaveBeenCalledWith("/portal/my-event/passes")
@@ -189,7 +204,7 @@ describe("portal event overview", () => {
     mocks.doorsLoading = state === "loading"
     mocks.doorsError = state === "error"
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     fireEvent.click(screen.getByRole("button", { name: "cta.accepted" }))
     expect(mocks.push).toHaveBeenCalledWith("/portal/my-event/passes")
@@ -198,14 +213,14 @@ describe("portal event overview", () => {
   it("shows the existing Buy Tickets CTA for a portal-listed direct flow", () => {
     mocks.directFlows = [{ id: "flow-1", slug: "checkout", name: "Checkout" }]
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     fireEvent.click(screen.getByRole("button", { name: "cta.buy_tickets" }))
     expect(mocks.push).toHaveBeenCalledWith("/checkout/my-event/checkout")
   })
 
   it("hides the Buy Tickets CTA when no direct flow is portal-listed", () => {
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.queryByRole("button", { name: "cta.buy_tickets" })).toBeNull()
   })
@@ -213,7 +228,7 @@ describe("portal event overview", () => {
   it("redirects an invisible popup slug to the portal root after loading", () => {
     mocks.city = null
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(mocks.replace).toHaveBeenCalledWith("/portal")
     expect(screen.queryByTestId("application-door")).toBeNull()
@@ -223,7 +238,7 @@ describe("portal event overview", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.doors = [{ flowId: "application-1" }, { flowId: "application-2" }]
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.getAllByTestId(/^application-door-/)).toHaveLength(2)
   })
@@ -247,7 +262,7 @@ describe("portal event overview", () => {
       },
     ]
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(
       screen.getByTestId("application-door-application-1").textContent,
@@ -261,7 +276,7 @@ describe("portal event overview", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.doorsLoading = true
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.getByTestId("loader")).toBeTruthy()
     expect(screen.queryByTestId("event-card")).toBeNull()
@@ -272,7 +287,7 @@ describe("portal event overview", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.doorsError = true
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.getByText("application.unavailable")).toBeTruthy()
     expect(screen.queryByTestId("loader")).toBeNull()
@@ -283,7 +298,7 @@ describe("portal event overview", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.doorsLoading = true
 
-    const { rerender } = render(<Home />)
+    const { rerender } = render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.getByTestId("loader")).toBeTruthy()
     expect(screen.queryByTestId("event-card")).toBeNull()
@@ -300,18 +315,45 @@ describe("portal event overview", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.doors = [{ flowId: "application-1" }, { flowId: "application-2" }]
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.queryByTestId("loader")).toBeNull()
     expect(screen.getAllByTestId(/^application-door-/)).toHaveLength(2)
     expect(screen.queryByTestId("application-progress")).toBeNull()
   })
 
+  it("warms the application page when the person is about to apply", () => {
+    if (mocks.city) mocks.city.takes_applications = true
+    mocks.doors = [{ flowId: "application-1" }]
+
+    render(<Home />, { wrapper: TestQueryProvider })
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Apply" }))
+
+    expect(mocks.prefetch).toHaveBeenCalledWith("/portal/my-event/application")
+    expect(mocks.prefetchApplicationPage).toHaveBeenCalledWith(
+      expect.anything(),
+      "popup-1",
+      null,
+    )
+  })
+
+  it("does not warm the application when the button leads to passes", () => {
+    if (mocks.city) mocks.city.takes_applications = true
+    mocks.doors = [{ flowId: "application-1" }]
+    mocks.access = { state: "allowed", source: "attendee" }
+
+    render(<Home />, { wrapper: TestQueryProvider })
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "cta.accepted" }))
+
+    expect(mocks.prefetch).not.toHaveBeenCalled()
+    expect(mocks.prefetchApplicationPage).not.toHaveBeenCalled()
+  })
+
   it("preserves the legacy application layout after one flow settles", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.doors = [{ flowId: "application-1" }]
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.queryByTestId("loader")).toBeNull()
     expect(screen.queryByTestId("application-door")).toBeNull()
@@ -337,7 +379,7 @@ describe("portal event overview", () => {
       selectedFlow === flowId ? application : null,
     )
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.getByTestId("event-card")).toBeTruthy()
     expect(screen.getByTestId("fee-banner")).toBeTruthy()
@@ -365,7 +407,7 @@ describe("portal event overview", () => {
       status: "pending_fee",
     })
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.queryByTestId("fee-banner")).toBeNull()
     expect(mocks.feeBanner).not.toHaveBeenCalled()
@@ -378,7 +420,7 @@ describe("portal event overview", () => {
       flowId ? null : { id: "other-application", status: "pending_fee" },
     )
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.getByTestId("event-card")).toBeTruthy()
     expect(screen.queryByTestId("fee-banner")).toBeNull()
@@ -388,7 +430,7 @@ describe("portal event overview", () => {
     if (mocks.city) mocks.city.takes_applications = true
     mocks.participation = { type: "companion" }
 
-    render(<Home />)
+    render(<Home />, { wrapper: TestQueryProvider })
 
     expect(screen.getByTestId("companion-view")).toBeTruthy()
   })
