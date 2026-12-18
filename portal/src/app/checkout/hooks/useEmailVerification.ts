@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, AuthService } from "@/client"
@@ -17,7 +16,6 @@ export const useEmailVerification = ({
 }: UseEmailVerificationProps) => {
   const { t } = useTranslation()
   const { tenantId } = useTenant()
-  const queryClient = useQueryClient()
   const [showVerificationInput, setShowVerificationInput] = useState(false)
   const [verificationCode, setVerificationCode] = useState("")
   const [isSendingCode, setIsSendingCode] = useState(false)
@@ -134,8 +132,8 @@ export const useEmailVerification = ({
 
       const token = result.access_token
       configureApiClient(token)
-      // Signing in as someone other than the cached person drops their data.
-      startSession(queryClient, token)
+      // Signing in as someone other than the cached person opens a new cache.
+      startSession(token)
 
       setVerificationError(null)
       if (timerRef.current) {
@@ -185,7 +183,6 @@ export const useEmailVerification = ({
     tenantId,
     requiresNewCode,
     t,
-    queryClient,
   ])
 
   useEffect(() => {

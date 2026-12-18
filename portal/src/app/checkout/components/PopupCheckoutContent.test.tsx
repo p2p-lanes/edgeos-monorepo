@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { ApplicationsService } from "@/client"
+import { dispatchAuthChange } from "@/hooks/useIsAuthenticated"
+import { subscribeSession } from "@/lib/session"
 import { renderWithQueryClient } from "@/test/query"
 import { PopupCheckoutContent } from "./PopupCheckoutContent"
 
@@ -285,12 +287,11 @@ describe("PopupCheckoutContent application schema gating", () => {
     expect(screen.getByText("schema-form")).toBeTruthy()
   })
 
-  it("drops the person's cached data before returning a direct checkout to email entry", async () => {
-    const clear = vi.fn()
-    const removeQueries = vi.fn()
+  it("signs out before returning a direct checkout to email entry", async () => {
     const setCheckoutState = vi.fn()
+    const sessionChange = vi.fn()
+    const unsubscribe = subscribeSession(sessionChange)
     localStorage.setItem("token", "session-token")
-    mockUseQueryClient.mockReturnValue({ clear, removeQueries })
     mockUseCheckoutState.mockReturnValue({
       checkoutState: "passes",
       isSubmitting: false,
@@ -311,20 +312,13 @@ describe("PopupCheckoutContent application schema gating", () => {
     )
     fireEvent.click(await screen.findByRole("button", { name: "Change email" }))
 
+    // The session change is what makes QueryProvider discard the person's
+    // cache (covered in queryProvider.test.tsx).
     expect(localStorage.getItem("token")).toBeNull()
-    expect(removeQueries).toHaveBeenCalledOnce()
-    const { predicate } = removeQueries.mock.calls[0][0] as {
-      predicate: (query: { queryKey: readonly unknown[] }) => boolean
-    }
-    // Everything that can depend on who is signed in goes; public data stays.
-    expect(predicate({ queryKey: ["profile", "current"] })).toBe(true)
-    expect(predicate({ queryKey: ["checkout", "runtime", "summit", {}] })).toBe(
-      true,
-    )
-    expect(
-      predicate({ queryKey: ["portal-primary-sales-flow", "summit"] }),
-    ).toBe(false)
+    expect(sessionChange).toHaveBeenCalledOnce()
+    expect(dispatchAuthChange).toHaveBeenCalled()
     expect(setCheckoutState).toHaveBeenCalledWith("form")
+    unsubscribe()
   })
 
   it("keeps products hidden while a manual-approval link is in review", () => {

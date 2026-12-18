@@ -169,7 +169,7 @@ export const PopupCheckoutContent = ({
   const handleCompanionCancel = () => {
     // Per spec: cancel == log out + return portal to email-entry state.
     setPaidBlockOverride(false)
-    endSession(queryClient)
+    endSession()
   }
 
   useEffect(() => {
@@ -266,7 +266,7 @@ export const PopupCheckoutContent = ({
   }
 
   const handleChangeEmailForDirectCheckout = () => {
-    endSession(queryClient)
+    endSession()
     hasSkippedForm.current = false
     setCheckoutState("form")
   }

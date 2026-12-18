@@ -1,6 +1,6 @@
 "use client"
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { currentHumanQueryOptions } from "@/hooks/currentHumanQuery"
@@ -9,7 +9,6 @@ import { endSession } from "@/lib/session"
 
 const useAuth = () => {
   const router = useRouter()
-  const queryClient = useQueryClient()
   const isAuthenticated = useIsAuthenticated()
 
   const {
@@ -22,11 +21,10 @@ const useAuth = () => {
   })
 
   const logout = useCallback(() => {
-    endSession(queryClient)
-    queryClient.clear()
-
+    // The query provider swaps to a fresh cache for the signed-out session.
+    endSession()
     router.push("/auth")
-  }, [queryClient, router])
+  }, [router])
 
   return {
     user,

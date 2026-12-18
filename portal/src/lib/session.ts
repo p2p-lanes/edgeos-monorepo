@@ -1,21 +1,15 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query"
+import type { QueryKey } from "@tanstack/react-query"
 import { dispatchAuthChange } from "@/hooks/useIsAuthenticated"
 
 /**
- * Session transitions: every place that stores or drops the session token
- * goes through here, so the query cache never serves one person's data to
- * another.
- *
- * The cache remembers whose data it holds (the token's subject). Signing in
- * as someone else, or signing out, drops every query that can depend on who
- * is asking; only identity-independent ones survive. Signing in from an
- * anonymous cache keeps it: nothing in it belongs to anybody.
+ * Session transitions. Every place that stores or drops the session token
+ * goes through here, and `QueryProvider` follows the result: each signed-in
+ * person gets a query cache of their own (see `providers/queryProvider.tsx`),
+ * so one person's data, or a late response to one of their requests, can
+ * never reach the next person's screens.
  */
 
 const TOKEN_KEY = "token"
-
-/** Owner of the cached data: a human id, null (anonymous), or not read yet. */
-let cacheOwner: string | null | undefined
 
 function readToken(): string | null {
   if (typeof window === "undefined") return null
@@ -46,14 +40,15 @@ export function tokenSubject(token: string | null): string | null {
   }
 }
 
-function currentOwner(): string | null {
-  if (cacheOwner === undefined) cacheOwner = tokenSubject(readToken())
-  return cacheOwner
+/** Who the stored token belongs to right now: a human id, or null. */
+export function readSessionOwner(): string | null {
+  return tokenSubject(readToken())
 }
 
 /**
  * Whether a query's data can depend on who is signed in. Default-deny: only
- * the endpoints known to ignore the session are kept across a switch.
+ * the endpoints known to ignore the session may be carried into the next
+ * person's cache.
  */
 export function isIdentityScopedQuery(queryKey: QueryKey): boolean {
   const [root, variant] = queryKey
@@ -64,61 +59,33 @@ export function isIdentityScopedQuery(queryKey: QueryKey): boolean {
   return true
 }
 
-function dropIdentityData(client: QueryClient, refetchActive: boolean) {
-  const filters = {
-    predicate: (query: { queryKey: QueryKey }) =>
-      isIdentityScopedQuery(query.queryKey),
+const sessionListeners = new Set<() => void>()
+
+/** Called after this tab stores or drops the token. */
+export function subscribeSession(listener: () => void): () => void {
+  sessionListeners.add(listener)
+  return () => {
+    sessionListeners.delete(listener)
   }
-  // Reset (not just remove) when a new person is signed in, so screens on
-  // view refetch with the new token instead of keeping the old result.
-  if (refetchActive) void client.resetQueries(filters)
-  else client.removeQueries(filters)
 }
 
-/**
- * Store a new session token. Drops the cached data first when it belonged to
- * somebody else.
- */
-export function startSession(client: QueryClient, token: string) {
-  const previous = currentOwner()
-  const next = tokenSubject(token)
+function notifySessionChange() {
+  for (const listener of sessionListeners) listener()
+  dispatchAuthChange()
+}
+
+/** Store a new session token. */
+export function startSession(token: string) {
   window.localStorage.setItem(TOKEN_KEY, token)
-  cacheOwner = next
-  if (previous !== null && previous !== next) dropIdentityData(client, true)
-  dispatchAuthChange()
-}
-
-/** Drop the session token and everything cached for that person. */
-export function endSession(client: QueryClient) {
-  window.localStorage.removeItem(TOKEN_KEY)
-  cacheOwner = null
-  dropIdentityData(client, false)
-  dispatchAuthChange()
+  notifySessionChange()
 }
 
 /**
- * Drop the token where the cache cannot be reached (a rejected token, a page
- * about to reload). The cache keeps its owner, so the next sign-in as
- * someone else still drops that person's data.
+ * Sign out: drop the token. Everything cached for that person goes with
+ * their query cache, and auth subscribers learn it at once. Also the answer
+ * to a rejected token (401).
  */
-export function discardSessionToken() {
-  currentOwner()
+export function endSession() {
   window.localStorage.removeItem(TOKEN_KEY)
-}
-
-/**
- * Another tab signed in or out: follow it. Wired to the `storage` event.
- */
-export function syncSessionFromStorage(client: QueryClient) {
-  const previous = currentOwner()
-  const next = tokenSubject(readToken())
-  if (previous === next) return
-  cacheOwner = next
-  if (previous !== null) dropIdentityData(client, next !== null)
-  dispatchAuthChange()
-}
-
-/** Test helper: forget whose data the cache holds. */
-export function resetSessionOwnerForTests() {
-  cacheOwner = undefined
+  notifySessionChange()
 }

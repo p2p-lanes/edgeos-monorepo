@@ -1,12 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { ApiError, AuthService, CancelablePromise, type Token } from "@/client"
 import { queryKeys } from "@/lib/query-keys"
-import { resetSessionOwnerForTests } from "@/lib/session"
-import {
-  createQueryWrapper,
-  createTestQueryClient,
-  TestQueryProvider,
-} from "@/test/query"
+import QueryProvider from "@/providers/queryProvider"
+import { TestQueryProvider } from "@/test/query"
 import { useEmailVerification } from "./useEmailVerification"
 import "@/i18n/config"
 
@@ -245,44 +242,46 @@ describe("checkout email verification", () => {
     expect(result.current.requiresNewCode).toBe(false)
   })
 
-  it("drops the previous person's cached data when another person signs in", async () => {
-    const client = createTestQueryClient()
+  it("gives the next person a fresh cache when another person signs in", async () => {
     localStorage.setItem("token", fakeToken("human-a"))
-    resetSessionOwnerForTests()
-    client.setQueryData(queryKeys.profile.current, { id: "human-a" })
-    client.setQueryData(queryKeys.applications.mine(), [{ id: "app-a" }])
-    client.setQueryData(["portal-primary-sales-flow", "summit"], {
-      flow_slug: "attendee",
-    })
     vi.spyOn(AuthService, "humanAuthenticate").mockResolvedValue({
       access_token: fakeToken("human-b"),
     } as Token)
+    // The production provider, as the checkout page has it.
     const { result } = renderHook(
-      () =>
-        useEmailVerification({
+      () => ({
+        client: useQueryClient(),
+        verification: useEmailVerification({
           email: "b@example.com",
           onVerificationSuccess: () => {},
         }),
-      { wrapper: createQueryWrapper(client) },
+      }),
+      { wrapper: QueryProvider },
     )
+    const first = result.current.client
+    first.setQueryData(queryKeys.profile.current, { id: "human-a" })
+    first.setQueryData(queryKeys.applications.mine(), [{ id: "app-a" }])
+    first.setQueryData(["portal-primary-sales-flow", "summit"], {
+      flow_slug: "attendee",
+    })
 
     await act(async () => {
-      await result.current.handleSendVerificationCode()
+      await result.current.verification.handleSendVerificationCode()
     })
-    act(() => result.current.setVerificationCode("123456"))
+    act(() => result.current.verification.setVerificationCode("123456"))
     await act(async () => {
-      await result.current.handleVerifyCode()
+      await result.current.verification.handleVerifyCode()
     })
 
-    await waitFor(() =>
-      expect(localStorage.getItem("token")).toBe(fakeToken("human-b")),
-    )
-    expect(client.getQueryData(queryKeys.profile.current)).toBeUndefined()
-    expect(client.getQueryData(queryKeys.applications.mine())).toBeUndefined()
-    // Identity-independent data survives the switch.
-    expect(
-      client.getQueryData(["portal-primary-sales-flow", "summit"]),
-    ).toEqual({ flow_slug: "attendee" })
+    await waitFor(() => expect(result.current.client).not.toBe(first))
+    expect(localStorage.getItem("token")).toBe(fakeToken("human-b"))
+    const next = result.current.client
+    expect(next.getQueryData(queryKeys.profile.current)).toBeUndefined()
+    expect(next.getQueryData(queryKeys.applications.mine())).toBeUndefined()
+    // Identity-independent data is carried over.
+    expect(next.getQueryData(["portal-primary-sales-flow", "summit"])).toEqual({
+      flow_slug: "attendee",
+    })
   })
 })
 

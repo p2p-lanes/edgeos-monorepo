@@ -1,6 +1,5 @@
 "use client"
 
-import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
@@ -42,7 +41,6 @@ const UserInfoForm = ({
   isSubmitting,
 }: UserInfoFormProps) => {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
   const [_isAutoFilled, setIsAutoFilled] = useState(false)
 
   const {
@@ -105,10 +103,10 @@ const UserInfoForm = ({
     handleChangeEmail()
     resetForm()
     setIsAutoFilled(false)
-    // Signs out and drops that person's cached data. It also notifies
+    // Signs out, which discards that person's query cache. It also notifies
     // useIsAuthenticated subscribers so the checkout shell re-evaluates
     // immediately (otherwise "Change email" needed two clicks).
-    endSession(queryClient)
+    endSession()
   }
 
   const handleSubmit = async (e: React.FormEvent) => {

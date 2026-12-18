@@ -88,7 +88,7 @@ export default function AuthForm({
       code: string
     }) => {
       const result = await AuthService.humanAuthenticate({ requestBody: data })
-      startSession(queryClient, result.access_token)
+      startSession(result.access_token)
       return result
     },
     onSuccess: () => {
