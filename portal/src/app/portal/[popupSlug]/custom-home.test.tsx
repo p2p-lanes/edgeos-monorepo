@@ -76,6 +76,7 @@ describe("optional popup home resource", () => {
       screen.getByText("Existing application and companion home"),
     ).toBeTruthy()
     expect(screen.queryByTitle("Gathering")).toBeNull()
+    expect(document.querySelector("[data-portal-full-bleed]")).toBeNull()
   })
 
   it("loads an enabled home before rendering its isolated document", () => {
@@ -94,9 +95,10 @@ describe("optional popup home resource", () => {
       isPending: false,
     }
     rerender(<Home />)
-    expect(screen.getByTitle("Gathering").getAttribute("srcdoc")).toContain(
-      "<h1>Gathering</h1>",
-    )
+    const frame = screen.getByTitle("Gathering")
+    expect(frame.getAttribute("srcdoc")).toContain("<h1>Gathering</h1>")
+    // The organizer's document fills the page, not the theme's content column.
+    expect(frame.closest("[data-portal-full-bleed]")).not.toBeNull()
     expect(state.defaultHome).not.toHaveBeenCalled()
   })
 

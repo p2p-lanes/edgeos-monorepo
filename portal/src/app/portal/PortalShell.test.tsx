@@ -296,6 +296,20 @@ describe("PortalShell", () => {
       expect(page?.classList).not.toContain("h-full")
     })
 
+    it("lets a full-bleed page opt out of the content column", () => {
+      resolvedTheme = { layout: { content_width: "standard" } }
+
+      render(
+        <PortalShell>
+          <div data-portal-full-bleed="">Custom home</div>
+        </PortalShell>,
+      )
+
+      expect(document.querySelector("[data-portal-page]")?.classList).toContain(
+        "has-[[data-portal-full-bleed]]:max-w-none",
+      )
+    })
+
     it("keeps the footer text clear of the floating help button", () => {
       resolvedTheme = { branding: { footer_text: "Edge City India 2026" } }
 
