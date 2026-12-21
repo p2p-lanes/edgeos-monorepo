@@ -28,6 +28,7 @@ import {
   type TicketingStepPublic,
   TicketingStepsService,
 } from "@/client"
+import { normalizeConfirmStepOrder } from "@/components/checkout-flow/registries/stepOrder"
 import { CONTENT_ONLY_TEMPLATES } from "@/components/checkout-flow/registries/templateClassification"
 import { supportsQuantitySelector } from "@/components/ui/QuantitySelector"
 import type { StepProductResolution } from "@/hooks/checkout"
@@ -525,7 +526,16 @@ export function CheckoutProvider({
   // impossible to leave out: it reappeared in checkout no matter what the step
   // config said. It is a real step now, added from the backoffice like any
   // other — a popup without one collects no buyer info.
-  const configuredSteps = configuredStepsOverride ?? stepsData?.results ?? []
+  //
+  // Normalized once here so every consumer (sections, navigation, footer,
+  // first-incomplete-step, tracking) walks the same order: Review & Confirm
+  // always comes last. The backend guarantees it; this guards stale caches and
+  // backoffice previews.
+  const rawConfiguredSteps = configuredStepsOverride ?? stepsData?.results
+  const configuredSteps = useMemo(
+    () => normalizeConfirmStepOrder(rawConfiguredSteps ?? []),
+    [rawConfiguredSteps],
+  )
   const buyerValidationSchema = buyerFormValidationSchema(
     buyerFormSchema,
     configuredSteps.some(

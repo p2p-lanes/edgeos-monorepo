@@ -255,6 +255,34 @@ describe("StepperCheckoutFlow", () => {
     await waitFor(() => expect(submitPayment).toHaveBeenCalledTimes(1))
   })
 
+  it("continues through informational sections and pays on Review, the last step", async () => {
+    availableStepsOverride = ["passes", "gallery", "faqs", "confirm"]
+    stepConfigsOverride = [
+      { id: "t", step_type: "tickets", title: "Tickets" },
+      {
+        id: "g",
+        step_type: "gallery",
+        title: "Gallery",
+        template: "image-gallery",
+      },
+      { id: "f", step_type: "faqs", title: "FAQs", template: "faqs" },
+      { id: "c", step_type: "confirm", title: "Review & Confirm" },
+    ]
+    render(<StepperCheckoutFlow />)
+    const next = () => screen.getByTestId("stepper-next")
+    expect(next().textContent).toBe("Gallery")
+    fireEvent.click(next()) // → Gallery
+    expect(next().textContent).toBe("FAQs")
+    fireEvent.click(next()) // → FAQs
+    expect(next().textContent).toBe("Review & Confirm")
+    fireEvent.click(next()) // → Review (last)
+    expect(screen.getByText("confirm-step")).toBeTruthy()
+    expect(next().textContent).toBe("checkout.actions.pay")
+    expect(submitPayment).not.toHaveBeenCalled()
+    fireEvent.click(next()) // → pay
+    await waitFor(() => expect(submitPayment).toHaveBeenCalledTimes(1))
+  })
+
   it("hands the Confirm step a way back to the first product step", () => {
     render(<StepperCheckoutFlow />)
     fireEvent.click(screen.getByTestId("stepper-next")) // → confirm

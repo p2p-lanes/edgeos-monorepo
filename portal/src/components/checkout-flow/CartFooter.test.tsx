@@ -7,12 +7,13 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import CartFooter from "./CartFooter"
 
 let hasAnyCartItems = false
 let summary: Record<string, number>
 let isEditing = false
+let buyerComplete = true
 const triggerCheckoutToast = vi.fn()
 
 vi.mock("@/providers/checkoutProvider", () => ({
@@ -26,7 +27,7 @@ vi.mock("@/providers/checkoutProvider", () => ({
     isSubmitting: false,
     isEditing,
     termsAccepted: true,
-    isBuyerInfoComplete: true,
+    isBuyerInfoComplete: buyerComplete,
     cartUiEnabled: false,
     hasAnyCartItems,
     getBuyerInvalidFields: () => [],
@@ -59,6 +60,7 @@ function payButton(): HTMLButtonElement {
 beforeEach(() => {
   hasAnyCartItems = false
   isEditing = false
+  buyerComplete = true
   summary = {
     grandTotal: 0,
     contributionSubtotal: 0,
@@ -111,5 +113,46 @@ describe("the confirm-step CTA", () => {
     const button = payButton()
     expect(button.textContent).toContain("checkout.actions.confirm_edit")
     expect(button.disabled).toBe(false)
+  })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe("mobile buyer validation", () => {
+  it("focuses and reveals a custom field with a wrapper error", () => {
+    vi.useFakeTimers()
+    buyerComplete = false
+    const onContinue = vi.fn()
+    render(
+      <>
+        <section id="buyer">
+          <input aria-label="Already complete" defaultValue="Done" />
+          <div data-checkout-invalid="true">
+            <button
+              type="button"
+              role="combobox"
+              aria-expanded="false"
+              aria-label="Referral source"
+            >
+              Choose one
+            </button>
+          </div>
+        </section>
+        <CartFooter activeSectionId="buyer" onContinue={onContinue} />
+      </>,
+    )
+    const field = screen.getByRole("combobox", { name: "Referral source" })
+    const reveal = vi.fn()
+    field.scrollIntoView = reveal
+    fireEvent.click(screen.getByText("common.continue"))
+    vi.runAllTimers()
+    expect(document.activeElement).toBe(field)
+    expect(reveal).toHaveBeenCalledWith({
+      block: "center",
+      behavior: "instant",
+    })
+    expect(onContinue).not.toHaveBeenCalled()
   })
 })
