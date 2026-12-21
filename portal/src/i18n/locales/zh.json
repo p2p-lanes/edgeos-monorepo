@@ -777,6 +777,7 @@
     "home": "首页",
     "coming_soon": "（即将推出）",
     "soon_badge": "即将推出",
+    "cart_items_aria_other": "{{name}}，购物车中有 {{count}} 件商品",
     "application": "申请",
     "navigation": "门户导航",
     "mobile_navigation": "门户导航菜单",

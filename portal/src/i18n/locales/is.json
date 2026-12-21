@@ -774,6 +774,8 @@
     "home": "Heim",
     "coming_soon": "(Væntanlegt)",
     "soon_badge": "Bráðum",
+    "cart_items_aria_one": "{{name}}, {{count}} vara í körfu",
+    "cart_items_aria_other": "{{name}}, {{count}} vörur í körfu",
     "application": "Umsókn",
     "navigation": "Leiðsögn á vefgátt",
     "mobile_navigation": "Leiðsögn á vefgátt",
