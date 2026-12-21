@@ -19,6 +19,9 @@ type Flow = Pick<SalesFlowPortalPublic, "id" | "slug" | "name"> &
     >
   >
 const mocks = vi.hoisted(() => ({
+  entry: null as Flow | null,
+  entryLoading: false,
+  entryError: false,
   application: [] as Flow[],
   direct: [] as Flow[],
   upsale: [] as Flow[],
@@ -32,6 +35,15 @@ const mocks = vi.hoisted(() => ({
         source: "application" | "attendee" | "payment" | "companion"
       }
     | { state: "denied" | "loading" },
+}))
+
+vi.mock("@/hooks/useApplicationEntryFlow", () => ({
+  useApplicationEntryFlow: (popupId?: string) => ({
+    data: popupId ? mocks.entry : undefined,
+    isLoading: !!popupId && mocks.entryLoading,
+    isError: !!popupId && mocks.entryError,
+    refetch: vi.fn(),
+  }),
 }))
 
 vi.mock("@/hooks/usePortalSalesFlows", () => ({
@@ -109,6 +121,9 @@ describe("ShopCheckoutContent", () => {
     applicationCheckoutProps.mockReset()
     checkoutProps.mockReset()
     mocks.application = []
+    mocks.entry = null
+    mocks.entryLoading = false
+    mocks.entryError = false
     mocks.direct = [{ id: "flow-1", slug: "merch-store", name: "Merch Store" }]
     mocks.upsale = []
     mocks.loading = { application: false, direct: false, upsale: false }
@@ -116,6 +131,80 @@ describe("ShopCheckoutContent", () => {
     mocks.approvedApplicationFlowId = "application-1"
     mocks.primaryFlowSlug = null
     mocks.popupAccess = { state: "denied" }
+  })
+
+  it("opens an accepted unlisted application's own checkout", () => {
+    mocks.entry = {
+      id: "application-1",
+      slug: "reservation",
+      name: "Reservation",
+    }
+    render(
+      <ShopCheckoutContent
+        popupId="popup-1"
+        popupSlug="summer-camp"
+        flowSlug="reservation"
+      />,
+    )
+    expect(
+      screen.getByText("application-checkout:application-1:reservation"),
+    ).toBeTruthy()
+    expect(checkoutProps).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    "in_review",
+    null,
+  ])("does not bypass approval for an unlisted flow (%s)", (status) => {
+    mocks.entry = {
+      id: "application-1",
+      slug: "reservation",
+      name: "Reservation",
+    }
+    mocks.applicationStatus = status
+    render(
+      <ShopCheckoutContent
+        popupId="popup-1"
+        popupSlug="summer-camp"
+        flowSlug="reservation"
+      />,
+    )
+    expect(screen.getByText("shop.approval_required_title")).toBeTruthy()
+    expect(applicationCheckoutProps).not.toHaveBeenCalled()
+    expect(checkoutProps).not.toHaveBeenCalled()
+  })
+
+  it("waits for explicit resolution instead of redirecting to the default portal", () => {
+    mocks.entryLoading = true
+    render(
+      <ShopCheckoutContent
+        popupId="popup-1"
+        popupSlug="summer-camp"
+        flowSlug="reservation"
+      />,
+    )
+    expect(replace).not.toHaveBeenCalled()
+    expect(applicationCheckoutProps).not.toHaveBeenCalled()
+  })
+
+  it("keeps a failed explicit lookup recoverable instead of changing checkout", () => {
+    mocks.entryError = true
+    render(
+      <ShopCheckoutContent
+        popupId="popup-1"
+        popupSlug="summer-camp"
+        flowSlug="reservation"
+      />,
+    )
+    expect(screen.getByRole("alert").textContent).toBe(
+      "checkout.config_load_error",
+    )
+    expect(
+      screen.getByRole("button", { name: "checkout.config_retry" }),
+    ).toBeTruthy()
+    expect(replace).not.toHaveBeenCalled()
+    expect(checkoutProps).not.toHaveBeenCalled()
   })
 
   it("mounts checkout without a Commerce or flow-name header", () => {
