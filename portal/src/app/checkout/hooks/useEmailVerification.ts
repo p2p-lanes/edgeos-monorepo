@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, AuthService } from "@/client"
-import { dispatchAuthChange } from "@/hooks/useIsAuthenticated"
 import { configureApiClient } from "@/lib/api-client"
+import { setAuthToken } from "@/lib/auth-session"
 import { useTenant } from "@/providers/tenantProvider"
 
 interface UseEmailVerificationProps {
@@ -132,8 +132,8 @@ export const useEmailVerification = ({
 
       const token = result.access_token
       configureApiClient(token)
-      window?.localStorage?.setItem("token", token)
-      dispatchAuthChange()
+      // Replacing another person's token reloads the page: nothing to do here.
+      if (setAuthToken(token)) return
 
       setVerificationError(null)
       if (timerRef.current) {

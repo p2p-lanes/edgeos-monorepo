@@ -43,8 +43,10 @@ function CustomPopupHome({ city }: { city: PopupPublic }) {
   // A missing/failed document must never leave the gathering without a home.
   if (!home?.html.trim()) return <DefaultPopupHome />
 
+  // The organizer's document sets its own width, so it fills the page
+  // instead of the theme's centered content column (see PortalShell).
   return (
-    <>
+    <div data-portal-full-bleed="" className="contents">
       {feeApplication && (
         <FeePaymentConfirmationEffects
           key={feeApplication.id}
@@ -59,7 +61,7 @@ function CustomPopupHome({ city }: { city: PopupPublic }) {
         title={city.name}
         className="block h-full min-h-[480px] w-full border-0 bg-white"
       />
-    </>
+    </div>
   )
 }
 

@@ -121,13 +121,15 @@ function PortalShellFrame({
                 viewport while the rest of the page paints past the footer.
                 Only themes that choose a content width get the centered
                 column: untouched portals keep their full-bleed pages, and
-                checkout keeps its immersive canvas. */}
+                checkout keeps its immersive canvas. A page that marks itself
+                `data-portal-full-bleed` (an organizer's custom home, which
+                lays out its own width) opts out of the column. */}
             <div
               data-portal-page
               className={cn(
                 "w-full shrink-0 grow",
                 constrainWidth &&
-                  "mx-auto max-w-[var(--portal-content-max-width,80rem)]",
+                  "mx-auto max-w-[var(--portal-content-max-width,80rem)] has-[[data-portal-full-bleed]]:max-w-none",
               )}
             >
               {children}

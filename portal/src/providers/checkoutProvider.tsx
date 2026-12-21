@@ -53,6 +53,7 @@ import { useStepProductResolver } from "@/hooks/checkout/useStepProductResolver"
 import useGetPassesData from "@/hooks/useGetPassesData"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { firstIncompleteStay } from "@/lib/accommodationForm"
+import { navigateBrowser } from "@/lib/browser-navigation"
 import { buyerFormValidationSchema } from "@/lib/buyerFormValidation"
 import { type BuyerIdentity, buildBuyerIdentity } from "@/lib/buyerIdentity"
 import { buildFormZodSchema } from "@/lib/form-schema-builder"
@@ -1155,7 +1156,7 @@ export function CheckoutProvider({
               else toast.error(msg)
               if (dispatch.blockResubmit) paymentCompleteRef.current = true
               if (dispatch.navigate?.type === "href") {
-                window.location.href = dispatch.navigate.url
+                navigateBrowser(dispatch.navigate.url)
               } else if (dispatch.navigate?.type === "router-push") {
                 router.push(dispatch.navigate.path)
               }

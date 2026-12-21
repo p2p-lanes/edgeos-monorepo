@@ -7,7 +7,6 @@ vi.mock("@/providers/tenantProvider", () => ({
   useTenant: () => ({ tenantId: "tenant-1" }),
 }))
 vi.mock("@/lib/api-client", () => ({ configureApiClient: vi.fn() }))
-vi.mock("@/hooks/useIsAuthenticated", () => ({ dispatchAuthChange: vi.fn() }))
 
 describe("checkout email verification", () => {
   beforeEach(() => {

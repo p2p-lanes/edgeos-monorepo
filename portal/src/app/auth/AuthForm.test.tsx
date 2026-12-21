@@ -56,6 +56,51 @@ describe("AuthForm", () => {
     resolvedTheme = {}
     mocks.humanLogin.mockReset()
     mocks.humanAuthenticate.mockReset()
+    mocks.replace.mockReset()
+  })
+
+  async function verifyCode() {
+    mocks.humanLogin.mockResolvedValue({})
+    submitEmail("ada@example.com")
+    await screen.findByText("auth.enter_verification_code")
+    fireEvent.change(screen.getByPlaceholderText("000000"), {
+      target: { value: "123456" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "common.verify" }))
+  }
+
+  it("stores the token and leaves the redirect to the auth page", async () => {
+    localStorage.clear()
+    const authChanges = vi.fn()
+    window.addEventListener("auth-change", authChanges)
+    mocks.humanAuthenticate.mockResolvedValue({ access_token: "new-token" })
+    renderWithQueryClient(<AuthForm />)
+
+    await verifyCode()
+
+    await waitFor(() => expect(localStorage.getItem("token")).toBe("new-token"))
+    // The page redirects once it sees the session; the form must not too.
+    expect(authChanges).toHaveBeenCalledOnce()
+    expect(mocks.replace).not.toHaveBeenCalled()
+    window.removeEventListener("auth-change", authChanges)
+  })
+
+  it("does nothing more when signing in replaced another person's session", async () => {
+    const reload = vi.fn()
+    vi.stubGlobal("location", { ...window.location, reload })
+    localStorage.setItem("token", "previous-token")
+    mocks.humanAuthenticate.mockResolvedValue({ access_token: "new-token" })
+    renderWithQueryClient(<AuthForm />)
+
+    try {
+      await verifyCode()
+
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+      expect(mocks.replace).not.toHaveBeenCalled()
+    } finally {
+      localStorage.clear()
+      vi.unstubAllGlobals()
+    }
   })
 
   // Browser-valid (type="email" accepts it) but without a TLD, so only the
