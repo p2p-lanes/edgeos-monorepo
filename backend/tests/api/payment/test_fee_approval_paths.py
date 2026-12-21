@@ -14,7 +14,7 @@ from decimal import Decimal
 from threading import Barrier
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -203,6 +203,67 @@ def _state(db: Session, fee) -> tuple[Payments, Applications]:
     application = db.get(Applications, fee.application_id)
     assert payment is not None and application is not None
     return payment, application
+
+
+@pytest.mark.parametrize(
+    "uncertainty", ["timeout", "unknown", "empty", "null", "missing_id"]
+)
+def test_uncertain_fee_status_preserves_pending_payment(
+    client: TestClient,
+    db: Session,
+    fee,
+    monkeypatch: pytest.MonkeyPatch,
+    uncertainty: str,
+):
+    payment, _ = _state(db, fee)
+    if uncertainty == "missing_id":
+        payment.external_id = None
+        db.add(payment)
+        db.commit()
+
+    original_reference = payment.external_id
+    original_checkout = payment.checkout_url
+    original_amount = payment.amount
+
+    lookup = Mock(
+        side_effect=TimeoutError("provider unavailable")
+        if uncertainty == "timeout"
+        else None,
+        return_value=SimpleNamespace(
+            status={"null": None, "empty": ""}.get(uncertainty, "unknown")
+        ),
+    )
+    create = Mock(side_effect=AssertionError("must not create a replacement fee"))
+    monkeypatch.setattr(fee.provider, "get_payment_request_status", lookup)
+    monkeypatch.setattr(fee.provider, "create_payment", create, raising=False)
+
+    # Retrying an uncertain request must not erase the only record of a
+    # potentially payable/paid provider request, or create another one.
+    for _ in range(2):
+        response = client.post(
+            "/api/v1/payments/my/application-fee",
+            json={"application_id": str(fee.application_id)},
+            headers=fee.human_headers,
+        )
+        assert response.status_code == 503, response.text
+        assert "do not pay again" in response.json()["detail"]
+        payment, application = _state(db, fee)
+        assert payment.status == PaymentStatus.PENDING.value
+        assert payment.external_id == original_reference
+        assert payment.checkout_url == original_checkout
+        assert payment.amount == original_amount
+        assert application.status == ApplicationStatus.PENDING_FEE.value
+        assert application.credit == Decimal("0")
+        assert not application.fee_credit_granted
+        payments = db.exec(
+            select(Payments).where(Payments.application_id == fee.application_id)
+        ).all()
+        assert [item.id for item in payments] == [fee.payment_id]
+
+    create.assert_not_called()
+    if uncertainty == "missing_id":
+        lookup.assert_not_called()
+    fee.status_email.assert_not_called()
 
 
 @pytest.mark.parametrize(
