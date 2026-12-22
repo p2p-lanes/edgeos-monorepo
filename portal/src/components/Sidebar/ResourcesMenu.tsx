@@ -1,6 +1,8 @@
+import { ArrowUpRight } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
+import { useFlowCarts } from "@/hooks/useFlowCarts"
 import useResources from "@/hooks/useResources"
 import { trackPortalTelemetry } from "@/lib/portal-telemetry"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -8,6 +10,7 @@ import type { Resource, ResourceGroup } from "@/types/resources"
 import { Separator } from "../ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip"
 import GroupsResources from "./Groups/GroupsResources"
+import { usePopupGroups } from "./hooks/useGetGroups"
 import {
   SidebarContent,
   SidebarGroup,
@@ -22,12 +25,12 @@ import {
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
 
 const statusColor = (status: string) => {
-  if (status === "pending") return "bg-yellow-100 text-yellow-800"
-  if (status === "in review") return "bg-blue-100 text-blue-800"
-  if (status === "accepted") return "bg-green-100 text-green-800"
-  if (status === "rejected") return "bg-red-100 text-red-800"
-  if (status === "withdrawn") return "bg-slate-300 text-slate-700"
-  return "bg-gray-100 text-gray-800"
+  if (status === "pending") return "bg-warning-muted text-warning"
+  if (status === "in review") return "bg-info-muted text-info"
+  if (status === "accepted") return "bg-success-muted text-success"
+  if (status === "rejected") return "bg-destructive/15 text-destructive"
+  // Withdrawn and unknown statuses share the neutral chip.
+  return "bg-sidebar-foreground/10 text-sidebar-foreground/70"
 }
 
 const resourceGroups: ResourceGroup[] = ["commerce", "checkouts", "community"]
@@ -38,7 +41,15 @@ const ResourceItem: React.FC<{
   onNavigate: (path: string) => void
   pathname: string
   hiddenItems?: string[]
-}> = ({ resource, level = 0, onNavigate, pathname, hiddenItems = [] }) => {
+  cartCount?: number
+}> = ({
+  resource,
+  level = 0,
+  onNavigate,
+  pathname,
+  hiddenItems = [],
+  cartCount,
+}) => {
   const { t } = useTranslation()
 
   const isActive = resource.path === pathname
@@ -53,6 +64,7 @@ const ResourceItem: React.FC<{
             color={statusColor(resource.value as string)}
             onNavigate={onNavigate}
             isActive={isActive}
+            cartCount={cartCount}
           />
         </TooltipTrigger>
         <TooltipContent
@@ -96,6 +108,10 @@ const ResourceItem: React.FC<{
 const ResourcesMenu = () => {
   const { t } = useTranslation()
   const { resources, doorName } = useResources()
+  const flowCarts = useFlowCarts()
+  const cartCountFor = (resource: Resource) =>
+    flowCarts.find((flowCart) => flowCart.flowId === resource.salesFlowId)
+      ?.summary.itemCount
   const city = useCityProvider().getCity()
   const sidebarConfig = city?.sidebar_config as
     | {
@@ -117,6 +133,10 @@ const ResourcesMenu = () => {
   const router = useRouter()
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
+  // Decide groups visibility from data, not from rendered elements: a section
+  // must only render when at least one of its items shows something.
+  const popupGroups = usePopupGroups(city?.id)
+  const hasGroups = popupGroups.length > 0
 
   // Every sidebar click closes the mobile sheet, including one on the page
   // already open; only an actual route change is pushed and tracked.
@@ -155,7 +175,8 @@ const ResourcesMenu = () => {
       (resource) =>
         resource.status !== "hidden" && (resource.group ?? "general") === group,
     )
-    if (groupResources.length === 0) return null
+    const showGroups = group === "community" && hasGroups
+    if (groupResources.length === 0 && !showGroups) return null
 
     const groupLabelId = `portal-navigation-${group}`
     return (
@@ -163,7 +184,8 @@ const ResourcesMenu = () => {
         <SidebarGroupLabel asChild>
           <h2
             id={groupLabelId}
-            className="px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/60 uppercase"
+            data-edgeos-part="eyebrow"
+            className="portal-eyebrow px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/70 uppercase"
           >
             {group === "general" && doorName ? doorName : t(`sidebar.${group}`)}
           </h2>
@@ -177,10 +199,14 @@ const ResourcesMenu = () => {
                 onNavigate={handleNavigate}
                 pathname={pathname}
                 hiddenItems={hiddenItems}
+                cartCount={cartCountFor(resource)}
               />
             ))}
-            {group === "community" && (
-              <GroupsResources onNavigate={handleNavigate} />
+            {showGroups && (
+              <GroupsResources
+                groups={popupGroups}
+                onNavigate={handleNavigate}
+              />
             )}
           </SidebarMenu>
         </SidebarGroupContent>
@@ -190,9 +216,11 @@ const ResourcesMenu = () => {
 
   const renderResource = (resourceKey: string, keyPrefix: string) => {
     if (resourceKey === "groups") {
+      if (!hasGroups) return []
       return [
         <GroupsResources
           key={`${keyPrefix}-groups`}
+          groups={popupGroups}
           onNavigate={handleNavigate}
         />,
       ]
@@ -209,6 +237,7 @@ const ResourcesMenu = () => {
           onNavigate={handleNavigate}
           pathname={pathname}
           hiddenItems={hiddenItems}
+          cartCount={cartCountFor(resource)}
         />
       ))
   }
@@ -235,7 +264,8 @@ const ResourcesMenu = () => {
         <SidebarGroupLabel asChild>
           <h2
             id={labelId}
-            className="px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/60 uppercase"
+            data-edgeos-part="eyebrow"
+            className="portal-eyebrow px-2 text-[11px] font-semibold tracking-[0.08em] text-sidebar-foreground/70 uppercase"
           >
             {section.title?.trim() ||
               (section.group ? t(`sidebar.${section.group}`) : "Section")}
@@ -244,15 +274,33 @@ const ResourcesMenu = () => {
         <SidebarGroupContent className="pt-1">
           <SidebarMenu>
             {children}
-            {links.map((link) => (
-              <SidebarMenuItem key={link.id}>
-                <SidebarMenuButton asChild tooltip={link.label}>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer">
-                    <span>{link.label}</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
+            {links.map((link) => {
+              // A link saved without a label still needs an accessible name.
+              const label = link.label.trim() || link.url.trim()
+              return (
+                <SidebarMenuItem key={link.id}>
+                  <SidebarMenuButton asChild tooltip={label} className="py-5">
+                    <a
+                      data-edgeos-part="nav-item"
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={label}
+                    >
+                      {/* Same leading icon slot as the other items, so labels
+                          line up and the collapsed sidebar still shows it. */}
+                      <ArrowUpRight
+                        aria-hidden="true"
+                        className="mr-2 size-4"
+                      />
+                      <span className="group-data-[collapsible=icon]:hidden">
+                        {label}
+                      </span>
+                    </a>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )
+            })}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
@@ -274,20 +322,19 @@ const ResourcesMenu = () => {
     )
   }
 
-  const hasVisibleNavigation = configuredLayout
-    ? configuredLayout.length > 0
-    : resources.some((resource) => resource.status !== "hidden")
+  const navigationBlocks = configuredLayout
+    ? configuredLayout.map((block) =>
+        block.type === "section"
+          ? renderConfiguredSection(block)
+          : renderStandaloneResource(block),
+      )
+    : resourceGroups.map((group) => renderResourceSection(group))
+  const hasVisibleNavigation = navigationBlocks.some(Boolean)
 
   return (
     <SidebarContent>
       <nav aria-label={t("sidebar.navigation")}>
-        {configuredLayout
-          ? configuredLayout.map((block) =>
-              block.type === "section"
-                ? renderConfiguredSection(block)
-                : renderStandaloneResource(block),
-            )
-          : resourceGroups.map((group) => renderResourceSection(group))}
+        {navigationBlocks}
         {hasVisibleNavigation && <Separator className="my-4" />}
       </nav>
     </SidebarContent>

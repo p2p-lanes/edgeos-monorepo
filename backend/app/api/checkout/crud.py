@@ -32,6 +32,7 @@ from app.api.sales_flow.eligibility import (
     assert_upsale_eligible,
 )
 from app.api.sales_flow.resolver import build_checkout_config
+from app.api.shared.theme_schemas import merge_theme_configs
 from app.api.ticketing_step.crud import ticketing_steps_crud
 from app.api.ticketing_step.models import TicketingSteps
 from app.api.ticketing_step.schemas import TicketingStepPublic
@@ -360,7 +361,10 @@ def runtime_for_slug(
         selected_flow=selected_flow(flow),
         checkout_config=build_checkout_config(flow),
         flow_type=flow.type,
-        theme_config=flow.theme_config,
+        theme_config=merge_theme_configs(
+            popup.tenant.theme_config, popup.theme_config, flow.theme_config
+        )
+        or None,
         popup=PopupPublic.model_validate(popup_data),
         products=[_product(p) for p in products],
         buyer_form=[

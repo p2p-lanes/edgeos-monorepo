@@ -107,16 +107,25 @@ export default function CartFooter({
   const isEmptyCartPay = isConfirmStep && !isEditing && !hasItems
 
   // Focus the first invalid field within a given step's section after
-  // React re-renders the inline errors (so the right input has
-  // aria-invalid="true" by the time we look it up). Idempotent.
+  // React renders inline errors and the section scroll settles. Some custom
+  // controls expose errors on their wrapper rather than aria-invalid.
   const focusFirstInvalidInStep = (stepId: string) => {
     if (typeof document === "undefined") return
     window.setTimeout(() => {
       const section = document.getElementById(stepId)
       if (!section) return
-      const target = section.querySelector<HTMLElement>('[aria-invalid="true"]')
-      target?.focus({ preventScroll: true })
-    }, 250)
+      const invalid = section.querySelector<HTMLElement>(
+        '[aria-invalid="true"], [data-checkout-invalid="true"]',
+      )
+      const target = invalid?.matches("input, textarea, select, button")
+        ? invalid
+        : invalid?.querySelector<HTMLElement>(
+            'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled), [tabindex="0"]',
+          )
+      if (!target) return
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: "center", behavior: "instant" })
+    }, 650)
   }
 
   const handleContinue = () => {
@@ -273,6 +282,7 @@ export default function CartFooter({
             {(!isFirstStep || onBack) && (
               <button
                 type="button"
+                data-edgeos-part="checkout-back"
                 onClick={
                   isFirstStep ? onBack : (onPrevious ?? goToPreviousStep)
                 }
@@ -331,6 +341,7 @@ export default function CartFooter({
                 or scroll-jumps to the failing step + raises the toast. */}
             <button
               type="button"
+              data-edgeos-part="checkout-cta"
               onClick={handleContinue}
               disabled={isHardDisabled}
               className={cn(

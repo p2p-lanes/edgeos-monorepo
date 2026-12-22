@@ -119,4 +119,32 @@ describe("ComingSoonPage", () => {
       expect(href).not.toMatch(/^\/portal/)
     }
   })
+
+  it("prefers the theme's logo for its colour mode over the tenant logo", () => {
+    mockUseTenant.mockReturnValue({
+      tenant: {
+        id: "t-1",
+        name: "Festival Corp",
+        slug: "festival",
+        logo_url: "https://cdn.example.com/tenant.png",
+        theme_config: {
+          colors: { mode: "dark" },
+          branding: {
+            logo_light_url: "https://cdn.example.com/light.png",
+            logo_dark_url: "https://cdn.example.com/dark.png",
+          },
+        },
+      },
+      isLoading: false,
+      error: null,
+    })
+
+    render(<ComingSoonPage />)
+
+    const logo = screen.getByRole("img", { name: /festival corp/i })
+    expect((logo as HTMLImageElement).src).toMatch(/dark\.png/)
+    expect(
+      document.querySelector('[data-edgeos-part="page-title"]')?.textContent,
+    ).toBe("comingSoon.title")
+  })
 })

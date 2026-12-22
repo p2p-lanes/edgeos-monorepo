@@ -28,6 +28,7 @@ import {
   type TicketingStepPublic,
   TicketingStepsService,
 } from "@/client"
+import { normalizeConfirmStepOrder } from "@/components/checkout-flow/registries/stepOrder"
 import { CONTENT_ONLY_TEMPLATES } from "@/components/checkout-flow/registries/templateClassification"
 import { supportsQuantitySelector } from "@/components/ui/QuantitySelector"
 import type { StepProductResolution } from "@/hooks/checkout"
@@ -52,6 +53,7 @@ import { useStepProductResolver } from "@/hooks/checkout/useStepProductResolver"
 import useGetPassesData from "@/hooks/useGetPassesData"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { firstIncompleteStay } from "@/lib/accommodationForm"
+import { navigateBrowser } from "@/lib/browser-navigation"
 import { buyerFormValidationSchema } from "@/lib/buyerFormValidation"
 import { type BuyerIdentity, buildBuyerIdentity } from "@/lib/buyerIdentity"
 import { buildFormZodSchema } from "@/lib/form-schema-builder"
@@ -524,7 +526,16 @@ export function CheckoutProvider({
   // impossible to leave out: it reappeared in checkout no matter what the step
   // config said. It is a real step now, added from the backoffice like any
   // other — a popup without one collects no buyer info.
-  const configuredSteps = configuredStepsOverride ?? stepsData?.results ?? []
+  //
+  // Normalized once here so every consumer (sections, navigation, footer,
+  // first-incomplete-step, tracking) walks the same order: Review & Confirm
+  // always comes last. The backend guarantees it; this guards stale caches and
+  // backoffice previews.
+  const rawConfiguredSteps = configuredStepsOverride ?? stepsData?.results
+  const configuredSteps = useMemo(
+    () => normalizeConfirmStepOrder(rawConfiguredSteps ?? []),
+    [rawConfiguredSteps],
+  )
   const buyerValidationSchema = buyerFormValidationSchema(
     buyerFormSchema,
     configuredSteps.some(
@@ -1145,7 +1156,7 @@ export function CheckoutProvider({
               else toast.error(msg)
               if (dispatch.blockResubmit) paymentCompleteRef.current = true
               if (dispatch.navigate?.type === "href") {
-                window.location.href = dispatch.navigate.url
+                navigateBrowser(dispatch.navigate.url)
               } else if (dispatch.navigate?.type === "router-push") {
                 router.push(dispatch.navigate.path)
               }

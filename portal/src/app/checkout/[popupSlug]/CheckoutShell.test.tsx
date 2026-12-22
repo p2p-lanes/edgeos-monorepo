@@ -16,7 +16,16 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-afterEach(() => vi.restoreAllMocks())
+let resolvedTheme: Record<string, unknown> = {}
+
+vi.mock("@/providers/themeProvider", () => ({
+  useResolvedTheme: () => resolvedTheme,
+}))
+
+afterEach(() => {
+  resolvedTheme = {}
+  vi.restoreAllMocks()
+})
 
 function popupWithBackground(url?: string): PopupPublic {
   return {
@@ -98,5 +107,52 @@ describe("CheckoutShell", () => {
     expect(media.classList).toContain("pointer-events-none")
     expect(playControl.classList).toContain("pointer-events-auto")
     expect(playControl.parentElement?.classList).toContain("fixed")
+  })
+
+  it("exposes the checkout root as a Custom CSS hook", () => {
+    const main = renderInPortal(popupWithBackground())
+
+    expect(main.dataset.edgeosPart).toBe("checkout-page")
+  })
+
+  it("paints the theme's checkout background behind the canvas content", () => {
+    resolvedTheme = {
+      backgrounds: {
+        checkout: { type: "gradient", gradient_preset: "aurora" },
+      },
+    }
+    const main = renderInPortal(popupWithBackground())
+    const canvas = screen.getByTestId("checkout-content").parentElement
+    const layer = main.querySelector(
+      '[data-edgeos-part="background-layer"]',
+    ) as HTMLElement
+
+    expect(layer.parentElement).toBe(canvas)
+    expect(layer.dataset.themeBackground).toBe("gradient")
+    // Behind the content, inside the isolated canvas.
+    expect(layer.classList).toContain("-z-10")
+    expect(layer.classList).toContain("pointer-events-none")
+  })
+
+  it("keeps the popup's own checkout image above the theme background", () => {
+    resolvedTheme = {
+      backgrounds: { checkout: { type: "solid", color: "#000000" } },
+    }
+    const main = renderInPortal(
+      popupWithBackground("https://example.com/dark.jpg"),
+    )
+    const layer = main.querySelector(
+      '[data-edgeos-part="background-layer"]',
+    ) as HTMLElement
+    const image = main
+      .querySelector("img")
+      ?.closest('[aria-hidden="true"]') as HTMLElement
+
+    expect(layer).toBeTruthy()
+    expect(image).toBeTruthy()
+    // Later in the same canvas, so the popup's image paints over the layer.
+    expect(
+      layer.compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 })

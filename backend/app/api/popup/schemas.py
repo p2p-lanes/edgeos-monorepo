@@ -18,6 +18,7 @@ from app.api.shared.enums import (
     SimpleFiSuccessBehavior,
     derive_checkout_mode,
 )
+from app.api.shared.theme_schemas import ValidatedTheme
 from app.core.config import settings
 from app.utils.calendar_date import CalendarDate
 from app.utils.utils import slugify
@@ -439,6 +440,13 @@ class PopupBase(SQLModel):
     def validate_directory_fields_config(cls, value: list[dict]) -> list[dict]:
         return _validate_directory_fields(value) or []
 
+    # The ticket records of this gathering are missing or only partly loaded
+    # (e.g. it was imported), so having no ticket on record does not mean the
+    # person did not go. Profile stats then count accepted applications too.
+    tickets_incomplete: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     # Badges in this popup: peer giving in the directory, check-ins counting
     # toward badge rules, policies and admin awards tied to it, and the badge
     # section of the portal profile while this popup is the one open.
@@ -549,7 +557,7 @@ class PopupCreate(SQLModel):
     currency: str = Field(default="USD", max_length=3)
     requires_application_fee: bool = False
     application_fee_amount: Decimal | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
     sidebar_config: dict | None = None
     favicon_url: str | None = None
     default_language: str = "en"
@@ -692,7 +700,7 @@ class PopupUpdate(SQLModel):
     currency: str | None = Field(default=None, max_length=3)
     requires_application_fee: bool | None = None
     application_fee_amount: Decimal | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
     sidebar_config: dict | None = None
     favicon_url: str | None = None
     default_language: str | None = None
@@ -716,6 +724,7 @@ class PopupUpdate(SQLModel):
     ) -> list[dict] | None:
         return _validate_directory_fields(value)
 
+    tickets_incomplete: bool | None = None
     badges_enabled: bool | None = None
     edit_passes_enabled: bool | None = None
     installments_enabled: bool | None = None
@@ -852,6 +861,7 @@ class PopupPublic(SQLModel):
     # stored. The defaults match what a popup with no doors used to imply.
     takes_applications: bool = True
     sells_directly: bool = False
+    visible_in_portal: bool = True
     start_date: date | None = None
     end_date: date | None = None
     # Read-only: the IANA timezone the gathering's calendar days are read in

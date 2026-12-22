@@ -1,18 +1,16 @@
-import {
-  gatheringDayKey,
-  hasGatheringEnded,
-} from "@edgeos/shared-form-ui/gathering-date"
+import { hasGatheringEnded } from "@edgeos/shared-form-ui/gathering-date"
 import { Calendar, Clock, MapPin } from "lucide-react"
 import Image from "next/image"
 import { useTranslation } from "react-i18next"
 import type {
+  ApplicationPublic,
   ApplicationStatus,
   HumanProfileStatsPopup,
   PopupPublic,
 } from "@/client"
 import { compareOptionalDates, formatDateRange } from "@/helpers/dates"
 import { imageOptimization } from "@/lib/image-optimization"
-import { popupEffectiveStatus } from "@/lib/popup-status"
+import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useApplication } from "@/providers/applicationProvider"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -48,7 +46,7 @@ function PopupThumb({
         className,
       )}
     >
-      <span className="text-3xl font-bold text-neutral-400">
+      <span className="text-3xl font-bold text-muted-foreground">
         {name?.charAt(0).toUpperCase() ?? "?"}
       </span>
     </div>
@@ -61,30 +59,109 @@ const POPUP_HISTORY_DATE_FORMAT: Intl.DateTimeFormatOptions = {
   day: "numeric",
 }
 
-interface PopupWithApplicationStatus {
-  popup_name: string
-  start_date: string | null
-  end_date: string | null
-  timezone?: string | null
-  total_days: number
+interface UpcomingPopup {
+  id: string
+  name: string
+  start_date?: string | null
+  end_date?: string | null
   location?: string | null
   image_url?: string | null
   application_status?: ApplicationStatus
-  popup_status?: PopupPublic["status"]
+}
+
+// Someone can apply to a gathering through several flows; the application that
+// got furthest is the one worth showing.
+const APPLICATION_STATUS_PRIORITY: ApplicationStatus[] = [
+  "accepted",
+  "pending_fee",
+  "in review",
+  "draft",
+  "rejected",
+  "withdrawn",
+]
+
+function furthestStatus(
+  current: ApplicationStatus | undefined,
+  next: ApplicationStatus,
+): ApplicationStatus {
+  if (!current) return next
+  return APPLICATION_STATUS_PRIORITY.indexOf(next) <
+    APPLICATION_STATUS_PRIORITY.indexOf(current)
+    ? next
+    : current
+}
+
+/**
+ * Gatherings still ahead (or running): the ones the person holds a ticket for,
+ * plus the ones they have only applied to, with where that application stands.
+ */
+function getUpcomingPopups(
+  history: HumanProfileStatsPopup[],
+  applications: ApplicationPublic[],
+  allPopups: PopupPublic[],
+): UpcomingPopup[] {
+  const statusByPopup = new Map<string, ApplicationStatus>()
+  for (const { popup_id, status } of applications) {
+    statusByPopup.set(
+      popup_id,
+      furthestStatus(statusByPopup.get(popup_id), status as ApplicationStatus),
+    )
+  }
+
+  const listed = new Set(history.map((popup) => popup.popup_id))
+  const withTicket = history
+    .filter((popup) => !popup.ended)
+    .map((popup): UpcomingPopup => {
+      const status = statusByPopup.get(popup.popup_id)
+      return {
+        id: popup.popup_id,
+        name: popup.popup_name,
+        start_date: popup.start_date,
+        end_date: popup.end_date,
+        location: popup.location,
+        image_url: popup.image_url,
+        // They are going, whatever happened to an application that did not
+        // lead to the ticket.
+        application_status: status === "accepted" ? status : undefined,
+      }
+    })
+  const appliedOnly = allPopups
+    .filter((popup) => statusByPopup.has(popup.id) && !listed.has(popup.id))
+    // Only show upcoming events. A gathering without an end date has not
+    // ended yet (dates TBA), unless the organizer explicitly ended it.
+    .filter(
+      (popup) =>
+        !isPopupEnded(popup) &&
+        !hasGatheringEnded(popup.end_date, popup.timezone),
+    )
+    .map(
+      (popup): UpcomingPopup => ({
+        id: popup.id,
+        name: popup.name,
+        start_date: popup.start_date,
+        end_date: popup.end_date,
+        image_url: popup.image_url,
+        application_status: statusByPopup.get(popup.id),
+      }),
+    )
+
+  // Most recent first; gatherings without dates go last.
+  return [...withTicket, ...appliedOnly].sort((a, b) =>
+    compareOptionalDates(a.start_date, b.start_date, "desc"),
+  )
 }
 
 const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
   const { t } = useTranslation()
   const { applications } = useApplication()
   const { getPopups } = useCityProvider()
-  const allPopups = getPopups()
 
   const formatPopupDates = (
     startDate: string | null | undefined,
     endDate: string | null | undefined,
   ) => formatDateRange(startDate, endDate, POPUP_HISTORY_DATE_FORMAT)
 
-  const getApplicationStatusBadge = (status?: string) => {
+  const getApplicationStatusBadge = (status?: ApplicationStatus) => {
     switch (status) {
       case "accepted":
         return {
@@ -95,6 +172,16 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
         return {
           label: t("status.application_submitted"),
           className: "bg-primary/20 text-blue-800",
+        }
+      case "pending_fee":
+        return {
+          label: t("status.pending_fee"),
+          className: "bg-primary/20 text-blue-800",
+        }
+      case "rejected":
+        return {
+          label: t("status.rejected"),
+          className: "bg-muted text-muted-foreground",
         }
       case "withdrawn":
         return {
@@ -114,51 +201,13 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
     }
   }
 
-  // Filter applications where ALL attendees have NO products
-  const applicationsWithoutProducts =
-    applications?.filter((app) =>
-      (app.attendees ?? []).every(
-        (attendee) =>
-          (attendee.products as any[] | undefined)?.length !== undefined,
-      ),
-    ) ?? []
-
-  // Map applications to popup data for upcoming popups with application status
-  const upcomingPopupsFromApplications = applicationsWithoutProducts
-    .map((app) => {
-      const popup = allPopups.find((p: PopupPublic) => p.id === app.popup_id)
-      if (!popup) return null
-
-      return {
-        popup_name: popup.name,
-        start_date: popup.start_date ?? null,
-        end_date: popup.end_date ?? null,
-        timezone: popup.timezone,
-        popup_status: popupEffectiveStatus(popup),
-        total_days: 0,
-        // LEGACY: location removed from API – review for deletion
-        location: null,
-        image_url: popup.image_url,
-        application_status: app.status,
-      } as PopupWithApplicationStatus
-    })
-    .filter((p): p is PopupWithApplicationStatus => p !== null)
-    // Only show upcoming events. A gathering without an end date has not
-    // ended yet (dates TBA), unless the organizer explicitly ended it.
-    .filter((popup) => {
-      if (!gatheringDayKey(popup.end_date))
-        return popup.popup_status !== "ended"
-      return !hasGatheringEnded(popup.end_date, popup.timezone)
-    })
-    // Most recent first; gatherings without dates go last.
-    .sort((a, b) => compareOptionalDates(a.start_date, b.start_date, "desc"))
-
+  const upcomingPopups = getUpcomingPopups(
+    popups,
+    applications ?? [],
+    getPopups(),
+  )
   const pastPopups = popups
-    .filter((popup) => hasGatheringEnded(popup.end_date, popup.timezone))
-    .filter(
-      (popup, index, self) =>
-        index === self.findIndex((t) => t.popup_name === popup.popup_name),
-    )
+    .filter((popup) => popup.ended)
     .sort((a, b) => compareOptionalDates(a.start_date, b.start_date))
 
   return (
@@ -174,12 +223,11 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
 
       <div className="py-2">
         <div className="space-y-6">
-          {popups.length === 0 &&
-            upcomingPopupsFromApplications.length === 0 && (
-              <div className="text-center text-muted-foreground p-4">
-                {t("profile.no_events")}
-              </div>
-            )}
+          {pastPopups.length === 0 && upcomingPopups.length === 0 && (
+            <div className="text-center text-muted-foreground p-4">
+              {t("profile.no_events")}
+            </div>
+          )}
           <div className="flex items-center gap-2 mb-4">
             <Calendar className="w-6 h-6 text-foreground" />
             <h4 className="text-md font-semibold text-foreground">
@@ -187,24 +235,24 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
             </h4>
           </div>
           <div className="space-y-4">
-            {upcomingPopupsFromApplications.length === 0 && (
+            {upcomingPopups.length === 0 && (
               <div className="text-center text-muted-foreground p-4">
                 {t("profile.no_upcoming_events")}
               </div>
             )}
-            {upcomingPopupsFromApplications.map((popup, _index) => (
+            {upcomingPopups.map((popup) => (
               <div
-                key={popup.popup_name}
+                key={popup.id}
                 className="flex items-center gap-4 p-4 border border-[#e2e8f0] rounded-lg"
               >
                 <PopupThumb
                   imageUrl={popup.image_url}
-                  name={popup.popup_name}
+                  name={popup.name}
                   className="w-[70px] h-[70px] rounded-lg"
                 />
                 <div className="flex-1">
                   <h5 className="text-xl font-semibold text-foreground mb-2">
-                    {popup.popup_name}
+                    {popup.name}
                   </h5>
                   <div className="flex items-center gap-4 text-xs text-[#64748b]">
                     {popup.location && (
@@ -265,10 +313,12 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
                       {popup.popup_name}
                     </h5>
                     <div className="space-y-2 text-xs text-[#64748b] mb-4">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-foreground" />
-                        <span className="text-sm">{popup.location}</span>
-                      </div>
+                      {popup.location && (
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-foreground" />
+                          <span className="text-sm">{popup.location}</span>
+                        </div>
+                      )}
 
                       {formatPopupDates(popup.start_date, popup.end_date) && (
                         <div className="flex items-center gap-2">
@@ -279,14 +329,17 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
                         </div>
                       )}
 
-                      <div className="flex items-center gap-2">
-                        <Clock className="w-4 h-4 text-foreground" />
-                        <span className="text-sm">
-                          {t("profile.days_attended", {
-                            count: popup.total_days,
-                          })}
-                        </span>
-                      </div>
+                      {/* Zero means the length of stay is not on record. */}
+                      {popup.total_days > 0 && (
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-foreground" />
+                          <span className="text-sm">
+                            {t("profile.days_attended", {
+                              count: popup.total_days,
+                            })}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </Card>

@@ -76,7 +76,7 @@ function PhoneInputFallback({
       )}
       <div
         aria-busy="true"
-        className="h-9 w-full rounded-md border border-input bg-transparent shadow-sm"
+        className="h-9 w-full rounded-md border border-input bg-card shadow-sm"
       />
     </FormInputWrapper>
   )

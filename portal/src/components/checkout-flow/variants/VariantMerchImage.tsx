@@ -279,7 +279,10 @@ function MerchDefault({
 }: CardListProps) {
   return (
     <div className="space-y-4">
-      <div className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden divide-y divide-border">
+      <div
+        data-edgeos-part="checkout-card"
+        className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden divide-y divide-border"
+      >
         {products.map((product) => (
           <MerchDefaultItem
             key={product.id}

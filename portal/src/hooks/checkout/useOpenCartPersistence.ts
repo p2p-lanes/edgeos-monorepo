@@ -633,6 +633,13 @@ export function useOpenCartPersistence({
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // True once the buyer's live selection has held at least one item in this
+  // scope (after restoration). An empty selection is only persisted after
+  // that, so emptying the cart sticks, while the empty initial state (before
+  // hydration lands, or for a visitor who never picked anything) never
+  // overwrites a saved cart or creates one.
+  const hadItemsRef = useRef(false)
+
   // In-flight upsert serializer: both the debounced save and the mount
   // restore-refresh funnel through a single chained promise so cartMetaRef
   // is never overwritten by a stale out-of-order response (P4 fix).
@@ -662,6 +669,7 @@ export function useOpenCartPersistence({
       debounceRef.current = null
     }
     cartMetaRef.current = { cartId: null, restoreToken: null }
+    hadItemsRef.current = false
     inFlightUpsertRef.current = Promise.resolve()
     hasRestoredCheckoutRef.current = false
     paymentCompleteRef.current = false
@@ -862,11 +870,14 @@ export function useOpenCartPersistence({
         ? (state as CartSelectionState & { buyerEmail?: string }).buyerEmail
         : buyerEmail
 
-    // Need at least one product to save. The email is only required for the
-    // backend upsert (cross-device recovery) — the localStorage copy below is
-    // written regardless, so a same-browser reload keeps the cart even before
-    // the buyer reaches the "your information" step and enters an email.
-    if (!hasCartItems(state)) return
+    // Save once the cart holds a product, or when the buyer has emptied a
+    // cart that held one (so a removed last item does not come back on
+    // reload). The email is only required for the backend upsert (cross-device
+    // recovery) — the localStorage copy below is written regardless, so a
+    // same-browser reload keeps the cart even before the buyer reaches the
+    // "your information" step and enters an email.
+    if (hasCartItems(state)) hadItemsRef.current = true
+    else if (!hadItemsRef.current) return
 
     const saveScope = scope.storageKey
     if (debounceRef.current) {
@@ -890,8 +901,11 @@ export function useOpenCartPersistence({
 
       // Serialize through inFlightUpsertRef so this call cannot race the
       // mount restore-refresh upsert and clobber cartMetaRef (P4 fix).
-      inFlightUpsertRef.current = inFlightUpsertRef.current.then(() =>
-        upsertScopedOpenCart(popupSlug, flowSlug, email, items)
+      inFlightUpsertRef.current = inFlightUpsertRef.current.then(() => {
+        // An empty cart only needs saving where one already exists; never
+        // create a backend cart (or human) just to hold nothing.
+        if (items.lines.length === 0 && !cartMetaRef.current.cartId) return
+        return upsertScopedOpenCart(popupSlug, flowSlug, email, items)
           .then((openCart) => {
             if (previousScopeRef.current !== saveScope) return
             cartMetaRef.current = {
@@ -907,8 +921,8 @@ export function useOpenCartPersistence({
           })
           .catch(() => {
             // Network failure — localStorage already has the items, nothing to do
-          }),
-      )
+          })
+      })
     }, 800)
   }, [
     enabled,
@@ -959,7 +973,8 @@ export function useOpenCartPersistence({
     const email = buyerEmail
 
     if (!email || !email.includes("@")) return
-    if (!hasCartItems(state)) return
+    if (hasCartItems(state)) hadItemsRef.current = true
+    else if (!hadItemsRef.current) return
 
     const items = buildItemsSnapshot(state)
     const saveScope = scope.storageKey
@@ -971,6 +986,9 @@ export function useOpenCartPersistence({
       cartId: cartMetaRef.current.cartId,
       restoreToken: cartMetaRef.current.restoreToken,
     })
+
+    // An empty cart only needs saving where one already exists.
+    if (items.lines.length === 0 && !cartMetaRef.current.cartId) return
 
     // Best-effort backend upsert with a 1500ms timeout.
     const FLUSH_TIMEOUT_MS = 1500

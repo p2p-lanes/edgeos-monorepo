@@ -22,9 +22,6 @@ interface TicketSelectSectionConfig {
 interface YourPassesProps {
   attendees?: AttendeePassState[]
   inlineCta?: boolean
-  /** Room under the section for the mobile sticky footer. Off when more
-   *  content follows, so that content pads the page end instead. */
-  footerSpacer?: boolean
   onSwitchToBuy?: (attendee?: AttendeePassState) => void
   readOnly?: boolean
   salesFlowId: string | null
@@ -34,7 +31,6 @@ interface YourPassesProps {
 const YourPasses = ({
   attendees: attendeeSubset,
   inlineCta = false,
-  footerSpacer = true,
   onSwitchToBuy,
   readOnly = false,
   salesFlowId,
@@ -120,10 +116,7 @@ const YourPasses = ({
     : undefined
 
   return (
-    <section
-      aria-labelledby={sectionHeadingId}
-      className={`space-y-6 ${inlineCta || !footerSpacer ? "" : "pb-24 lg:pb-0"}`}
-    >
+    <section aria-labelledby={sectionHeadingId} className="space-y-6">
       {sectionTitle && (
         <h2
           id={sectionHeadingId}
@@ -244,20 +237,26 @@ const YourPasses = ({
 
       {/* Mobile Sticky Footer — same fixed-dark treatment as the desktop
           hero above: the footer stays dark regardless of theme, so its
-          text and the pill button use literal white/neutral. */}
+          text and the pill button use literal white/neutral.
+          `data-portal-bottom-bar` makes the portal shell reserve its height
+          at the end of the scroll area, so neither the page nor the theme's
+          footer ends up underneath it. */}
       {!readOnly && flowPurchase && !inlineCta && (
-        <div className="fixed bottom-0 left-0 right-0 z-30 lg:hidden">
+        <div
+          data-portal-bottom-bar=""
+          className="fixed bottom-0 left-0 right-0 z-30 h-16 lg:hidden"
+        >
           {!hasPurchasedPasses ? (
-            <div className="bg-gray-900 border-t border-gray-800 px-4 py-3">
-              <div className="flex items-center justify-between gap-3">
+            <div className="flex h-full items-center bg-gray-900 border-t border-gray-800 px-4">
+              <div className="flex w-full items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 mb-0.5">
-                    <Sparkles className="w-3 h-3 text-yellow-400" />
-                    <span className="text-xs text-gray-400 font-medium">
+                    <Sparkles className="w-3 h-3 shrink-0 text-yellow-400" />
+                    <span className="truncate text-xs text-gray-400 font-medium">
                       {t("passes.builders_registered")}
                     </span>
                   </div>
-                  <p className="text-white font-semibold text-sm">
+                  <p className="truncate text-white font-semibold text-sm">
                     {t("passes.adventure_awaits")}
                   </p>
                 </div>
@@ -271,10 +270,10 @@ const YourPasses = ({
               </div>
             </div>
           ) : (
-            <div className="bg-card border-t border-border px-4 py-3">
-              <div className="flex items-center justify-between gap-3">
+            <div className="flex h-full items-center bg-card border-t border-border px-4">
+              <div className="flex w-full items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <p className="text-pass-title font-semibold text-sm">
+                  <p className="truncate text-pass-title font-semibold text-sm">
                     {t("passes.need_more_passes")}
                   </p>
                 </div>

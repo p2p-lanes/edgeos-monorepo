@@ -16,6 +16,8 @@
     "merch_one": "{{count}} producto de merch",
     "merch_other": "{{count}} productos de merch",
     "patron": "Contribución patron",
+    "items_one": "{{count}} ítem",
+    "items_other": "{{count}} ítems",
     "go_to_checkout": "Ir al checkout",
     "clear": "Vaciar carrito",
     "clear_confirm": "Confirmar",
@@ -354,7 +356,8 @@
       "confirm_title": "Revisar y Confirmar",
       "confirm_subtitle": "Revisá tu orden antes de pagar",
       "confirm_empty_title": "Nada para revisar todavía",
-      "confirm_empty_subtitle": "Volvé atrás y seleccioná algunos pases — van a aparecer acá cuando los sumes al carrito."
+      "confirm_empty_subtitle": "Volvé atrás y seleccioná algunos pases — van a aparecer acá cuando los sumes al carrito.",
+      "confirm_empty_cta": "Elegir pases"
     },
     "to_pay": "A pagar",
     "credit_label": "Crédito: {{amount}}",
@@ -627,7 +630,8 @@
       "catalog_add_one_aria": "Agregar uno más de {{product}}",
       "catalog_remove_one_aria": "Quitar uno de {{product}}"
     },
-    "toast_guest_details_incomplete": "Faltan datos de los huéspedes para completar la reserva."
+    "toast_guest_details_incomplete": "Faltan datos de los huéspedes para completar la reserva.",
+    "back_to_portal": "Volver al portal"
   },
   "openCheckout": {
     "loading": "Cargando checkout...",
@@ -861,7 +865,8 @@
     "no_events": "No se encontraron eventos",
     "no_upcoming_events": "No se encontraron eventos próximos",
     "no_past_events": "No se encontraron eventos pasados",
-    "days_attended": "{{count}} días asistidos",
+    "days_attended_one": "{{count}} día asistido",
+    "days_attended_other": "{{count}} días asistidos",
     "popups_attended": "Pop-ups asistidos",
     "upcoming_popups_count_one": "+{{count}} próximo",
     "upcoming_popups_count_other": "+{{count}} próximos",
@@ -909,6 +914,8 @@
     "home": "Inicio",
     "coming_soon": "(Próximamente)",
     "soon_badge": "Próximamente",
+    "cart_items_aria_one": "{{name}}, {{count}} ítem en el carrito",
+    "cart_items_aria_other": "{{name}}, {{count}} ítems en el carrito",
     "application": "Aplicación",
     "navigation": "Navegación del portal",
     "mobile_navigation": "Menú de navegación del portal",

@@ -1,18 +1,19 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
+import { AUTH_CHANGE_EVENT, readSessionToken } from "@/lib/auth-session"
 
 function subscribe(callback: () => void) {
-  window.addEventListener("auth-change", callback)
+  window.addEventListener(AUTH_CHANGE_EVENT, callback)
   window.addEventListener("storage", callback)
   return () => {
-    window.removeEventListener("auth-change", callback)
+    window.removeEventListener(AUTH_CHANGE_EVENT, callback)
     window.removeEventListener("storage", callback)
   }
 }
 
 function getSnapshot() {
-  return localStorage.getItem("token") !== null
+  return readSessionToken() !== null
 }
 
 function getServerSnapshot() {
@@ -21,8 +22,4 @@ function getServerSnapshot() {
 
 export function useIsAuthenticated(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
-}
-
-export function dispatchAuthChange() {
-  window.dispatchEvent(new Event("auth-change"))
 }

@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
 import { useEffect } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -36,6 +43,7 @@ const resources = [
     status: "active" as const,
     path: "/portal/summit/shop/attendee",
     group: "checkouts" as const,
+    salesFlowId: "attendee-flow",
   },
   {
     name: "Volunteer",
@@ -48,6 +56,7 @@ const resources = [
     status: "active" as const,
     path: "/portal/summit/shop/merch-store",
     group: "checkouts" as const,
+    salesFlowId: "merch-flow",
   },
   {
     name: "Attendee Directory",
@@ -76,6 +85,9 @@ const resources = [
 ]
 
 let includeCheckoutResources = true
+let resourcesFilter: (resource: (typeof resources)[number]) => boolean = () =>
+  true
+let myGroups: { id: string; name: string; popup_id: string }[] = []
 let configuredSidebar: {
   layout?: (
     | {
@@ -90,6 +102,10 @@ let configuredSidebar: {
   hidden_items?: string[]
 } | null = null
 
+const flowCarts = vi.hoisted(() => ({
+  current: [] as Array<{ flowId: string; summary: { itemCount: number } }>,
+}))
+
 const navigation = vi.hoisted(() => ({
   pathname: "/portal/summit/shop/attendee",
   push: vi.fn(),
@@ -99,6 +115,15 @@ const navigation = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
   useRouter: () => ({ push: navigation.push }),
+}))
+
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useQuery: () => ({ data: myGroups, isLoading: false }),
+}))
+
+vi.mock("@/hooks/useIsAuthenticated", () => ({
+  useIsAuthenticated: () => true,
 }))
 
 vi.mock("@/lib/portal-telemetry", () => ({
@@ -127,18 +152,27 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
+vi.mock("@/hooks/useFlowCarts", () => ({
+  useFlowCarts: () => flowCarts.current,
+}))
+
 vi.mock("@/hooks/useResources", () => ({
   default: () => ({
-    resources: includeCheckoutResources
+    resources: (includeCheckoutResources
       ? resources
-      : resources.filter((resource) => resource.group !== "checkouts"),
+      : resources.filter((resource) => resource.group !== "checkouts")
+    ).filter(resourcesFilter),
     doorName: null,
   }),
 }))
 
 vi.mock("@/providers/cityProvider", () => ({
   useCityProvider: () => ({
-    getCity: () => ({ sidebar_config: configuredSidebar }),
+    getCity: () => ({
+      id: "popup-1",
+      slug: "summit",
+      sidebar_config: configuredSidebar,
+    }),
   }),
 }))
 
@@ -148,20 +182,21 @@ vi.mock("@/hooks/useIsMobile", () => ({
   useIsMobile: () => isMobile,
 }))
 
-vi.mock("./Groups/GroupsResources", () => ({ default: () => null }))
-
 vi.mock("./StatusResource/ResourceMenuItem", () => ({
   default: ({
     resource,
     isActive,
     onNavigate,
+    cartCount,
   }: {
     resource: { name: string; path: string }
     isActive: boolean
     onNavigate: (path: string) => void
+    cartCount?: number
   }) => (
     <a
       aria-current={isActive ? "page" : undefined}
+      data-cart-count={cartCount}
       href={resource.path}
       onClick={(event) => {
         event.preventDefault()
@@ -221,7 +256,10 @@ import ResourcesMenu from "./ResourcesMenu"
 describe("ResourcesMenu", () => {
   beforeEach(() => {
     includeCheckoutResources = true
+    myGroups = []
+    resourcesFilter = () => true
     configuredSidebar = null
+    flowCarts.current = []
     navigation.pathname = "/portal/summit/shop/attendee"
     navigation.push.mockClear()
     navigation.setOpenMobile.mockClear()
@@ -278,6 +316,23 @@ describe("ResourcesMenu", () => {
         .getByRole("link", { name: "Volunteer" })
         .getAttribute("aria-current"),
     ).toBeNull()
+  })
+
+  it("shows the pending cart count on the checkout that holds it", () => {
+    flowCarts.current = [
+      { flowId: "attendee-flow", summary: { itemCount: 0 } },
+      { flowId: "merch-flow", summary: { itemCount: 2 } },
+    ]
+    render(<ResourcesMenu />)
+
+    const cartCount = (name: string) =>
+      screen.getByRole("link", { name }).getAttribute("data-cart-count")
+
+    expect(cartCount("Merch Store")).toBe("2")
+    expect(cartCount("Attendee")).toBe("0")
+    // Entries without a flow never pick one up.
+    expect(cartCount("Passes")).toBeNull()
+    expect(cartCount("Volunteer")).toBeNull()
   })
 
   it("does not render an empty Commerce group", () => {
@@ -346,17 +401,136 @@ describe("ResourcesMenu", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["Home", "Application", "Passes", "Payments"])
-    expect(
-      screen
-        .getByRole("link", { name: "Venue website" })
-        .getAttribute("target"),
-    ).toBe("_blank")
+    const externalLink = screen.getByRole("link", { name: "Venue website" })
+    expect(externalLink.getAttribute("target")).toBe("_blank")
+    expect(externalLink.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(externalLink.querySelector("svg.lucide-arrow-up-right")).toBeTruthy()
+    expect(externalLink.textContent).toBe("Venue website")
     const navigation = screen.getByRole("navigation", {
       name: "Portal navigation",
     })
     expect(navigation.lastElementChild?.getAttribute("data-testid")).toBe(
       "nav-separator",
     )
+  })
+
+  it("hides a configured section whose only visible item would be groups without any group", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "general",
+          type: "section",
+          title: "General",
+          items: ["home"],
+          links: [],
+        },
+        {
+          id: "community",
+          type: "section",
+          title: "Community",
+          items: ["agentic_access", "referrals", "groups"],
+          links: [],
+        },
+        { id: "standalone-groups", type: "item", resource: "groups" },
+      ],
+    }
+    // A group from another popup does not count for this one.
+    myGroups = [{ id: "g-other", name: "Other crew", popup_id: "popup-2" }]
+
+    render(<ResourcesMenu />)
+
+    expect(
+      screen.getAllByRole("heading").map((heading) => heading.textContent),
+    ).toEqual(["General"])
+    expect(screen.queryByText("Other crew")).toBeNull()
+    expect(screen.queryByText("sidebar.groups")).toBeNull()
+    expect(screen.getAllByRole("region")).toHaveLength(1)
+  })
+
+  it("hides a standalone groups block and the separator until the person has a group for this popup", () => {
+    configuredSidebar = {
+      layout: [{ id: "standalone-groups", type: "item", resource: "groups" }],
+    }
+    myGroups = [{ id: "g-other", name: "Other crew", popup_id: "popup-2" }]
+
+    render(<ResourcesMenu />)
+
+    const navigation = screen.getByRole("navigation", {
+      name: "Portal navigation",
+    })
+    expect(navigation.childElementCount).toBe(0)
+    expect(screen.queryByTestId("nav-separator")).toBeNull()
+
+    myGroups = [{ id: "g-1", name: "Builders", popup_id: "popup-1" }]
+    cleanup()
+    render(<ResourcesMenu />)
+
+    expect(screen.getByRole("link", { name: "Builders" })).toBeTruthy()
+    expect(screen.getByTestId("nav-separator")).toBeTruthy()
+  })
+
+  it("falls back to the URL as the name of an external link saved without a label", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "links",
+          type: "section",
+          title: "Links",
+          items: [],
+          links: [{ id: "l-1", label: "  ", url: "https://example.com/stay" }],
+        },
+      ],
+    }
+
+    render(<ResourcesMenu />)
+
+    const link = screen.getByRole("link", { name: "https://example.com/stay" })
+    expect(link.textContent).toBe("https://example.com/stay")
+  })
+
+  it("renders the configured groups section when the person has a group for this popup", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "community",
+          type: "section",
+          title: "Community",
+          items: ["agentic_access", "referrals", "groups"],
+          links: [],
+        },
+      ],
+    }
+    myGroups = [
+      { id: "g-1", name: "Builders", popup_id: "popup-1" },
+      { id: "g-other", name: "Other crew", popup_id: "popup-2" },
+    ]
+
+    render(<ResourcesMenu />)
+
+    const community = screen.getByRole("region", { name: "Community" })
+    expect(
+      within(community)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Builders"])
+    expect(
+      screen.getByRole("link", { name: "Builders" }).getAttribute("href"),
+    ).toBe("/portal/summit/groups/g-1")
+  })
+
+  it("hides the default Community section when it has no resources and no groups", () => {
+    resourcesFilter = (resource) => resource.group !== "community"
+
+    render(<ResourcesMenu />)
+
+    expect(screen.queryByRole("heading", { name: "Community" })).toBeNull()
+
+    myGroups = [{ id: "g-1", name: "Builders", popup_id: "popup-1" }]
+    cleanup()
+    render(<ResourcesMenu />)
+
+    expect(screen.getByRole("heading", { name: "Community" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Builders" })).toBeTruthy()
   })
 
   it("places Home outside sections and hides selected community options", () => {

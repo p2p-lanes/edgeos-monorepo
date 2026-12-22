@@ -78,7 +78,7 @@ const AttendeesTable = ({
             <TableRow>
               <TableCell colSpan={canGive ? 6 : 5} className="h-[530px]">
                 <div className="flex justify-center items-center h-full">
-                  <div className="w-6 h-6 border-2 border-gray-400 border-t-primary rounded-full animate-spin" />
+                  <div className="w-6 h-6 border-2 border-muted-foreground/40 border-t-primary rounded-full animate-spin" />
                 </div>
               </TableCell>
             </TableRow>

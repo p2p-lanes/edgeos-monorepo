@@ -186,7 +186,10 @@ function PatronDefault({
 }: PatronLayoutProps) {
   return (
     <div className="space-y-4">
-      <div className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden p-5">
+      <div
+        data-edgeos-part="checkout-card"
+        className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden p-5"
+      >
         {product.description && (
           <div className="mb-4">
             <ProductDescription

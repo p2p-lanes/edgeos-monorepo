@@ -46,6 +46,7 @@ def _make_tenant(tenant_id: uuid.UUID = _TENANT_A_ID) -> MagicMock:
     t.image_url = None
     t.icon_url = None
     t.logo_url = None
+    t.theme_config = None
     t.custom_domain = None
     t.custom_domain_active = False
     t.landing_mode = LandingMode.portal

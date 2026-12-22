@@ -240,7 +240,7 @@ export default function FormPage() {
   const prefillData = existingApp ?? importedData
 
   return (
-    <main className="container py-6 md:py-12 mb-8 px-8 md:px-12">
+    <main className="container py-6 md:py-12 mb-8 px-4 sm:px-8 md:px-12">
       {showImport && importSource && (
         <ExistingApplicationCard
           onImport={handleImport}

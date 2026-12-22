@@ -1,16 +1,12 @@
-import {
-  gatheringDayKey,
-  hasGatheringEnded,
-  hasGatheringStarted,
-} from "@edgeos/shared-form-ui/gathering-date"
 import { Calendar1, MapPinned, Users } from "lucide-react"
 import Image from "next/image"
-import { useState } from "react"
+import { type PointerEvent, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { HumanProfileStats } from "@/client"
 import { imageOptimization } from "@/lib/image-optimization"
 import { useTenant } from "@/providers/tenantProvider"
 import { Card } from "../ui/card"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 
 interface StatsCardsProps {
   stats: HumanProfileStats | null
@@ -42,6 +38,9 @@ type ProfileStatsPerson = NonNullable<
   HumanProfileStats["most_shared_attendees"]
 >[number]
 
+// Long enough to cross the gap between the avatar and its popover.
+const HOVER_CLOSE_DELAY_MS = 150
+
 function ConnectionAvatar({
   person,
   showSharedEvents,
@@ -50,7 +49,14 @@ function ConnectionAvatar({
   showSharedEvents: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const [isOpen, setIsOpen] = useState(false)
+  // A mouse previews the list on hover; a click or tap pins it open.
+  const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed")
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(closeTimer.current), [])
+  const wasPinned = useRef(false)
+  useEffect(() => {
+    if (mode !== "closed") wasPinned.current = mode === "pinned"
+  }, [mode])
   const sharedEvents = person.shared_events ?? []
   const avatar = person.picture_url ? (
     <Image
@@ -75,38 +81,68 @@ function ConnectionAvatar({
     )
   }
 
-  const popoverId = `shared-events-${person.human_id}`
+  const hoverHandlers = {
+    onPointerEnter: (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return
+      clearTimeout(closeTimer.current)
+      setMode((current) => (current === "closed" ? "hover" : current))
+    },
+    onPointerLeave: (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return
+      clearTimeout(closeTimer.current)
+      closeTimer.current = setTimeout(
+        () => setMode((current) => (current === "hover" ? "closed" : current)),
+        HOVER_CLOSE_DELAY_MS,
+      )
+    },
+  }
 
   return (
-    <div className="group relative z-0 mb-2 flex flex-col items-center hover:z-20 focus-within:z-20">
-      <button
+    <Popover
+      open={mode !== "closed"}
+      onOpenChange={(open) => setMode(open ? "pinned" : "closed")}
+    >
+      <PopoverTrigger
         type="button"
         aria-label={t("profile.shared_events_with", { name: person.name })}
-        aria-expanded={isOpen}
-        aria-controls={popoverId}
-        className={`${avatarClass} cursor-pointer ring-offset-2 transition hover:scale-105 hover:ring-2 hover:ring-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
-        onClick={() => setIsOpen((open) => !open)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setIsOpen(false)
+        className={`mb-2 ${avatarClass} cursor-pointer ring-offset-2 transition hover:scale-105 hover:ring-2 hover:ring-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+        onClick={(event) => {
+          // Replaces the default toggle, which would close a hover preview.
+          event.preventDefault()
+          setMode((current) => (current === "pinned" ? "closed" : "pinned"))
         }}
+        {...hoverHandlers}
       >
         {avatar}
-      </button>
-      <div
-        id={popoverId}
-        role="tooltip"
-        className={`absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-xl border border-border bg-popover p-3 text-left text-popover-foreground shadow-lg transition-opacity ${isOpen ? "visible pointer-events-auto opacity-100" : "invisible pointer-events-none opacity-0 group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto group-focus-within:opacity-100"}`}
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={8}
+        collisionPadding={16}
+        hideWhenDetached
+        aria-label={t("profile.shared_events_with", { name: person.name })}
+        // Hovering must not move focus away from what the person is doing.
+        onOpenAutoFocus={(event) => {
+          if (mode !== "pinned") event.preventDefault()
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!wasPinned.current) event.preventDefault()
+        }}
+        className="portal-chrome flex max-h-[min(18rem,var(--radix-popover-content-available-height))] w-64 max-w-[calc(100vw-2rem)] flex-col rounded-xl p-3 text-left shadow-lg"
+        {...hoverHandlers}
       >
         <p className="mb-2 text-xs font-semibold">
           {t("profile.shared_events_with", { name: person.name })}
         </p>
-        <ul className="max-h-56 space-y-2 overflow-y-auto">
+        <ul className="min-h-0 space-y-2 overflow-y-auto">
           {sharedEvents.map((event) => (
             <li
               key={`${event.event_id}:${event.start_time}`}
               className="border-t border-border/70 pt-2 first:border-0 first:pt-0"
             >
-              <p className="text-xs font-medium leading-snug">{event.title}</p>
+              <p className="break-words text-xs font-medium leading-snug">
+                {event.title}
+              </p>
               <p className="mt-0.5 text-[10px] text-muted-foreground">
                 {new Intl.DateTimeFormat(i18n.language, {
                   dateStyle: "medium",
@@ -117,8 +153,8 @@ function ConnectionAvatar({
             </li>
           ))}
         </ul>
-      </div>
-    </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -150,7 +186,10 @@ function ConnectionsCard({
             {title}
           </h3>
         </div>
-        <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span
+          data-edgeos-part="badge"
+          className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           {topFiveLabel}
         </span>
       </div>
@@ -187,17 +226,12 @@ function ConnectionsCard({
 const StatsCards = ({ stats, isLoading }: StatsCardsProps) => {
   const { t } = useTranslation()
   const { tenant } = useTenant()
-  const pastPopups =
-    stats?.popups.filter((popup) =>
-      hasGatheringEnded(popup.end_date, popup.timezone),
-    ) ?? []
+  const popupsAttended =
+    stats?.popups.filter((popup) => popup.ended).length ?? null
+  // Everything that has not ended, as in the list below: a gathering already
+  // running or without dates yet is not attended, but must not go missing.
   const upcomingPopups =
-    stats?.popups.filter(
-      (popup) =>
-        !!gatheringDayKey(popup.start_date) &&
-        !hasGatheringStarted(popup.start_date, popup.timezone),
-    ).length ?? 0
-  const popupsAttended = stats ? pastPopups.length : null
+    stats?.popups.filter((popup) => !popup.ended).length ?? 0
   const totalDays = stats?.total_days ?? null
   const hasHostedEvents = (stats?.events_hosted ?? 0) > 0
   const showHostedMetrics = isLoading || hasHostedEvents

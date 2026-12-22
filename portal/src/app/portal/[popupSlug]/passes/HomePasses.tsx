@@ -283,7 +283,10 @@ export default function HomePasses() {
       <div className="mb-8 flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <ShoppingBag className="size-6 text-pass-text" />
-          <h1 className="text-3xl font-bold tracking-tight text-pass-title">
+          <h1
+            data-edgeos-part="page-title"
+            className="text-3xl font-bold tracking-tight text-pass-title"
+          >
             {t("passes.your_purchases")}
           </h1>
         </div>
@@ -301,7 +304,6 @@ export default function HomePasses() {
             <YourPasses
               attendees={section.attendees}
               inlineCta={passSections.length > 1}
-              footerSpacer={otherProducts.length === 0}
               onSwitchToBuy={section.onSwitchToBuy}
               readOnly={isPopupEnded(city)}
               salesFlowId={section.salesFlowId}
@@ -314,8 +316,6 @@ export default function HomePasses() {
           <div
             className={cn(
               passSections.length > 0 && "mt-10 border-t border-border pt-10",
-              // A single pass section keeps its sticky buy footer on mobile.
-              passSections.length === 1 && "pb-24 lg:pb-0",
             )}
           >
             <OtherPurchasedProducts

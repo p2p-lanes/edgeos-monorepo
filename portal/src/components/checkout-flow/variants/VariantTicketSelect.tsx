@@ -1217,6 +1217,7 @@ function OpenCheckoutSectionLayout({
       {sections.map(({ key, label, rows }) => (
         <div
           key={key}
+          data-edgeos-part="checkout-card"
           className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden divide-y divide-border"
         >
           {showHeaders && (
@@ -1260,6 +1261,7 @@ function StackedLayout({
         <div
           key={attendee.id}
           id={`attendee-card-${attendee.id}`}
+          data-edgeos-part="checkout-card"
           className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden"
         >
           <AttendeeHeader attendee={attendee} />
@@ -1299,7 +1301,10 @@ function TabsLayout({
   }, [focusedAttendeeId, attendees])
 
   return (
-    <div className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden">
+    <div
+      data-edgeos-part="checkout-card"
+      className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden"
+    >
       {/* Tab bar */}
       <div className="flex border-b border-border bg-muted/50 overflow-x-auto">
         {attendees.map((a, idx) => {
@@ -1429,6 +1434,7 @@ function AccordionLayout({
           <div
             key={attendee.id}
             id={`attendee-card-${attendee.id}`}
+            data-edgeos-part="checkout-card"
             className="bg-checkout-card-bg rounded-2xl border border-border shadow-sm overflow-hidden"
           >
             <button

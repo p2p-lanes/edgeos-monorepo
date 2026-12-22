@@ -20,7 +20,12 @@ import { useCityProvider } from "@/providers/cityProvider"
  * trigger, so this surfaces the same action inline. Hidden when there's only
  * one popup to choose from.
  */
-export function MobilePopupSwitcher() {
+export function MobilePopupSwitcher({
+  className = "md:hidden",
+}: {
+  /** Visibility of the trigger; mobile-only by default. */
+  className?: string
+} = {}) {
   const { getCity, getPopups } = useCityProvider()
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -40,7 +45,10 @@ export function MobilePopupSwitcher() {
         <button
           type="button"
           aria-label="Switch pop-up city"
-          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-sm text-nav-text md:hidden"
+          className={cn(
+            "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-sm text-nav-text",
+            className,
+          )}
         >
           {city.icon_url ? (
             <Image
@@ -48,7 +56,7 @@ export function MobilePopupSwitcher() {
               alt=""
               width={20}
               height={20}
-              className="rounded"
+              className="size-5 shrink-0 rounded object-contain"
               {...imageOptimization(city.icon_url)}
             />
           ) : null}
@@ -63,7 +71,7 @@ export function MobilePopupSwitcher() {
             type="button"
             onClick={() => switchTo(popup)}
             className={cn(
-              "w-full truncate rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
+              "w-full truncate rounded px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground",
               popup.slug === city.slug && "font-semibold",
             )}
           >

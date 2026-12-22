@@ -2,23 +2,34 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Image from "next/image"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ApiError, AuthService } from "@/client"
 import { ButtonAnimated } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { setAuthToken } from "@/lib/auth-session"
 import { isValidEmail, isValidLoginCode } from "@/lib/auth-validation"
 import { imageOptimization } from "@/lib/image-optimization"
 import { queryKeys } from "@/lib/query-keys"
-import { getSafeReturnTo } from "@/lib/safe-return-to"
+import { resolveThemeLogoUrl } from "@/lib/theme-logo"
+import { cn } from "@/lib/utils"
 import { useTenant } from "@/providers/tenantProvider"
+import { useResolvedTheme } from "@/providers/themeProvider"
 
-export default function AuthForm() {
+export default function AuthForm({
+  layout = "split",
+}: {
+  /** `split` takes the right half next to the brand panel; `centered` and
+   *  `minimal` fill their container. */
+  layout?: "split" | "centered" | "minimal"
+} = {}) {
   const { t } = useTranslation()
   const { tenantId, tenant } = useTenant()
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const resolvedTheme = useResolvedTheme()
+  const branding = resolvedTheme.branding
+  const logoUrl = resolveThemeLogoUrl(resolvedTheme, tenant?.logo_url)
+  const loginHeadline = branding?.login_headline?.trim()
+  const loginSubtitle = branding?.login_subtitle?.trim()
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState("")
@@ -73,16 +84,19 @@ export default function AuthForm() {
       code: string
     }) => {
       const result = await AuthService.humanAuthenticate({ requestBody: data })
-      localStorage.setItem("token", result.access_token)
-      return result
+      // True when the page is reloading for another person's session.
+      const leaving = setAuthToken(result.access_token)
+      return { result, leaving }
     },
-    onSuccess: () => {
+    onSuccess: ({ leaving }) => {
+      if (leaving) return
       if (timerRef.current) {
         clearInterval(timerRef.current)
         timerRef.current = null
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.profile.current })
-      router.replace(getSafeReturnTo(searchParams.get("redirect")) ?? "/portal")
+      // The auth page sends a signed-in visitor on to `redirect`; doing it here
+      // too would navigate twice.
     },
     onError: (err) => {
       if (err instanceof ApiError) {
@@ -150,8 +164,18 @@ export default function AuthForm() {
     requestCodeMutation.isPending || verifyCodeMutation.isPending
 
   return (
-    <div className="flex flex-col justify-center w-full md:w-1/2 p-4">
-      <div className="max-w-md w-full mx-auto space-y-8 md:my-12">
+    <div
+      className={cn(
+        "relative flex flex-col justify-center w-full p-4",
+        layout === "split" && "md:w-1/2",
+      )}
+    >
+      {/* The centered layout wraps this form in its own card, which carries
+          the `login-card` hook instead. */}
+      <div
+        data-edgeos-part={layout === "centered" ? undefined : "login-card"}
+        className="max-w-md w-full mx-auto space-y-8 md:my-12"
+      >
         <div
           // Gentle float of the logo (CSS keyframes in globals.css). The
           // keyframes keep a 3D transform at every step, so the browser keeps
@@ -167,14 +191,14 @@ export default function AuthForm() {
           // all render whole at the largest size that fits.
           className="relative h-[140px] w-full max-w-[220px] mx-auto mb-8 animate-auth-logo-float will-change-transform backface-hidden motion-reduce:animate-none"
         >
-          {tenant?.logo_url ? (
+          {logoUrl ? (
             <Image
-              src={tenant.logo_url}
-              alt={tenant.name ?? "Logo"}
+              src={logoUrl}
+              alt={tenant?.name ?? "Logo"}
               className="object-contain"
               fill
               sizes="220px"
-              {...imageOptimization(tenant.logo_url)}
+              {...imageOptimization(logoUrl)}
             />
           ) : (
             <div className="size-full rounded-lg bg-muted flex items-center justify-center">
@@ -198,11 +222,12 @@ export default function AuthForm() {
         <div className="animate-auth-fade-in motion-reduce:animate-none">
           <div className="text-center max-w-md mx-auto mb-4">
             <h2
+              data-edgeos-part="page-title"
               className="mt-6 text-3xl font-bold text-foreground"
               style={{ textWrap: "balance" }}
             >
               {step === "email"
-                ? t("auth.sign_up_or_log_in")
+                ? loginHeadline || t("auth.sign_up_or_log_in")
                 : t("auth.enter_verification_code")}
             </h2>
             <p
@@ -210,7 +235,7 @@ export default function AuthForm() {
               style={{ textWrap: "balance" }}
             >
               {step === "email"
-                ? t("auth.welcome_message")
+                ? loginSubtitle || t("auth.welcome_message")
                 : t("auth.code_sent_to", { email })}
             </p>
           </div>
@@ -234,18 +259,18 @@ export default function AuthForm() {
                     setError("")
                   }}
                   disabled={isLoading}
-                  className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder-gray-500 text-foreground focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                  className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder:text-muted-foreground text-foreground focus:outline-none focus:ring-ring focus:border-ring focus:z-10 sm:text-sm"
                 />
               </div>
               <ButtonAnimated
                 type="submit"
                 disabled={isLoading || !email}
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-background bg-foreground hover:bg-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <svg
                     aria-hidden="true"
-                    className="animate-spin -ml-1 mr-3 h-5 w-5 text-background"
+                    className="animate-spin -ml-1 mr-3 h-5 w-5 text-current"
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -291,18 +316,18 @@ export default function AuthForm() {
                   }}
                   disabled={isLoading}
                   autoFocus
-                  className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder-gray-500 text-foreground text-center text-2xl tracking-[0.5em] font-mono focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10"
+                  className="appearance-none rounded-md relative block w-full px-3 py-5 border border-border placeholder:text-muted-foreground text-foreground text-center text-2xl tracking-[0.5em] font-mono focus:outline-none focus:ring-ring focus:border-ring focus:z-10"
                 />
               </div>
               <ButtonAnimated
                 type="submit"
                 disabled={isLoading || code.length !== 6}
-                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-background bg-foreground hover:bg-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <svg
                     aria-hidden="true"
-                    className="animate-spin -ml-1 mr-3 h-5 w-5 text-background"
+                    className="animate-spin -ml-1 mr-3 h-5 w-5 text-current"
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
                     viewBox="0 0 24 24"

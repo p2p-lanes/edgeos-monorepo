@@ -7,7 +7,9 @@ import { LanguageSwitcher } from "@/components/common/LanguageSwitcher"
 import { MobilePopupSwitcher } from "@/components/MobilePopupSwitcher"
 import { Button } from "@/components/ui/button"
 import { useHasNoPortalPopups } from "@/hooks/useHasNoPortalPopups"
+import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
+import { useResolvedTheme } from "@/providers/themeProvider"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -27,6 +29,10 @@ const HeaderBar = () => {
   const pathname = usePathname()
   const city = getCity()
   const router = useRouter()
+  const shell = useResolvedTheme().layout?.portal_shell
+  // In the top-nav and icon-rail shells the desktop sidebar stays collapsed,
+  // so its toggle is only useful for the mobile sheet.
+  const desktopSidebarLocked = shell === "top_nav" || shell === "icon_rail"
 
   const handleClickCity = () => {
     router.push(`/portal/${city?.slug}`)
@@ -49,7 +55,10 @@ const HeaderBar = () => {
   // to, so the header keeps only the language and the profile link.
   if (hasNoPopups) {
     return (
-      <header className="portal-chrome flex h-14 shrink-0 items-center justify-end gap-2 border-b bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:px-6">
+      <header
+        data-edgeos-part="header"
+        className="portal-chrome flex h-14 shrink-0 items-center justify-end gap-2 border-b bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:px-6"
+      >
         <LanguageSwitcher portalContentClassName="portal-chrome" />
         <Button asChild variant="outline" size="sm">
           <Link href="/portal/profile">
@@ -62,8 +71,11 @@ const HeaderBar = () => {
   }
 
   return (
-    <header className="portal-chrome flex h-14 shrink-0 items-center gap-2 border-b bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:gap-4 sm:px-6">
-      <SidebarTrigger />
+    <header
+      data-edgeos-part="header"
+      className="portal-chrome flex h-14 shrink-0 items-center gap-2 border-b bg-sidebar/95 px-3 text-nav-text backdrop-blur sm:gap-4 sm:px-6"
+    >
+      <SidebarTrigger className={cn(desktopSidebarLocked && "lg:hidden")} />
       {/* Below md only the current page shows (truncated) so the trail never
           wraps out of the fixed-height header; the sidebar and the page's own
           back link cover navigation up the tree. */}

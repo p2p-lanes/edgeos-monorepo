@@ -6,28 +6,30 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { ApiError } from "@/client"
-import { getAuthRedirectPath } from "@/lib/safe-return-to"
+import {
+  authRedirectFromHere,
+  clearAuthToken,
+  handlePageShow,
+  handleStorageChange,
+  isCurrentSessionUnauthorized,
+  isGuardedRoute,
+} from "@/lib/auth-session"
 
 function handleApiError(error: Error) {
-  if (error instanceof ApiError && error.status === 401) {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("token")
-      const { pathname, search, hash } = window.location
-      const isPublicRoute =
-        pathname.startsWith("/checkout") ||
-        pathname.startsWith("/groups/") ||
-        pathname.startsWith("/r/") ||
-        pathname.includes("/invite/")
-      const isAuthRoute = pathname === "/auth" || pathname.startsWith("/auth/")
-      if (!isPublicRoute && !isAuthRoute) {
-        window.location.replace(
-          getAuthRedirectPath(`${pathname}${search}${hash}`),
-        )
-      }
-    }
-  }
+  if (typeof window === "undefined") return
+  // A 401 for a request sent with an older token, or with none, is not about
+  // whoever is signed in now. An anonymous request never matches, so the
+  // reload below cannot loop.
+  if (!isCurrentSessionUnauthorized(error)) return
+  // A full page load either way, so nothing cached for the signed-out person
+  // stays in memory.
+  clearAuthToken(
+    isGuardedRoute(window.location.pathname)
+      ? { replace: authRedirectFromHere() }
+      : "reload",
+  )
 }
 
 function makeQueryClient() {
@@ -48,6 +50,16 @@ function makeQueryClient() {
 
 export default function QueryProvider({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient)
+
+  // The token is shared by every tab but each tab has its own cache.
+  useEffect(() => {
+    window.addEventListener("storage", handleStorageChange)
+    window.addEventListener("pageshow", handlePageShow)
+    return () => {
+      window.removeEventListener("storage", handleStorageChange)
+      window.removeEventListener("pageshow", handlePageShow)
+    }
+  }, [])
 
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

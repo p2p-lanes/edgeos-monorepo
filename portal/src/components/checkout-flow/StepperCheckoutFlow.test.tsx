@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import StepperCheckoutFlow from "./StepperCheckoutFlow"
 
@@ -101,8 +101,12 @@ vi.mock("./skins/amanita/AmanitaConfirmSection", () => ({
     return <div>amanita-confirm</div>
   },
 }))
+let confirmStepProps: { onGoToTickets?: () => void } | null = null
 vi.mock("./steps/ConfirmStep", () => ({
-  default: () => <div>confirm-step</div>,
+  default: (props: { onGoToTickets?: () => void }) => {
+    confirmStepProps = props
+    return <div>confirm-step</div>
+  },
 }))
 vi.mock("./registries/stepRegistry", () => ({
   shouldUseDynamicStep: () => false,
@@ -122,6 +126,7 @@ describe("StepperCheckoutFlow", () => {
     isInitialLoading = false
     retryFlowConfig.mockReset()
     amanitaConfirmProps = null
+    confirmStepProps = null
     markBuyerFieldsTouched.mockClear()
     triggerCheckoutToast.mockClear()
     dismissCheckoutToast.mockClear()
@@ -248,6 +253,69 @@ describe("StepperCheckoutFlow", () => {
     fireEvent.click(screen.getByTestId("stepper-next")) // → confirm (last)
     fireEvent.click(screen.getByTestId("stepper-next")) // → pay
     await waitFor(() => expect(submitPayment).toHaveBeenCalledTimes(1))
+  })
+
+  it("continues through informational sections and pays on Review, the last step", async () => {
+    availableStepsOverride = ["passes", "gallery", "faqs", "confirm"]
+    stepConfigsOverride = [
+      { id: "t", step_type: "tickets", title: "Tickets" },
+      {
+        id: "g",
+        step_type: "gallery",
+        title: "Gallery",
+        template: "image-gallery",
+      },
+      { id: "f", step_type: "faqs", title: "FAQs", template: "faqs" },
+      { id: "c", step_type: "confirm", title: "Review & Confirm" },
+    ]
+    render(<StepperCheckoutFlow />)
+    const next = () => screen.getByTestId("stepper-next")
+    expect(next().textContent).toBe("Gallery")
+    fireEvent.click(next()) // → Gallery
+    expect(next().textContent).toBe("FAQs")
+    fireEvent.click(next()) // → FAQs
+    expect(next().textContent).toBe("Review & Confirm")
+    fireEvent.click(next()) // → Review (last)
+    expect(screen.getByText("confirm-step")).toBeTruthy()
+    expect(next().textContent).toBe("checkout.actions.pay")
+    expect(submitPayment).not.toHaveBeenCalled()
+    fireEvent.click(next()) // → pay
+    await waitFor(() => expect(submitPayment).toHaveBeenCalledTimes(1))
+  })
+
+  it("hands the Confirm step a way back to the first product step", () => {
+    render(<StepperCheckoutFlow />)
+    fireEvent.click(screen.getByTestId("stepper-next")) // → confirm
+    expect(screen.getByText("confirm-step")).toBeTruthy()
+
+    act(() => confirmStepProps?.onGoToTickets?.())
+    expect(screen.getByText("pass-step")).toBeTruthy()
+    expect(screen.queryByText("confirm-step")).toBeNull()
+  })
+
+  describe("nav start content (standalone back to portal)", () => {
+    it("pins it to the bar's left edge with a gutter of its own", () => {
+      const { container } = render(
+        <StepperCheckoutFlow
+          navStartContent={<a href="/portal/popup-a">back-to-portal</a>}
+        />,
+      )
+
+      const slot = screen.getByText("back-to-portal").parentElement
+      expect(slot?.classList).toContain("left-2")
+      expect(slot?.classList).toContain("pointer-events-auto")
+      const header = container.querySelector("header")
+      expect(header?.classList).toContain("pl-12")
+      expect(header?.classList).toContain("sm:pl-40")
+    })
+
+    it("adds no left gutter when there is nothing to show", () => {
+      const { container } = render(<StepperCheckoutFlow />)
+
+      expect(container.querySelector("header")?.className).not.toContain(
+        "pl-12",
+      )
+    })
   })
 
   // Direction arrows on the bar's two buttons. They're decoration, so they are

@@ -19613,6 +19613,10 @@ export const HumanProfileStatsPopupSchema = {
             title: 'Timezone',
             default: 'UTC'
         },
+        ended: {
+            type: 'boolean',
+            title: 'Ended'
+        },
         location: {
             anyOf: [
                 {
@@ -19641,7 +19645,7 @@ export const HumanProfileStatsPopupSchema = {
         }
     },
     type: 'object',
-    required: ['popup_id', 'popup_name', 'total_days'],
+    required: ['popup_id', 'popup_name', 'ended', 'total_days'],
     title: 'HumanProfileStatsPopup',
     description: "Single popup entry in a human's profile stats."
 } as const;
@@ -25422,6 +25426,11 @@ export const PopupAdminSchema = {
             type: 'array',
             title: 'Directory Fields'
         },
+        tickets_incomplete: {
+            type: 'boolean',
+            title: 'Tickets Incomplete',
+            default: false
+        },
         badges_enabled: {
             type: 'boolean',
             title: 'Badges Enabled',
@@ -26598,6 +26607,11 @@ export const PopupPublicSchema = {
             title: 'Sells Directly',
             default: false
         },
+        visible_in_portal: {
+            type: 'boolean',
+            title: 'Visible In Portal',
+            default: true
+        },
         start_date: {
             anyOf: [
                 {
@@ -27759,6 +27773,17 @@ export const PopupUpdateSchema = {
                 }
             ],
             title: 'Directory Fields'
+        },
+        tickets_incomplete: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Tickets Incomplete'
         },
         badges_enabled: {
             anyOf: [
@@ -34456,6 +34481,18 @@ export const TemplateVariableSchema = {
 
 export const TenantAnonymousPublicSchema = {
     properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        },
         name: {
             type: 'string',
             maxLength: 255,
@@ -34860,6 +34897,18 @@ export const TenantCredentialResponseSchema = {
 
 export const TenantPublicSchema = {
     properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        },
         name: {
             type: 'string',
             maxLength: 255,
@@ -35164,6 +35213,18 @@ export const TenantSmtpTestResponseSchema = {
 
 export const TenantUpdateSchema = {
     properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        },
         name: {
             anyOf: [
                 {
@@ -35425,6 +35486,98 @@ export const TenantUpdateSchema = {
     },
     type: 'object',
     title: 'TenantUpdate'
+} as const;
+
+export const ThemeDraftUpdateSchema = {
+    properties: {
+        theme_config: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Theme Config'
+        }
+    },
+    type: 'object',
+    required: ['theme_config'],
+    title: 'ThemeDraftUpdate'
+} as const;
+
+export const ThemeStateResponseSchema = {
+    properties: {
+        published: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Published'
+        },
+        draft: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Draft'
+        },
+        inherited: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Inherited'
+        },
+        effective_published: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Effective Published'
+        },
+        effective_draft: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Effective Draft'
+        },
+        has_unpublished_changes: {
+            type: 'boolean',
+            title: 'Has Unpublished Changes'
+        }
+    },
+    type: 'object',
+    required: ['published', 'draft', 'inherited', 'effective_published', 'effective_draft', 'has_unpublished_changes'],
+    title: 'ThemeStateResponse'
 } as const;
 
 export const ThirdPartyAppCreateSchema = {
@@ -36359,6 +36512,33 @@ export const TicketingStepPublicSchema = {
     type: 'object',
     required: ['id', 'tenant_id', 'popup_id', 'sales_flow_id', 'step_type', 'title'],
     title: 'TicketingStepPublic'
+} as const;
+
+export const TicketingStepReorderRequestSchema = {
+    properties: {
+        popup_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Popup Id'
+        },
+        sales_flow_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Sales Flow Id'
+        },
+        step_ids: {
+            items: {
+                type: 'string',
+                format: 'uuid'
+            },
+            type: 'array',
+            title: 'Step Ids'
+        }
+    },
+    type: 'object',
+    required: ['popup_id', 'sales_flow_id', 'step_ids'],
+    title: 'TicketingStepReorderRequest',
+    description: 'The new order of every step of one sales flow.'
 } as const;
 
 export const TicketingStepUpdateSchema = {
