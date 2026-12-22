@@ -54,7 +54,7 @@ def test_profile_event_stats_count_checkins_and_human_host_only(
         event_popup: Popups = popup,
         tags: list[str] | None = None,
     ) -> Events:
-        start = datetime(2030, 1, 1, 10, tzinfo=UTC)
+        start = datetime(2025, 1, 1, 10, tzinfo=UTC)
         return Events(
             tenant_id=tenant_a.id,
             popup_id=event_popup.id,

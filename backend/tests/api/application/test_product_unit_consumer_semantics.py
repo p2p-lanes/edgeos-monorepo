@@ -18,6 +18,7 @@ from app.api.human.crud import humans_crud
 from app.api.human.schemas import HumanPublic
 from app.api.payment.models import PaymentProducts, Payments
 from app.api.payment.schemas import PaymentStatus
+from app.api.popup.schemas import PopupStatus
 from app.api.product.models import Products
 from app.api.sales_flow.eligibility import has_popup_products
 from app.api.sales_flow.models import SalesFlows
@@ -31,6 +32,8 @@ from tests.api.application import test_attendee_directory as directory
 def mixed_units(db: Session, tenant_a: Tenants):
     popup = directory._popup(db, tenant_a)
     popup.show_attendee_directory = True
+    # Profile stats add up days of ended gatherings only.
+    popup.status = PopupStatus.ended
     main = directory._category(db, popup, "main", is_primary=True)
     paid_human = directory._human(db, tenant_a, "Paid", "Ticket")
     grant_human = directory._human(db, tenant_a, "Granted", "Ticket")

@@ -19613,6 +19613,10 @@ export const HumanProfileStatsPopupSchema = {
             title: 'Timezone',
             default: 'UTC'
         },
+        ended: {
+            type: 'boolean',
+            title: 'Ended'
+        },
         location: {
             anyOf: [
                 {
@@ -19641,7 +19645,7 @@ export const HumanProfileStatsPopupSchema = {
         }
     },
     type: 'object',
-    required: ['popup_id', 'popup_name', 'total_days'],
+    required: ['popup_id', 'popup_name', 'ended', 'total_days'],
     title: 'HumanProfileStatsPopup',
     description: "Single popup entry in a human's profile stats."
 } as const;
@@ -25422,6 +25426,11 @@ export const PopupAdminSchema = {
             type: 'array',
             title: 'Directory Fields'
         },
+        tickets_incomplete: {
+            type: 'boolean',
+            title: 'Tickets Incomplete',
+            default: false
+        },
         badges_enabled: {
             type: 'boolean',
             title: 'Badges Enabled',
@@ -27764,6 +27773,17 @@ export const PopupUpdateSchema = {
                 }
             ],
             title: 'Directory Fields'
+        },
+        tickets_incomplete: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Tickets Incomplete'
         },
         badges_enabled: {
             anyOf: [

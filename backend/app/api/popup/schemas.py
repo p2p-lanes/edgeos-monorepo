@@ -440,6 +440,13 @@ class PopupBase(SQLModel):
     def validate_directory_fields_config(cls, value: list[dict]) -> list[dict]:
         return _validate_directory_fields(value) or []
 
+    # The ticket records of this gathering are missing or only partly loaded
+    # (e.g. it was imported), so having no ticket on record does not mean the
+    # person did not go. Profile stats then count accepted applications too.
+    tickets_incomplete: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     # Badges in this popup: peer giving in the directory, check-ins counting
     # toward badge rules, policies and admin awards tied to it, and the badge
     # section of the portal profile while this popup is the one open.
@@ -717,6 +724,7 @@ class PopupUpdate(SQLModel):
     ) -> list[dict] | None:
         return _validate_directory_fields(value)
 
+    tickets_incomplete: bool | None = None
     badges_enabled: bool | None = None
     edit_passes_enabled: bool | None = None
     installments_enabled: bool | None = None

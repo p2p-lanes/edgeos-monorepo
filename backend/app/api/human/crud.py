@@ -1,12 +1,9 @@
 import uuid
-from collections import Counter
-from datetime import UTC, datetime
 from typing import TypedDict
 
 from loguru import logger
-from sqlalchemy import DateTime, Text, and_, cast, delete, exists, or_, update
+from sqlalchemy import Text, cast, delete, exists, or_, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, func, select
 
 from app.api.human.models import (
@@ -22,12 +19,9 @@ from app.api.human.schemas import (
     HumanFilterCondition,
     HumanFilters,
     HumanProfileStats,
-    HumanProfileStatsPerson,
-    HumanProfileStatsPopup,
-    HumanProfileStatsSharedEvent,
     HumanUpdate,
 )
-from app.api.product.schemas import CATEGORY_TICKET, TicketDuration
+from app.api.product.schemas import CATEGORY_TICKET
 from app.api.shared.crud import BaseCRUD
 from app.core.filters import build_filter_expression, escape_like
 from app.core.logging import recipient_ref
@@ -470,192 +464,10 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
     def get_profile_stats(
         self, session: Session, human_id: uuid.UUID
     ) -> HumanProfileStats:
-        """Aggregate popups history + total_days for a human's profile page.
+        """Stats for the human's own profile page; see ``profile_stats``."""
+        from app.api.human.profile_stats import build_profile_stats
 
-        A popup counts as attended when the human directly owns an active
-        allocated ticket unit. Ticket duration remains capped at the popup
-        duration when known.
-
-        Event stats count RSVPs: see ``_counts_as_attended``.
-        """
-        from app.api.attendee.models import AttendeeProducts, Attendees
-        from app.api.event.models import Events
-        from app.api.event.schemas import EventStatus
-        from app.api.event_participant.models import EventParticipants
-        from app.api.popup.models import Popups
-
-        main_attendees = list(
-            session.exec(
-                select(Attendees)
-                .where(Attendees.human_id == human_id)
-                .options(
-                    selectinload(Attendees.popup),  # type: ignore[arg-type]
-                    selectinload(Attendees.attendee_products).selectinload(  # type: ignore[arg-type]
-                        AttendeeProducts.product  # ty: ignore[invalid-argument-type]
-                    ),
-                )
-            ).all()
-        )
-
-        from app.api.event_settings.crud import event_settings_crud
-
-        timezones = event_settings_crud.get_popup_timezones(
-            session, (a.popup_id for a in main_attendees if a.popup_id)
-        )
-        per_popup: dict[uuid.UUID, HumanProfileStatsPopup] = {}
-        for attendee in main_attendees:
-            popup: Popups | None = attendee.popup
-            if popup is None:
-                continue
-            popup_days = _popup_duration_days(popup)
-            days = _days_for_attendee(attendee, popup_days)
-            existing = per_popup.get(popup.id)
-            if existing is None or days > existing.total_days:
-                per_popup[popup.id] = HumanProfileStatsPopup(
-                    popup_id=popup.id,
-                    popup_name=popup.name,
-                    start_date=popup.start_date,
-                    end_date=popup.end_date,
-                    timezone=timezones.get(popup.id, "UTC"),
-                    location=popup.location,
-                    image_url=popup.image_url,
-                    total_days=days,
-                )
-
-        popups = list(per_popup.values())
-        total_days = sum(p.total_days for p in popups)
-
-        attended = _counts_as_attended(datetime.now(UTC))
-        own_attendance = list(
-            session.exec(
-                select(EventParticipants, Events)
-                .join(Events, Events.id == EventParticipants.event_id)
-                .where(
-                    EventParticipants.profile_id == human_id,
-                    attended,
-                    Events.status == EventStatus.PUBLISHED,
-                    or_(Events.host_id.is_(None), Events.host_id != human_id),
-                )
-            ).all()
-        )
-        own_occurrences = {
-            (participant.event_id, participant.occurrence_start)
-            for participant, _event in own_attendance
-        }
-        own_event_details = {
-            (participant.event_id, participant.occurrence_start): (
-                HumanProfileStatsSharedEvent(
-                    event_id=event.id,
-                    title=event.title,
-                    start_time=participant.occurrence_start or event.start_time,
-                    timezone=event.timezone,
-                )
-            )
-            for participant, event in own_attendance
-        }
-        theme_counts = Counter(
-            tag
-            for _participant, event in own_attendance
-            for tag in set(event.tags or [])
-        )
-        top_event_theme = (
-            min(theme_counts, key=lambda tag: (-theme_counts[tag], tag.casefold()))
-            if theme_counts
-            else None
-        )
-        hosted_events = list(
-            session.exec(
-                select(Events).where(
-                    Events.host_id == human_id,
-                    Events.status == EventStatus.PUBLISHED,
-                )
-            ).all()
-        )
-        shared_counts: dict[uuid.UUID, set[tuple]] = {}
-        hosted_attendance_counts: dict[uuid.UUID, set[tuple]] = {}
-        event_ids = {participant.event_id for participant, _event in own_attendance}
-        hosted_event_ids = {event.id for event in hosted_events}
-        candidate_ids = event_ids | hosted_event_ids
-        if candidate_ids:
-            participants = session.exec(
-                select(EventParticipants)
-                .join(Events, Events.id == EventParticipants.event_id)
-                .where(
-                    EventParticipants.event_id.in_(candidate_ids),
-                    attended,
-                    EventParticipants.profile_id != human_id,
-                    or_(
-                        Events.host_id.is_(None),
-                        EventParticipants.profile_id != Events.host_id,
-                    ),
-                )
-            ).all()
-            for participant in participants:
-                occurrence_key = (participant.event_id, participant.occurrence_start)
-                if occurrence_key in own_occurrences:
-                    shared_counts.setdefault(participant.profile_id, set()).add(
-                        occurrence_key
-                    )
-                if participant.event_id in hosted_event_ids:
-                    hosted_attendance_counts.setdefault(
-                        participant.profile_id, set()
-                    ).add(occurrence_key)
-
-        ranked_ids = set(shared_counts) | set(hosted_attendance_counts)
-        people = (
-            session.exec(select(Humans).where(Humans.id.in_(ranked_ids))).all()
-            if ranked_ids
-            else []
-        )
-        names = {
-            person.id: " ".join(
-                part for part in (person.first_name, person.last_name) if part
-            )
-            for person in people
-        }
-        picture_urls = {person.id: person.picture_url for person in people}
-
-        def ranked_people(
-            counts: dict[uuid.UUID, set[tuple]],
-            *,
-            include_shared_events: bool = False,
-        ) -> list[HumanProfileStatsPerson]:
-            return [
-                HumanProfileStatsPerson(
-                    human_id=person_id,
-                    name=names[person_id] or "Unknown",
-                    picture_url=picture_urls[person_id],
-                    event_count=len(occurrences),
-                    shared_events=(
-                        sorted(
-                            (own_event_details[key] for key in occurrences),
-                            key=lambda item: (item.start_time, item.title),
-                            reverse=True,
-                        )
-                        if include_shared_events
-                        else []
-                    ),
-                )
-                for person_id, occurrences in sorted(
-                    counts.items(), key=lambda item: (-len(item[1]), str(item[0]))
-                )[:5]
-                if person_id in names
-            ]
-
-        return HumanProfileStats(
-            popups=popups,
-            total_days=total_days,
-            events_attended=len(own_occurrences),
-            events_hosted=len({event.id for event in hosted_events}),
-            hosted_attendees_count=len(hosted_attendance_counts),
-            top_event_theme=top_event_theme,
-            most_shared_attendees=ranked_people(
-                shared_counts, include_shared_events=True
-            ),
-            most_active_attendees_of_hosted_events=ranked_people(
-                hosted_attendance_counts
-            ),
-        )
+        return build_profile_stats(session, human_id)
 
     def hard_delete_cascade(
         self, session: Session, human_id: uuid.UUID
@@ -922,84 +734,6 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
         session.commit()
         session.refresh(fact)
         return fact
-
-
-def _counts_as_attended(now: datetime):
-    """SQL condition: this participation counts as attending, for profile stats.
-
-    An RSVP counts once its occurrence has ended, whether or not the event
-    takes attendance, unless that date was removed from its series: skipping a
-    date leaves its RSVPs registered. A check-in counts right away, with or
-    without an RSVP.
-    Requires ``Events`` joined to ``EventParticipants``.
-    """
-    from app.api.event.models import Events
-    from app.api.event_participant.models import EventParticipants
-    from app.api.event_participant.schemas import ParticipantStatus
-
-    # A recurring master's times describe its first instance only, so its
-    # duration is carried onto the occurrence.
-    occurrence_end = func.coalesce(
-        EventParticipants.occurrence_start, Events.start_time
-    ) + (col(Events.end_time) - col(Events.start_time))
-    exdate = func.jsonb_array_elements_text(
-        col(Events.recurrence_exdates)
-    ).column_valued("exdate")
-    date_removed = (
-        select(1)
-        .where(
-            cast(exdate, DateTime(timezone=True))
-            == col(EventParticipants.occurrence_start)
-        )
-        .correlate(Events, EventParticipants)
-        .exists()
-    )
-    return or_(
-        col(EventParticipants.status) == ParticipantStatus.CHECKED_IN,
-        and_(
-            col(EventParticipants.status) == ParticipantStatus.REGISTERED,
-            occurrence_end <= now,
-            ~date_removed,
-        ),
-    )
-
-
-def _popup_duration_days(popup) -> int | None:  # noqa: ANN001
-    if popup.start_date is None or popup.end_date is None:
-        return None
-    delta = popup.end_date - popup.start_date
-    return max(delta.days + 1, 0)
-
-
-def _days_for_attendee(attendee, popup_days: int | None) -> int:  # noqa: ANN001
-    """Sum days from active ticket units, capped at the popup duration."""
-    total = 0
-    has_full = False
-    for ap in attendee.attendee_products:
-        if (
-            ap.attendee_id is None
-            or ap.revoked_at is not None
-            or ap.product_category_snapshot != CATEGORY_TICKET
-        ):
-            continue
-        product = ap.product
-        if product is None:
-            continue
-        duration = product.duration_type
-        if duration == TicketDuration.FULL:
-            has_full = True
-            break
-        if duration == TicketDuration.MONTH:
-            total += 30
-        elif duration == TicketDuration.WEEK:
-            total += 7
-        elif duration == TicketDuration.DAY:
-            total += 1
-    if has_full and popup_days is not None:
-        return popup_days
-    if popup_days is not None:
-        return min(total, popup_days)
-    return total
 
 
 humans_crud = HumansCRUD()

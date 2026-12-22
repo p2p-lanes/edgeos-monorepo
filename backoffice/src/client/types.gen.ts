@@ -4160,6 +4160,7 @@ export type HumanProfileStatsPopup = {
     start_date?: (string | null);
     end_date?: (string | null);
     timezone?: string;
+    ended: boolean;
     location?: (string | null);
     image_url?: (string | null);
     total_days: number;
@@ -5373,6 +5374,7 @@ export type PopupAdmin = {
     directory_fields?: Array<{
         [key: string]: unknown;
     }>;
+    tickets_incomplete?: boolean;
     badges_enabled?: boolean;
     edit_passes_enabled?: boolean;
     invites_enabled?: boolean;
@@ -5690,6 +5692,7 @@ export type PopupUpdate = {
     directory_fields?: (Array<{
     [key: string]: unknown;
 }> | null);
+    tickets_incomplete?: (boolean | null);
     badges_enabled?: (boolean | null);
     edit_passes_enabled?: (boolean | null);
     installments_enabled?: (boolean | null);
