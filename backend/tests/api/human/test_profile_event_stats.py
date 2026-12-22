@@ -26,7 +26,7 @@ def _human(db: Session, tenant: Tenants, first_name: str) -> Humans:
     return human
 
 
-def test_profile_event_stats_use_checkins_and_human_host_only(
+def test_profile_event_stats_count_checkins_and_human_host_only(
     db: Session, tenant_a: Tenants
 ) -> None:
     popup = Popups(
@@ -152,6 +152,106 @@ def test_profile_event_stats_use_checkins_and_human_host_only(
 
     creator_stats = humans_crud.get_profile_stats(db, creator_only.id)
     assert creator_stats.events_hosted == 0
+
+
+def test_profile_event_stats_count_rsvps_of_ended_occurrences(
+    db: Session, tenant_a: Tenants
+) -> None:
+    popup = Popups(
+        tenant_id=tenant_a.id,
+        name="RSVP stats popup",
+        slug=f"rsvp-stats-{uuid.uuid4().hex[:8]}",
+    )
+    host = _human(db, tenant_a, "Host")
+    me = _human(db, tenant_a, "Me")
+    peer = _human(db, tenant_a, "Peer")
+    db.add(popup)
+    db.flush()
+
+    now = datetime.now(UTC)
+
+    def event(title: str, start: datetime, rrule: str | None = None) -> Events:
+        return Events(
+            tenant_id=tenant_a.id,
+            popup_id=popup.id,
+            owner_id=uuid.uuid4(),
+            host_id=host.id,
+            title=title,
+            start_time=start,
+            end_time=start + timedelta(hours=1),
+            timezone="UTC",
+            rrule=rrule,
+            status=EventStatus.PUBLISHED,
+        )
+
+    past = event("Past", now - timedelta(days=2))
+    cancelled = event("Cancelled RSVP", now - timedelta(days=2))
+    ongoing = event("Ongoing", now - timedelta(minutes=30))
+    future = event("Future", now + timedelta(days=2))
+    series = event("Series", now - timedelta(days=3), "FREQ=DAILY;COUNT=10")
+    removed = series.start_time + timedelta(days=2)
+    series.recurrence_exdates = [removed.isoformat()]
+    db.add_all([past, cancelled, ongoing, future, series])
+    db.flush()
+
+    def rsvp(
+        target: Events,
+        human: Humans,
+        status: ParticipantStatus = ParticipantStatus.REGISTERED,
+        occurrence_start: datetime | None = None,
+    ) -> EventParticipants:
+        return EventParticipants(
+            tenant_id=tenant_a.id,
+            event_id=target.id,
+            profile_id=human.id,
+            status=status,
+            occurrence_start=occurrence_start,
+        )
+
+    first, second = series.start_time, series.start_time + timedelta(days=1)
+    upcoming = series.start_time + timedelta(days=5)
+    db.add_all(
+        [
+            # Counts: both RSVP'd and it ended; a check-in is not needed, and
+            # an RSVP matches someone else's check-in.
+            rsvp(past, me),
+            rsvp(past, peer, ParticipantStatus.CHECKED_IN),
+            # Never count: withdrawn, still running, or yet to happen.
+            rsvp(cancelled, me, ParticipantStatus.CANCELLED),
+            rsvp(cancelled, peer),
+            rsvp(ongoing, me),
+            rsvp(ongoing, peer),
+            rsvp(future, me),
+            rsvp(future, peer),
+            # Same series: only the shared, already ended date is in common.
+            rsvp(series, me, occurrence_start=first),
+            rsvp(series, peer, occurrence_start=first),
+            rsvp(series, me, occurrence_start=second),
+            # A date removed from the series never happened.
+            rsvp(series, me, occurrence_start=removed),
+            rsvp(series, peer, occurrence_start=removed),
+            rsvp(series, me, occurrence_start=upcoming),
+            rsvp(series, peer, occurrence_start=upcoming),
+        ]
+    )
+    db.commit()
+
+    stats = humans_crud.get_profile_stats(db, me.id)
+    assert stats.events_attended == 3
+    assert [
+        (person.human_id, person.event_count) for person in stats.most_shared_attendees
+    ] == [(peer.id, 2)]
+    assert [e.title for e in stats.most_shared_attendees[0].shared_events] == [
+        "Past",
+        "Series",
+    ]
+
+    host_stats = humans_crud.get_profile_stats(db, host.id)
+    assert host_stats.hosted_attendees_count == 2
+    assert {
+        person.human_id: person.event_count
+        for person in host_stats.most_active_attendees_of_hosted_events
+    } == {me.id: 3, peer.id: 3}
 
 
 def test_active_ticket_check_is_scoped_to_popup_and_ignores_revoked_units(

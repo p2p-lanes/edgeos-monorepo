@@ -1,9 +1,10 @@
 import uuid
 from collections import Counter
+from datetime import UTC, datetime
 from typing import TypedDict
 
 from loguru import logger
-from sqlalchemy import Text, cast, delete, exists, or_, update
+from sqlalchemy import DateTime, Text, and_, cast, delete, exists, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, func, select
@@ -474,12 +475,13 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
         A popup counts as attended when the human directly owns an active
         allocated ticket unit. Ticket duration remains capped at the popup
         duration when known.
+
+        Event stats count RSVPs: see ``_counts_as_attended``.
         """
         from app.api.attendee.models import AttendeeProducts, Attendees
         from app.api.event.models import Events
         from app.api.event.schemas import EventStatus
         from app.api.event_participant.models import EventParticipants
-        from app.api.event_participant.schemas import ParticipantStatus
         from app.api.popup.models import Popups
 
         main_attendees = list(
@@ -523,13 +525,14 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
         popups = list(per_popup.values())
         total_days = sum(p.total_days for p in popups)
 
-        own_checkins = list(
+        attended = _counts_as_attended(datetime.now(UTC))
+        own_attendance = list(
             session.exec(
                 select(EventParticipants, Events)
                 .join(Events, Events.id == EventParticipants.event_id)
                 .where(
                     EventParticipants.profile_id == human_id,
-                    EventParticipants.status == ParticipantStatus.CHECKED_IN,
+                    attended,
                     Events.status == EventStatus.PUBLISHED,
                     or_(Events.host_id.is_(None), Events.host_id != human_id),
                 )
@@ -537,7 +540,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
         )
         own_occurrences = {
             (participant.event_id, participant.occurrence_start)
-            for participant, _event in own_checkins
+            for participant, _event in own_attendance
         }
         own_event_details = {
             (participant.event_id, participant.occurrence_start): (
@@ -548,10 +551,12 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
                     timezone=event.timezone,
                 )
             )
-            for participant, event in own_checkins
+            for participant, event in own_attendance
         }
         theme_counts = Counter(
-            tag for _participant, event in own_checkins for tag in set(event.tags or [])
+            tag
+            for _participant, event in own_attendance
+            for tag in set(event.tags or [])
         )
         top_event_theme = (
             min(theme_counts, key=lambda tag: (-theme_counts[tag], tag.casefold()))
@@ -568,7 +573,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
         )
         shared_counts: dict[uuid.UUID, set[tuple]] = {}
         hosted_attendance_counts: dict[uuid.UUID, set[tuple]] = {}
-        event_ids = {participant.event_id for participant, _event in own_checkins}
+        event_ids = {participant.event_id for participant, _event in own_attendance}
         hosted_event_ids = {event.id for event in hosted_events}
         candidate_ids = event_ids | hosted_event_ids
         if candidate_ids:
@@ -577,7 +582,7 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
                 .join(Events, Events.id == EventParticipants.event_id)
                 .where(
                     EventParticipants.event_id.in_(candidate_ids),
-                    EventParticipants.status == ParticipantStatus.CHECKED_IN,
+                    attended,
                     EventParticipants.profile_id != human_id,
                     or_(
                         Events.host_id.is_(None),
@@ -917,6 +922,46 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
         session.commit()
         session.refresh(fact)
         return fact
+
+
+def _counts_as_attended(now: datetime):
+    """SQL condition: this participation counts as attending, for profile stats.
+
+    An RSVP counts once its occurrence has ended, whether or not the event
+    takes attendance, unless that date was removed from its series: skipping a
+    date leaves its RSVPs registered. A check-in counts right away, with or
+    without an RSVP.
+    Requires ``Events`` joined to ``EventParticipants``.
+    """
+    from app.api.event.models import Events
+    from app.api.event_participant.models import EventParticipants
+    from app.api.event_participant.schemas import ParticipantStatus
+
+    # A recurring master's times describe its first instance only, so its
+    # duration is carried onto the occurrence.
+    occurrence_end = func.coalesce(
+        EventParticipants.occurrence_start, Events.start_time
+    ) + (col(Events.end_time) - col(Events.start_time))
+    exdate = func.jsonb_array_elements_text(
+        col(Events.recurrence_exdates)
+    ).column_valued("exdate")
+    date_removed = (
+        select(1)
+        .where(
+            cast(exdate, DateTime(timezone=True))
+            == col(EventParticipants.occurrence_start)
+        )
+        .correlate(Events, EventParticipants)
+        .exists()
+    )
+    return or_(
+        col(EventParticipants.status) == ParticipantStatus.CHECKED_IN,
+        and_(
+            col(EventParticipants.status) == ParticipantStatus.REGISTERED,
+            occurrence_end <= now,
+            ~date_removed,
+        ),
+    )
 
 
 def _popup_duration_days(popup) -> int | None:  # noqa: ANN001
