@@ -1,8 +1,3 @@
-import {
-  gatheringDayKey,
-  hasGatheringEnded,
-  hasGatheringStarted,
-} from "@edgeos/shared-form-ui/gathering-date"
 import { Calendar1, MapPinned, Users } from "lucide-react"
 import Image from "next/image"
 import { type PointerEvent, useEffect, useRef, useState } from "react"
@@ -231,17 +226,12 @@ function ConnectionsCard({
 const StatsCards = ({ stats, isLoading }: StatsCardsProps) => {
   const { t } = useTranslation()
   const { tenant } = useTenant()
-  const pastPopups =
-    stats?.popups.filter((popup) =>
-      hasGatheringEnded(popup.end_date, popup.timezone),
-    ) ?? []
+  const popupsAttended =
+    stats?.popups.filter((popup) => popup.ended).length ?? null
+  // Everything that has not ended, as in the list below: a gathering already
+  // running or without dates yet is not attended, but must not go missing.
   const upcomingPopups =
-    stats?.popups.filter(
-      (popup) =>
-        !!gatheringDayKey(popup.start_date) &&
-        !hasGatheringStarted(popup.start_date, popup.timezone),
-    ).length ?? 0
-  const popupsAttended = stats ? pastPopups.length : null
+    stats?.popups.filter((popup) => !popup.ended).length ?? 0
   const totalDays = stats?.total_days ?? null
   const hasHostedEvents = (stats?.events_hosted ?? 0) > 0
   const showHostedMetrics = isLoading || hasHostedEvents
