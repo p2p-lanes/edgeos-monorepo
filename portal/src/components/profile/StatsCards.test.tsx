@@ -134,3 +134,43 @@ describe("StatsCards shared events", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 })
+
+describe("StatsCards gatherings", () => {
+  const popup = (
+    popup_id: string,
+    ended: boolean,
+    start_date: string | null,
+  ) => ({
+    popup_id,
+    popup_name: popup_id,
+    start_date,
+    end_date: null,
+    timezone: "UTC",
+    ended,
+    total_days: 5,
+  })
+
+  it("counts every gathering as either attended or upcoming", () => {
+    render(
+      <StatsCards
+        isLoading={false}
+        stats={{
+          ...stats,
+          total_days: 10,
+          popups: [
+            popup("past", true, "2020-01-01"),
+            popup("closed-undated", true, null),
+            popup("running", false, "2020-01-01"),
+            popup("undated", false, null),
+            popup("future", false, "2099-01-01"),
+          ],
+        }}
+      />,
+    )
+
+    const card = screen.getByText("Pop-ups attended")
+      .parentElement as HTMLElement
+    expect(within(card).getByText("2")).toBeTruthy()
+    expect(within(card).getByText("+3 upcoming")).toBeTruthy()
+  })
+})
