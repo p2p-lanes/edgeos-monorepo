@@ -277,7 +277,7 @@ export function trackGAApplicationFeePurchase(params: {
     // Storage may be unavailable; GA4 still deduplicates by transaction_id.
   }
 
-  trackGAEvent("purchase", {
+  const queued = trackGAEvent("purchase", {
     popup_id: payment.popup_id,
     ...(params.popupName && { popup_name: params.popupName }),
     application_id: payment.application_id,
@@ -293,6 +293,9 @@ export function trackGAApplicationFeePurchase(params: {
       },
     ],
   })
+
+  // A failed tag call must remain eligible for a later retry.
+  if (!queued) return
 
   try {
     window.localStorage.setItem(storageKey, "1")
