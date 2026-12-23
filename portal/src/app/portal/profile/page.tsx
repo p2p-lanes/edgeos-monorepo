@@ -6,7 +6,8 @@ import BadgesSection from "@/components/profile/BadgesSection"
 import HeaderProfile from "@/components/profile/HeaderProfile"
 import HumanForm from "@/components/profile/HumanForm"
 import PopupsHistory from "@/components/profile/PopupsHistory"
-import StatsCards from "@/components/profile/StatsCards"
+import ProfileFigures from "@/components/profile/ProfileFigures"
+import ProfilePeople from "@/components/profile/ProfilePeople"
 import { Card } from "@/components/ui/card"
 import { Loader } from "@/components/ui/Loader"
 import useGetProfile from "@/hooks/useGetProfile"
@@ -129,8 +130,8 @@ export default function ProfileContent() {
       <HeaderProfile />
 
       {/* Profile Content */}
-      <div className="flex-1 p-6 bg-background">
-        <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex-1 bg-background px-4 pb-24 pt-4 sm:p-6 sm:pb-24">
+        <div className="mx-auto max-w-5xl space-y-10">
           <HumanForm
             userData={userData}
             isEditing={isEditing}
@@ -139,13 +140,18 @@ export default function ProfileContent() {
             handleCancel={handleCancel}
             editForm={editForm}
             setEditForm={setEditForm}
-          />
+          >
+            <ProfileFigures stats={stats} isLoading={isStatsLoading} />
+          </HumanForm>
 
-          <StatsCards stats={stats} isLoading={isStatsLoading} />
+          <PopupsHistory
+            popups={stats?.popups ?? []}
+            isLoading={isStatsLoading}
+          />
 
           {badgesEnabled && <BadgesSection />}
 
-          <PopupsHistory popups={stats?.popups ?? []} />
+          <ProfilePeople stats={stats} />
         </div>
       </div>
     </div>
