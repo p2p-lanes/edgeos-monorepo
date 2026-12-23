@@ -1,18 +1,7 @@
-import {
-  ChevronDown,
-  ChevronUp,
-  Edit2,
-  Loader2,
-  Mail,
-  Save,
-  Upload,
-  User,
-  X,
-} from "lucide-react"
+import { Camera, Edit2, Loader2, User } from "lucide-react"
 import Image from "next/image"
-import { useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { RiTelegram2Line } from "react-icons/ri"
 import type { HumanSelfPublic } from "@/client"
 import SelectForm from "@/components/ui/Form/Select"
 import uploadFileToS3 from "@/helpers/upload"
@@ -35,6 +24,7 @@ const HumanForm = ({
   handleCancel,
   editForm,
   setEditForm,
+  children,
 }: {
   userData: HumanSelfPublic | null
   isEditing: boolean
@@ -43,13 +33,13 @@ const HumanForm = ({
   handleCancel: () => void
   editForm: any
   setEditForm: (editForm: any) => void
+  /** Closes the card, below the person's details. */
+  children?: ReactNode
 }) => {
   const { t } = useTranslation()
   const popupId = useCityProvider().getCity()?.id
   const { data: applicationSchema } = useApplicationSchema(popupId)
-  const [isHovering, setIsHovering] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
-  const [showLinkedEmails, setShowLinkedEmails] = useState(false)
   const [specifyingGender, setSpecifyingGender] = useState(false)
   const ageOptions =
     applicationSchema?.base_fields.age?.options ?? DEFAULT_AGE_OPTIONS
@@ -89,16 +79,16 @@ const HumanForm = ({
   const profileFieldLabel = (field: "gender" | "age" | "residence") =>
     field === "gender" ? t("form.gender") : t(`profile.${field}`)
 
-  // LEGACY: linked_emails removed from API – review for deletion
-  const filteredLinkedEmails: string[] = []
-
-  const _formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    })
-  }
+  const details = [
+    { label: profileFieldLabel("residence"), value: userData?.residence },
+    { label: profileFieldLabel("age"), value: userData?.age },
+    {
+      label: profileFieldLabel("gender"),
+      value: userData?.gender && genderLabel(userData.gender),
+    },
+    { label: t("form.telegram"), value: userData?.telegram },
+  ].filter((detail) => detail.value)
+  const pictureUrl = editForm?.picture_url || userData?.picture_url
 
   const handleAvatarClick = () => {
     fileInputRef.current?.click()
@@ -137,42 +127,47 @@ const HumanForm = ({
   }
 
   return (
-    <Card className="p-4 md:p-6 bg-card mb-8 flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between">
-      <div className="flex items-center gap-4 order-1 md:order-1 mb-6 md:mb-0">
-        <div className="relative">
+    <Card className="overflow-hidden">
+      <div className="p-4 sm:p-6">
+        <div className="flex items-center gap-4 sm:gap-6">
           <button
             type="button"
-            className="relative w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 hover:bg-blue-200 group"
-            onMouseEnter={() => setIsHovering(true)}
-            onMouseLeave={() => setIsHovering(false)}
+            aria-label={t("profile.change_photo")}
+            aria-busy={isUploading}
+            disabled={isUploading}
             onClick={handleAvatarClick}
+            className="group relative size-18 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:size-24"
           >
-            {userData?.picture_url || editForm?.picture_url ? (
-              <Image
-                src={editForm?.picture_url || userData?.picture_url}
-                alt="Profile"
-                fill
-                sizes="64px"
-                className="rounded-full object-cover"
-                {...imageOptimization(
-                  editForm?.picture_url || userData?.picture_url,
-                )}
-              />
-            ) : (
-              <User className="w-8 h-8 text-primary" />
-            )}
-
-            {(isHovering || isUploading) && (
-              <div className="absolute inset-0 bg-foreground/50 rounded-full flex items-center justify-center transition-all duration-200">
-                {isUploading ? (
-                  <Loader2 className="w-6 h-6 text-background animate-spin" />
-                ) : (
-                  <Upload className="w-6 h-6 text-background" />
-                )}
-              </div>
-            )}
+            <span className="relative flex size-full items-center justify-center overflow-hidden rounded-full bg-muted">
+              {pictureUrl ? (
+                <Image
+                  src={pictureUrl}
+                  alt=""
+                  fill
+                  sizes="96px"
+                  className="object-cover"
+                  {...imageOptimization(pictureUrl)}
+                />
+              ) : (
+                <User
+                  aria-hidden="true"
+                  className="size-8 text-muted-foreground sm:size-10"
+                />
+              )}
+            </span>
+            {/* Always visible: hardly anyone has a photo yet, and a hover-only
+                hint never shows on touch screens. */}
+            <span className="absolute -bottom-0.5 -right-0.5 flex size-7 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm transition-colors group-hover:bg-muted sm:bottom-0 sm:right-0">
+              {isUploading ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <Camera aria-hidden="true" className="size-3.5" />
+              )}
+            </span>
           </button>
-
           <input
             ref={fileInputRef}
             type="file"
@@ -180,131 +175,49 @@ const HumanForm = ({
             onChange={handleFileChange}
             className="hidden"
           />
-        </div>
-        <div>
-          <h2 className="text-xl md:text-2xl font-bold text-foreground">
-            {userData?.first_name} {userData?.last_name}
-          </h2>
-          <p className="text-sm md:text-base text-muted-foreground">
-            {userData?.email}
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2 justify-end md:justify-start w-full md:w-auto order-3 md:order-2 md:ml-auto">
-        {!isEditing ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsEditing(true)}
-            className="w-full md:w-auto text-foreground border-border hover:bg-muted bg-transparent"
-          >
-            <Edit2 className="w-4 h-4 mr-2" />
-            {t("profile.edit_profile")}
-          </Button>
-        ) : (
-          <>
+
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-semibold leading-tight tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-3xl">
+              {userData?.first_name} {userData?.last_name}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere] sm:text-base">
+              {userData?.email}
+            </p>
+          </div>
+
+          {!isEditing && (
             <Button
               variant="outline"
-              size="sm"
-              onClick={handleCancel}
-              className="text-foreground border-border hover:bg-muted bg-transparent"
+              aria-label={t("profile.edit_profile")}
+              onClick={() => setIsEditing(true)}
+              className="shrink-0 self-start border-border bg-transparent px-3 text-foreground hover:bg-muted sm:px-4"
             >
-              <X className="w-4 h-4 mr-2" />
-              {t("common.cancel")}
+              <Edit2 aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {t("profile.edit_profile")}
+              </span>
             </Button>
-            <Button
-              size="sm"
-              onClick={handleSave}
-              disabled={!canSave}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              <Save className="w-4 h-4 mr-2" />
-              {t("common.save")}
-            </Button>
-          </>
-        )}
-      </div>
+          )}
+        </div>
 
-      <div className="w-full order-2 md:order-3 md:mt-6 mb-6 md:mb-0">
         {!isEditing ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-            {userData?.email && (
-              <div className="flex items-start md:items-center gap-3">
-                <Mail className="w-5 h-5 text-muted-foreground mt-0.5 md:mt-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-muted-foreground">
-                    {t("common.email")}
-                  </p>
-                  <p className="text-foreground break-all">{userData?.email}</p>
-                  {filteredLinkedEmails.length > 0 && (
-                    <div className="mt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowLinkedEmails(!showLinkedEmails)}
-                        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        {showLinkedEmails ? (
-                          <>
-                            <ChevronUp className="w-3 h-3" />
-                            {t("profile.hide_linked_emails")}
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="w-3 h-3" />
-                            {t("profile.linked_email", {
-                              count: filteredLinkedEmails.length,
-                            })}
-                          </>
-                        )}
-                      </button>
-                      {showLinkedEmails && (
-                        <div className="mt-1 space-y-0.5">
-                          {filteredLinkedEmails.map((email) => (
-                            <p
-                              key={email}
-                              className="text-xs text-muted-foreground break-all"
-                            >
-                              {email}
-                            </p>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+          details.length > 0 && (
+            <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:mt-6 sm:flex sm:flex-wrap sm:gap-x-12">
+              {details.map((detail) => (
+                <div key={detail.label} className="min-w-0 sm:max-w-xs">
+                  <dt className="text-sm text-muted-foreground">
+                    {detail.label}
+                  </dt>
+                  <dd className="text-foreground [overflow-wrap:anywhere]">
+                    {detail.value}
+                  </dd>
                 </div>
-              </div>
-            )}
-            {(["gender", "age", "residence"] as const).map((field) =>
-              userData?.[field] ? (
-                <div key={field} className="flex items-center gap-3">
-                  <User className="w-5 h-5 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">
-                      {profileFieldLabel(field)}
-                    </p>
-                    <p className="text-foreground">{userData[field]}</p>
-                  </div>
-                </div>
-              ) : null,
-            )}
-            {/* LEGACY: x_user removed from API – review for deletion */}
-            {userData?.telegram && (
-              <div className="flex items-center gap-3">
-                <RiTelegram2Line className="w-5 h-5 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-muted-foreground">
-                    {t("form.telegram")}
-                  </p>
-                  <p className="text-foreground break-words">
-                    {userData?.telegram}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
+              ))}
+            </dl>
+          )
         ) : (
-          <div className="space-y-5">
-            <section className="space-y-4 rounded-lg border border-border bg-background p-4">
+          <div className="mt-6 space-y-8">
+            <section className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">
                   {t("profile.basic_information")}
@@ -364,7 +277,7 @@ const HumanForm = ({
               )}
             </section>
 
-            <section className="space-y-4 rounded-lg border border-border bg-background p-4">
+            <section className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">
                   {t("profile.additional_details")}
@@ -471,9 +384,23 @@ const HumanForm = ({
                 </div>
               </div>
             </section>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={handleCancel}
+                className="border-border bg-transparent text-foreground hover:bg-muted"
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button onClick={handleSave} disabled={!canSave}>
+                {t("common.save")}
+              </Button>
+            </div>
           </div>
         )}
       </div>
+      {children}
     </Card>
   )
 }
