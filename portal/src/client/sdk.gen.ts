@@ -5976,8 +5976,9 @@ export class EventsService {
      *
      * Tenant is resolved from Origin/Referer (or ``X-Tenant-Id`` as last resort).
      * Only ``published`` events with ``public`` or ``unlisted`` visibility that
-     * belong to the resolved tenant are returned; everything else (draft,
-     * private, sibling-tenant) gets an opaque 404 so the route can't be used to
+     * belong to the resolved tenant and to an active or ended popup are
+     * returned; everything else (draft, private, unpublished popup,
+     * sibling-tenant) gets an opaque 404 so the route can't be used to
      * probe for events.
      * @param data The data for the request.
      * @param data.eventId

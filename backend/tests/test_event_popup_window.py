@@ -18,6 +18,7 @@ from sqlmodel import Session
 from app.api.event_settings.models import EventSettings
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 from app.core.security import create_access_token
 
@@ -36,6 +37,7 @@ def _make_popup(
     timezone: str = "UTC",
 ) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"Window Test {uuid.uuid4().hex[:6]}",
         slug=f"window-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,
@@ -89,8 +91,8 @@ class TestPopupEndDateInclusive:
         popup = _make_popup(
             db,
             tenant_a,
-            start_date=datetime(2026, 6, 22, tzinfo=UTC),
-            end_date=datetime(2026, 6, 27, tzinfo=UTC),
+            start_date=datetime(2036, 6, 22, tzinfo=UTC),
+            end_date=datetime(2036, 6, 27, tzinfo=UTC),
         )
         human = _make_human(db, tenant_a)
 
@@ -99,8 +101,8 @@ class TestPopupEndDateInclusive:
             headers=_human_auth(human),
             json=_event_payload(
                 popup,
-                start="2026-06-27T15:00:00+00:00",
-                end="2026-06-27T17:00:00+00:00",
+                start="2036-06-27T15:00:00+00:00",
+                end="2036-06-27T17:00:00+00:00",
             ),
         )
 
@@ -115,8 +117,8 @@ class TestPopupEndDateInclusive:
         popup = _make_popup(
             db,
             tenant_a,
-            start_date=datetime(2026, 6, 22, tzinfo=UTC),
-            end_date=datetime(2026, 6, 27, tzinfo=UTC),
+            start_date=datetime(2036, 6, 22, tzinfo=UTC),
+            end_date=datetime(2036, 6, 27, tzinfo=UTC),
         )
         human = _make_human(db, tenant_a)
 
@@ -125,8 +127,8 @@ class TestPopupEndDateInclusive:
             headers=_human_auth(human),
             json=_event_payload(
                 popup,
-                start="2026-06-28T15:00:00+00:00",
-                end="2026-06-28T17:00:00+00:00",
+                start="2036-06-28T15:00:00+00:00",
+                end="2036-06-28T17:00:00+00:00",
             ),
         )
 
@@ -142,8 +144,8 @@ class TestPopupEndDateInclusive:
         popup = _make_popup(
             db,
             tenant_a,
-            start_date=datetime(2026, 6, 22, tzinfo=UTC),
-            end_date=datetime(2026, 6, 27, tzinfo=UTC),
+            start_date=datetime(2036, 6, 22, tzinfo=UTC),
+            end_date=datetime(2036, 6, 27, tzinfo=UTC),
         )
         human = _make_human(db, tenant_a)
 
@@ -152,8 +154,8 @@ class TestPopupEndDateInclusive:
             headers=_human_auth(human),
             json=_event_payload(
                 popup,
-                start="2026-06-21T15:00:00+00:00",
-                end="2026-06-21T17:00:00+00:00",
+                start="2036-06-21T15:00:00+00:00",
+                end="2036-06-21T17:00:00+00:00",
             ),
         )
 
@@ -170,8 +172,8 @@ class TestPopupWindowInGatheringTimezone:
         popup = _make_popup(
             db,
             tenant_a,
-            start_date=datetime(2026, 6, 22, tzinfo=UTC),
-            end_date=datetime(2026, 6, 27, tzinfo=UTC),
+            start_date=datetime(2036, 6, 22, tzinfo=UTC),
+            end_date=datetime(2036, 6, 27, tzinfo=UTC),
             timezone="America/Argentina/Buenos_Aires",
         )
         human = _make_human(db, tenant_a)
@@ -182,8 +184,8 @@ class TestPopupWindowInGatheringTimezone:
             headers=_human_auth(human),
             json=_event_payload(
                 popup,
-                start="2026-06-27T20:00:00-03:00",
-                end="2026-06-27T23:00:00-03:00",
+                start="2036-06-27T20:00:00-03:00",
+                end="2036-06-27T23:00:00-03:00",
             ),
         )
 
@@ -195,8 +197,8 @@ class TestPopupWindowInGatheringTimezone:
         popup = _make_popup(
             db,
             tenant_a,
-            start_date=datetime(2026, 6, 22, tzinfo=UTC),
-            end_date=datetime(2026, 6, 27, tzinfo=UTC),
+            start_date=datetime(2036, 6, 22, tzinfo=UTC),
+            end_date=datetime(2036, 6, 27, tzinfo=UTC),
             timezone="Asia/Tokyo",
         )
         human = _make_human(db, tenant_a)
@@ -207,8 +209,8 @@ class TestPopupWindowInGatheringTimezone:
             headers=_human_auth(human),
             json=_event_payload(
                 popup,
-                start="2026-06-28T00:30:00+09:00",
-                end="2026-06-28T02:00:00+09:00",
+                start="2036-06-28T00:30:00+09:00",
+                end="2036-06-28T02:00:00+09:00",
             ),
         )
 
