@@ -3,7 +3,11 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.event.schemas import EventPublic
-from app.api.popup.guards import CallerToken, ensure_api_key_popup
+from app.api.popup.guards import (
+    CallerToken,
+    ensure_api_key_popup,
+    get_published_popup_or_404,
+)
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.track import crud
 from app.api.track.schemas import TrackCreate, TrackPublic, TrackUpdate
@@ -228,6 +232,7 @@ def list_portal_track_events(
             status_code=status.HTTP_404_NOT_FOUND, detail="Track not found"
         )
     ensure_api_key_popup(token_payload, track.popup_id)
+    get_published_popup_or_404(db, track.popup_id)
 
     # Track views are public — hide private events only. Unlisted events are
     # visible in the track view because the track itself acts as a soft share.

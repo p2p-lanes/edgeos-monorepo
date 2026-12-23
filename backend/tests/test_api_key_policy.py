@@ -19,6 +19,7 @@ from app.api.event_settings.models import EventSettings
 from app.api.event_settings.schemas import PublishPermission
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.product.models import Products
 from app.api.shared.enums import HumanRating
 from app.api.tenant.models import Tenants
@@ -31,6 +32,7 @@ def _pat_auth(raw_key: str) -> dict[str, str]:
 
 def _make_popup(db: Session, tenant: Tenants) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"PAT Test {uuid.uuid4().hex[:6]}",
         slug=f"pat-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,

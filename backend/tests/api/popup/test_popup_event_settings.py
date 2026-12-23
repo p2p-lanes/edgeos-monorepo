@@ -26,6 +26,7 @@ def test_popup_has_event_settings_immediately(
             "name": f"Calendar Defaults {uuid.uuid4().hex[:8]}",
             "sale_type": sale_type,
             "events_enabled": events_enabled,
+            "status": "active",
         },
     )
     assert created.status_code == 201, created.text

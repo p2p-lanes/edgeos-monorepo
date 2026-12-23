@@ -8,6 +8,7 @@ endpoint MUST route through this function.
 
 Decision order (first match wins):
   1. admin or event manager -> EventPublic
+  1b. unpublished (draft / archived) popup -> None or opaque availability
   2. draft / pending / rejected -> None or opaque availability
   3. visibility != PRIVATE -> EventPublic
   4. group_id IS NOT NULL AND group_id IN viewer_group_ids -> EventPublic
@@ -41,11 +42,20 @@ def human_manages_event(event, human_id: uuid.UUID) -> bool:
     }
 
 
-def ensure_event_visible_to_human(db, event, human) -> None:
-    """Apply the same access policy to direct detail, ICS and related resources."""
+def ensure_event_visible_to_human(
+    db, event, human, *, allow_unpublished_popup: bool = False
+) -> None:
+    """Apply the same access policy to direct detail, ICS and related resources.
+
+    ``allow_unpublished_popup`` is for organizers acting on someone's behalf
+    (the roll call): it checks only whether the event itself is open to them.
+    """
     from app.api.event.crud import invitations_crud
     from app.api.group.crud import groups_crud
+    from app.api.popup.models import Popups
+    from app.api.popup.status import is_popup_unpublished
 
+    popup = db.get(Popups, event.popup_id)
     private = event.visibility == EventVisibility.PRIVATE
     group_ids = (
         groups_crud.get_human_group_ids(db, human.id, event.popup_id)
@@ -64,6 +74,11 @@ def ensure_event_visible_to_human(db, event, human) -> None:
             viewer_group_ids=group_ids,
             is_admin_in_popup=False,
             invitee_ids=invitees,
+            popup_unpublished=(
+                not allow_unpublished_popup
+                and popup is not None
+                and is_popup_unpublished(popup)
+            ),
         )
         is None
     ):
@@ -78,6 +93,7 @@ def project_event_for(
     is_admin_in_popup: bool,
     mode: Literal["listing", "availability"] = "listing",
     invitee_ids: set[uuid.UUID] | None = None,
+    popup_unpublished: bool = False,
 ) -> EventPublic | EventOpaque | None:
     """Project an event to a viewer returning EventPublic, EventOpaque, or None.
 
@@ -94,6 +110,8 @@ def project_event_for(
         invitee_ids: Set of human IDs invited to this event. Required for
                      invitation-based PRIVATE events (group_id IS NULL).
                      Pass None or empty set for group-scoped events.
+        popup_unpublished: True if the event's popup is draft or archived, which
+                           hides its events from everyone but their managers.
 
     Returns:
         EventPublic  — full event detail
@@ -102,6 +120,9 @@ def project_event_for(
     """
     if is_admin_in_popup or human_manages_event(event, viewer.id):
         return EventPublic.model_validate(event)
+
+    if popup_unpublished:
+        return _opaque_or_none(event, mode)
 
     if event.status in (
         EventStatus.DRAFT,

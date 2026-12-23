@@ -6,6 +6,7 @@ filterable by entity (per-attendee history) and action (global feed).
 """
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlmodel import Session
@@ -15,6 +16,7 @@ from app.api.attendee.models import AttendeeProducts, Attendees
 from app.api.audit_log.actor import AuditActor, AuditActorType, AuditSource
 from app.api.audit_log.constants import AuditAction, AuditEntityType
 from app.api.audit_log.crud import audit_logs_crud
+from app.api.audit_log.models import AuditLog
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
 from app.api.product.models import Products
@@ -244,3 +246,35 @@ class TestTicketEventWiring:
 
         _, total = audit_logs_crud.find(db, entity_id=attendee.id)
         assert total == 0
+
+
+def test_pages_neither_repeat_nor_skip_rows_written_together(
+    db: Session, tenant_a: Tenants
+) -> None:
+    """Rows sharing a timestamp keep one order, whatever the page size."""
+    marker = uuid.uuid4()
+    moment = datetime(2026, 1, 1, tzinfo=UTC)
+    rows = [
+        AuditLog(
+            tenant_id=tenant_a.id,
+            source=AuditSource.SYSTEM,
+            actor_type=AuditActorType.SYSTEM,
+            action="ticket.grant",
+            entity_type="attendee",
+            entity_id=marker,
+            created_at=moment,
+        )
+        for _ in range(60)
+    ]
+    db.add_all(rows)
+    db.commit()
+
+    for sort_order in ("asc", "desc"):
+        seen = []
+        for skip in range(0, 60, 7):
+            page, total = audit_logs_crud.find(
+                db, entity_id=marker, skip=skip, limit=7, sort_order=sort_order
+            )
+            assert total == 60
+            seen += [row.id for row in page]
+        assert seen == sorted(row.id for row in rows)

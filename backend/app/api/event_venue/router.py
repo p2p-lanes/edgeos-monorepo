@@ -39,7 +39,9 @@ from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
     ensure_popup_writable,
+    get_popup_or_404,
 )
+from app.api.popup.status import is_popup_unpublished
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.core.concurrency import run_async
 from app.core.dependencies.users import (
@@ -874,6 +876,7 @@ def get_portal_availability(
         id = current_human.id
 
     viewer = _Viewer()
+    popup_unpublished = is_popup_unpublished(get_popup_or_404(db, venue.popup_id))
 
     # Apply opacity filtering: replace label with None for events the viewer
     # cannot see. Timing fields (start, end, event_start, event_end) are kept
@@ -898,6 +901,7 @@ def get_portal_availability(
             is_admin_in_popup=False,
             mode="availability",
             invitee_ids={current_human.id} if ev.id in invited_set else set(),
+            popup_unpublished=popup_unpublished,
         )
 
         if result is None or getattr(result, "is_opaque", False):

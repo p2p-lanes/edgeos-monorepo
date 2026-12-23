@@ -15,7 +15,7 @@ from app.api.popup.crud import popups_crud
 from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
-    ensure_popup_writable,
+    ensure_popup_events_writable,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.api.tenant.utils import get_portal_url
@@ -69,7 +69,7 @@ def send_event_message(
 ) -> EventMessagePublic:
     event = _managed_event(db, event_id, current_human, token_payload)
     popup = popups_crud.get(db, event.popup_id)
-    ensure_popup_writable(popup)
+    ensure_popup_events_writable(popup)
     if event.status != EventStatus.PUBLISHED:
         raise HTTPException(
             status_code=400, detail="Messages can only be sent for published events."

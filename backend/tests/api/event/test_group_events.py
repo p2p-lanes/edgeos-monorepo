@@ -31,6 +31,7 @@ from app.api.event_venue.schemas import VenueBookingMode, VenueStatus
 from app.api.group.models import GroupMembers, Groups
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 from app.api.user.models import Users
 from app.core.security import create_access_token
@@ -64,6 +65,7 @@ def _make_popup(
     group_private_events_enabled: bool = True,
 ) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"GroupEvents {uuid.uuid4().hex[:6]}",
         slug=f"grp-evt-{uuid.uuid4().hex[:8]}",
         tenant_id=tenant.id,
