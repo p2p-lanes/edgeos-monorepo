@@ -221,7 +221,9 @@ class AuditLogsCRUD:
         rows = session.exec(
             select(AuditLog)
             .where(*conditions)
-            .order_by(order_by)
+            # ``id`` breaks ties: rows written together share ``created_at``, and
+            # without it a page could repeat or skip them.
+            .order_by(order_by, col(AuditLog.id))
             .offset(skip)
             .limit(limit)
         ).all()

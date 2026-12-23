@@ -485,6 +485,7 @@ def popup_tenant_a(db: Session, tenant_a: Tenants) -> Popups:
 
     if popup is None:
         popup = Popups(
+            status=PopupStatus.active,
             name="Popup Tenant A",
             slug="popup-tenant-a",
             tenant_id=tenant_a.id,
@@ -504,6 +505,7 @@ def popup_tenant_b(db: Session, tenant_b: Tenants) -> Popups:
 
     if popup is None:
         popup = Popups(
+            status=PopupStatus.active,
             name="Popup Tenant B",
             slug="popup-tenant-b",
             tenant_id=tenant_b.id,

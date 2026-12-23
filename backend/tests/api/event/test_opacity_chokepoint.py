@@ -31,6 +31,7 @@ from app.api.event_venue.schemas import VenueBookingMode, VenueStatus
 from app.api.group.models import GroupMembers, Groups
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 from app.core.security import create_access_token
 from tests._flow_helpers import group_flow_id
@@ -50,6 +51,7 @@ def _human_token(human: Humans) -> str:
 
 def _make_popup(db: Session, tenant: Tenants) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"OpacityTest {uuid.uuid4().hex[:6]}",
         slug=f"opacity-{uuid.uuid4().hex[:8]}",
         tenant_id=tenant.id,

@@ -11,7 +11,10 @@ and a popup without an end date never ends by date. Nothing has to run on a
 schedule for a popup to end; ``app.jobs.popup_ended_transition`` only persists
 the derived value.
 
-Two forms of the same rule live here and are tested against each other:
+A draft or archived popup is *unpublished* (``is_popup_unpublished``): it is not
+offered to portal users, whatever events or tickets it already holds.
+
+Two forms of the ended rule live here and are tested against each other:
 
 - ``is_popup_ended`` / ``effective_popup_status`` for a loaded popup.
 - ``popup_past_last_day_clause`` / ``popup_ended_clause`` /
@@ -109,6 +112,14 @@ def is_popup_ended(
     if status != PopupStatus.active.value:
         return False
     return is_popup_past_last_day(popup, now, timezone=timezone)
+
+
+def is_popup_unpublished(popup: "Popups") -> bool:
+    """Draft or archived: only organizers, and managers of its events, see it."""
+    return _status_value(popup) in (
+        PopupStatus.draft.value,
+        PopupStatus.archived.value,
+    )
 
 
 def effective_popup_status(
