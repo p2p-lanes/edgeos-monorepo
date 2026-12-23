@@ -193,7 +193,7 @@ describe("PopupsHistory", () => {
     expect(screen.getByText("status.withdrawn")).toBeTruthy()
     expect(screen.queryByText("status.upcoming")).toBeNull()
     expect(screen.queryByText("status.application_approved")).toBeNull()
-    expect(screen.queryByText("profile.no_events")).toBeNull()
+    expect(screen.queryByText("profile.no_upcoming_events")).toBeNull()
   })
 
   it("lists an upcoming gathering without dates and hides its date line", () => {
@@ -221,7 +221,7 @@ describe("PopupsHistory", () => {
     const { container } = render(<PopupsHistory popups={[]} />)
 
     const names = screen
-      .getAllByRole("heading", { level: 5 })
+      .getAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent)
     // Gatherings without dates sort after dated ones.
     expect(names).toEqual(["Dated gathering", "Undated gathering"])
@@ -270,5 +270,41 @@ describe("PopupsHistory", () => {
     expect(screen.getByText("Past gathering")).toBeTruthy()
     expect(container.textContent).not.toContain("Invalid Date")
     expect(screen.getByText(/2020/)).toBeTruthy()
+  })
+
+  it("starts both lists from the gathering closest to today", () => {
+    state.applications = []
+    render(
+      <PopupsHistory
+        popups={[
+          historyPopup({ popup_name: "Later", start_date: "2099-05-01" }),
+          historyPopup({ popup_name: "Next", start_date: "2099-02-01" }),
+          historyPopup({
+            popup_id: "old",
+            popup_name: "Oldest",
+            start_date: "2019-01-01",
+            ended: true,
+          }),
+          historyPopup({
+            popup_id: "recent",
+            popup_name: "Latest",
+            start_date: "2025-01-01",
+            ended: true,
+          }),
+        ].map((popup, index) => ({ ...popup, popup_id: `p${index}` }))}
+      />,
+    )
+
+    expect(
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Next", "Later", "Latest", "Oldest"])
+  })
+
+  it("does not say there is nothing upcoming while it is still loading", () => {
+    state.applications = []
+    render(<PopupsHistory popups={[]} isLoading />)
+    expect(screen.queryByText("profile.no_upcoming_events")).toBeNull()
   })
 })

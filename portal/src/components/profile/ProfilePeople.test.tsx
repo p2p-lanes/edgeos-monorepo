@@ -10,11 +10,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { HumanProfileStats } from "@/client"
-import StatsCards from "./StatsCards"
-
-vi.mock("@/providers/tenantProvider", () => ({
-  useTenant: () => ({ tenant: { name: "Demo" } }),
-}))
+import ProfilePeople from "./ProfilePeople"
 
 const stats = {
   popups: [],
@@ -58,8 +54,8 @@ const leave = (element: Element) => hover("pointerout", element, "mouse")
 
 const HOVER_CLOSE_WAIT_MS = 200
 
-function renderCards() {
-  const view = render(<StatsCards stats={stats} isLoading={false} />)
+function renderPeople() {
+  const view = render(<ProfilePeople stats={stats} />)
   const trigger = screen.getByRole("button", { name: /Bob Smith/ })
   return { ...view, trigger }
 }
@@ -75,9 +71,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe("StatsCards shared events", () => {
+describe("ProfilePeople shared events", () => {
   it("opens outside the page's scroll container so nothing can clip it", () => {
-    const { container, trigger } = renderCards()
+    const { container, trigger } = renderPeople()
     expect(screen.queryByRole("dialog")).toBeNull()
 
     fireEvent.click(trigger)
@@ -88,14 +84,14 @@ describe("StatsCards shared events", () => {
   })
 
   it("previews on hover and closes when the mouse leaves", () => {
-    const { trigger } = renderCards()
+    const { trigger } = renderPeople()
     const input = document.body.appendChild(document.createElement("input"))
     input.focus()
 
     enter(trigger)
     const dialog = screen.getByRole("dialog")
 
-    // Moving from the avatar into the list keeps it open.
+    // Moving from the person into the list keeps it open.
     leave(trigger)
     enter(dialog)
     wait()
@@ -111,7 +107,7 @@ describe("StatsCards shared events", () => {
   })
 
   it("stays open after a click until it is dismissed", () => {
-    const { trigger } = renderCards()
+    const { trigger } = renderPeople()
 
     enter(trigger)
     fireEvent.click(trigger)
@@ -124,7 +120,7 @@ describe("StatsCards shared events", () => {
   })
 
   it("toggles on tap", () => {
-    const { trigger } = renderCards()
+    const { trigger } = renderPeople()
 
     enter(trigger, "touch")
     expect(screen.queryByRole("dialog")).toBeNull()
@@ -135,42 +131,28 @@ describe("StatsCards shared events", () => {
   })
 })
 
-describe("StatsCards gatherings", () => {
-  const popup = (
-    popup_id: string,
-    ended: boolean,
-    start_date: string | null,
-  ) => ({
-    popup_id,
-    popup_name: popup_id,
-    start_date,
-    end_date: null,
-    timezone: "UTC",
-    ended,
-    total_days: 5,
+describe("ProfilePeople lists", () => {
+  it("renders nothing for someone without calendar activity", () => {
+    const { container } = render(
+      <ProfilePeople stats={{ ...stats, most_shared_attendees: [] }} />,
+    )
+    expect(container.innerHTML).toBe("")
   })
 
-  it("counts every gathering as either attended or upcoming", () => {
+  it("lists who attends the events this person hosts", () => {
     render(
-      <StatsCards
-        isLoading={false}
+      <ProfilePeople
         stats={{
           ...stats,
-          total_days: 10,
-          popups: [
-            popup("past", true, "2020-01-01"),
-            popup("closed-undated", true, null),
-            popup("running", false, "2020-01-01"),
-            popup("undated", false, null),
-            popup("future", false, "2099-01-01"),
+          most_active_attendees_of_hosted_events: [
+            { human_id: "ana", name: "Ana Paz", event_count: 2 },
           ],
         }}
       />,
     )
-
-    const card = screen.getByText("Pop-ups attended")
-      .parentElement as HTMLElement
-    expect(within(card).getByText("2")).toBeTruthy()
-    expect(within(card).getByText("+3 upcoming")).toBeTruthy()
+    expect(screen.getByText("People attending your hosted events")).toBeTruthy()
+    expect(screen.getByText("Ana Paz")).toBeTruthy()
+    // There is no list of events to open for them.
+    expect(screen.getAllByRole("button")).toHaveLength(1)
   })
 })

@@ -71,14 +71,14 @@ const HeaderProfile = () => {
             </>
           )}
 
-          <div className="hidden md:block h-6 w-px bg-muted" />
-
           <Button
             variant="outline"
+            aria-label={t("profile.log_out")}
             className="text-foreground border-border hover:bg-muted bg-transparent"
             onClick={() => logout()}
           >
             <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">{t("profile.log_out")}</span>
           </Button>
         </div>
       </div>
