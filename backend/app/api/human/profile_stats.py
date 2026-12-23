@@ -16,8 +16,9 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
+from heapq import nsmallest
 
-from sqlalchemy import DateTime, and_, cast, or_
+from sqlalchemy import DateTime, Row, String, and_, cast, or_
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, func, select
 
@@ -187,13 +188,12 @@ def _event_stats(session: Session, human_id: uuid.UUID, now: datetime) -> dict:
     from app.api.event.schemas import EventStatus
     from app.api.event_participant.models import EventParticipants
 
-    attended = _counts_as_attended(now)
     attendance = session.exec(
         select(EventParticipants, Events)
         .join(Events, col(Events.id) == EventParticipants.event_id)
         .where(
             EventParticipants.profile_id == human_id,
-            attended,
+            _counts_as_attended(now),
             Events.status == EventStatus.PUBLISHED,
         )
     ).all()
@@ -216,44 +216,91 @@ def _event_stats(session: Session, human_id: uuid.UUID, now: datetime) -> dict:
     hosted_ids = {event.id for event in organized if host_ids[event.id] == human_id}
     hosted = _hosted_occurrences(session, [events[i] for i in hosted_ids], now)
 
-    shared: dict[uuid.UUID, set[_Occurrence]] = defaultdict(set)
-    hosted_attendance: dict[uuid.UUID, set[_Occurrence]] = defaultdict(set)
-    candidate_ids = {event_id for event_id, _start in own} | hosted_ids
-    if candidate_ids:
-        others = session.exec(
-            select(EventParticipants)
-            .join(Events, col(Events.id) == EventParticipants.event_id)
-            .where(
-                col(EventParticipants.event_id).in_(candidate_ids),
-                attended,
-                EventParticipants.profile_id != human_id,
-            )
-        ).all()
-        for participant in others:
-            event = events[participant.event_id]
-            if participant.profile_id == host_ids[event.id]:
-                continue
-            occurrence = _occurrence(participant, event)
-            if occurrence in own:
-                shared[participant.profile_id].add(occurrence)
-            if event.id in hosted_ids:
-                hosted_attendance[participant.profile_id].add(occurrence)
+    attendees = _attendees_by_occurrence(
+        session, {event_id for event_id, _start in own} | hosted_ids, human_id, now
+    )
+    shared: Counter[str] = Counter()
+    hosted_attendance: Counter[str] = Counter()
+    for occurrence, person_ids in attendees.items():
+        event_id, _start = occurrence
+        if event_id in hosted_ids:
+            # Someone was there, so it was hosted, even if the series was
+            # rescheduled since or the event is still running.
+            hosted.add(occurrence)
+            hosted_attendance.update(person_ids)
+        elif occurrence in own:
+            person_ids.discard(str(host_ids[event_id]))
+            shared.update(person_ids)
 
-    # Someone was there, so it was hosted, even if the series was rescheduled
-    # since or the event is still running.
-    hosted = hosted.union(*hosted_attendance.values())
-
-    people = _people(session, set(shared) | set(hosted_attendance))
+    top_shared, top_hosted = _top(shared), _top(hosted_attendance)
+    people = _people(session, {*top_shared, *top_hosted})
     themes = Counter(tag for event in own.values() for tag in set(event.tags or []))
     return {
         "events_attended": len(own),
         "events_hosted": len(hosted),
-        "hosted_attendees_count": len(people.keys() & hosted_attendance.keys()),
+        "hosted_attendees_count": len(hosted_attendance),
         "top_event_theme": min(
             themes, key=lambda tag: (-themes[tag], tag.casefold()), default=None
         ),
-        "most_shared_attendees": _ranked(people, shared, own),
-        "most_active_attendees_of_hosted_events": _ranked(people, hosted_attendance),
+        "most_shared_attendees": [
+            _person(
+                people[person_id],
+                shared[person_id],
+                [
+                    (start, event)
+                    for (event_id, start), event in own.items()
+                    if person_id in attendees.get((event_id, start), ())
+                ],
+            )
+            for person_id in top_shared
+            if person_id in people
+        ],
+        "most_active_attendees_of_hosted_events": [
+            _person(people[person_id], hosted_attendance[person_id])
+            for person_id in top_hosted
+            if person_id in people
+        ],
+    }
+
+
+def _attendees_by_occurrence(
+    session: Session, event_ids: set[uuid.UUID], human_id: uuid.UUID, now: datetime
+) -> dict[_Occurrence, set[str]]:
+    """Who else attended each date of these events.
+
+    Grouped in the database: someone active meets thousands of participations,
+    and only their counts and a few names are shown. People are identified by
+    text because it is cheaper to read and count than UUID objects.
+
+    Deleted people leave their participations behind: a date only they
+    attended is listed, with nobody in it.
+    """
+    from app.api.event.models import Events
+    from app.api.event_participant.models import EventParticipants
+
+    if not event_ids:
+        return {}
+    start = func.coalesce(EventParticipants.occurrence_start, Events.start_time)
+    rows = session.exec(
+        select(
+            EventParticipants.event_id,
+            start,
+            func.array_agg(cast(EventParticipants.profile_id, String)).filter(
+                col(Humans.id).is_not(None)
+            ),
+        )
+        .join(Events, col(Events.id) == EventParticipants.event_id)
+        .outerjoin(Humans, col(Humans.id) == EventParticipants.profile_id)
+        .where(
+            col(EventParticipants.event_id).in_(event_ids),
+            _counts_as_attended(now),
+            EventParticipants.profile_id != human_id,
+        )
+        .group_by(col(EventParticipants.event_id), start)
+    ).all()
+    return {
+        (event_id, _aware(started)): set(person_ids or [])
+        for event_id, started, person_ids in rows
     }
 
 
@@ -314,9 +361,11 @@ def _hosted_occurrences(
     session: Session, events: list, now: datetime
 ) -> set[_Occurrence]:
     """The dates of these events that took place and are over."""
+    from app.api.event_venue.models import VenueExceptions
     from app.api.popup.models import Popups
 
-    popup_ids = {event.popup_id for event in events if event.rrule}
+    series = [event for event in events if event.rrule]
+    popup_ids = {event.popup_id for event in series}
     last_days = dict(
         session.exec(
             select(Popups.id, Popups.end_date).where(col(Popups.id).in_(popup_ids))
@@ -324,10 +373,26 @@ def _hosted_occurrences(
         if popup_ids
         else []
     )
+    venue_ids = {event.venue_id for event in series if event.venue_id is not None}
+    closures: dict[uuid.UUID, list[VenueExceptions]] = defaultdict(list)
+    if venue_ids:
+        for closure in session.exec(
+            select(VenueExceptions).where(
+                col(VenueExceptions.venue_id).in_(venue_ids),
+                col(VenueExceptions.is_closed).is_(True),
+            )
+        ):
+            closures[closure.venue_id].append(closure)
     return {
         (event.id, start)
         for event in events
-        for start in _ended_starts(session, event, last_days.get(event.popup_id), now)
+        for start in _ended_starts(
+            session,
+            event,
+            last_days.get(event.popup_id),
+            closures[event.venue_id],
+            now,
+        )
     }
 
 
@@ -335,6 +400,7 @@ def _ended_starts(
     session: Session,
     event,  # noqa: ANN001
     popup_last_day: date | None,
+    closures: list,
     now: datetime,
 ) -> list[datetime]:
     from app.api.event.crud import closed_occurrence_starts
@@ -364,7 +430,11 @@ def _ended_starts(
         )
     ]
     closed = closed_occurrence_starts(
-        session, venue_id=event.venue_id, starts=starts, duration=duration
+        session,
+        venue_id=event.venue_id,
+        starts=starts,
+        duration=duration,
+        closures=closures,
     )
     return [s for s in starts if s.astimezone(UTC).replace(tzinfo=None) not in closed]
 
@@ -374,14 +444,21 @@ def _host_ids(session: Session, events: Iterable) -> dict[uuid.UUID, uuid.UUID |
     owner_ids = {event.owner_id for event in events if event.host_id is None}
     owners = {
         owner.id: owner
-        for owner in session.exec(select(Humans).where(col(Humans.id).in_(owner_ids)))
+        for owner in session.exec(
+            select(
+                col(Humans.id),
+                col(Humans.first_name),
+                col(Humans.last_name),
+                col(Humans.email),
+            ).where(col(Humans.id).in_(owner_ids))
+        )
     }
     return {
         event.id: _event_host_id(event, owners.get(event.owner_id)) for event in events
     }
 
 
-def _event_host_id(event, owner: Humans | None) -> uuid.UUID | None:  # noqa: ANN001
+def _event_host_id(event, owner: Row | None) -> uuid.UUID | None:  # noqa: ANN001
     """The human hosting ``event``, if it is known who that is.
 
     ``host_id`` is only set when the host was picked from the directory. The
@@ -408,58 +485,47 @@ def _normalized(value: str | None) -> str:
     return " ".join((value or "").split()).casefold()
 
 
-def _people(session: Session, human_ids: set[uuid.UUID]) -> dict[uuid.UUID, Humans]:
+def _top(counts: Counter[str]) -> list[str]:
+    return nsmallest(_TOP_PEOPLE, counts, key=lambda person: (-counts[person], person))
+
+
+def _people(session: Session, human_ids: set[str]) -> dict[str, Row]:
     if not human_ids:
         return {}
     return {
-        person.id: person
-        for person in session.exec(select(Humans).where(col(Humans.id).in_(human_ids)))
+        str(person.id): person
+        for person in session.exec(
+            select(
+                col(Humans.id),
+                col(Humans.first_name),
+                col(Humans.last_name),
+                col(Humans.picture_url),
+            ).where(col(Humans.id).in_([uuid.UUID(i) for i in human_ids]))
+        )
     }
 
 
-def _ranked(
-    people: dict[uuid.UUID, Humans],
-    occurrences_by_person: dict[uuid.UUID, set[_Occurrence]],
-    shared_events: dict[_Occurrence, object] | None = None,
-) -> list[HumanProfileStatsPerson]:
-    """The people with the most occurrences, listing them when shared."""
-    ranked = sorted(
-        (
-            (person_id, occurrences)
-            for person_id, occurrences in occurrences_by_person.items()
-            if person_id in people
+def _person(
+    person: Row, event_count: int, shared: Iterable = ()
+) -> HumanProfileStatsPerson:
+    """A ranked person, with the ``(start, event)`` pairs shared with them."""
+    return HumanProfileStatsPerson(
+        human_id=person.id,
+        name=" ".join(part for part in (person.first_name, person.last_name) if part)
+        or "Unknown",
+        picture_url=person.picture_url,
+        event_count=event_count,
+        shared_events=sorted(
+            (
+                HumanProfileStatsSharedEvent(
+                    event_id=event.id,
+                    title=event.title,
+                    start_time=start,
+                    timezone=event.timezone,
+                )
+                for start, event in shared
+            ),
+            key=lambda item: (item.start_time, item.title),
+            reverse=True,
         ),
-        key=lambda item: (-len(item[1]), str(item[0])),
     )
-    return [
-        HumanProfileStatsPerson(
-            human_id=person_id,
-            name=" ".join(
-                part
-                for part in (people[person_id].first_name, people[person_id].last_name)
-                if part
-            )
-            or "Unknown",
-            picture_url=people[person_id].picture_url,
-            event_count=len(occurrences),
-            shared_events=_shared_event_list(occurrences, shared_events or {}),
-        )
-        for person_id, occurrences in ranked[:_TOP_PEOPLE]
-    ]
-
-
-def _shared_event_list(
-    occurrences: set[_Occurrence],
-    events: dict,
-) -> list[HumanProfileStatsSharedEvent]:
-    shared = [
-        HumanProfileStatsSharedEvent(
-            event_id=event_id,
-            title=events[event_id, start].title,
-            start_time=start,
-            timezone=events[event_id, start].timezone,
-        )
-        for event_id, start in occurrences
-        if (event_id, start) in events
-    ]
-    return sorted(shared, key=lambda item: (item.start_time, item.title), reverse=True)
