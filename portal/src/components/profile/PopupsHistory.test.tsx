@@ -20,6 +20,7 @@ type TestPopup = {
   start_date: string | null
   end_date: string | null
   timezone?: string | null
+  location?: string | null
 }
 
 const state = vi.hoisted(() => ({
@@ -137,6 +138,14 @@ describe("PopupsHistory", () => {
     expect(screen.getByText("status.upcoming")).toBeTruthy()
     // Only the ended one shows days attended.
     expect(screen.getAllByText("profile.days_attended")).toHaveLength(1)
+  })
+
+  it("shows where a gathering is even when the person has only applied", () => {
+    state.popups = [{ ...state.popups[0], location: "hudson, New York" }]
+
+    render(<PopupsHistory popups={[]} />)
+
+    expect(screen.getByText("Hudson, New York")).toBeTruthy()
   })
 
   it("shows the application that got furthest when there are several", () => {
