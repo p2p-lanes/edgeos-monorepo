@@ -82,3 +82,23 @@ export const formatDateRange = (
   if (start && end) return `${start} - ${end}`
   return start || end
 }
+
+/**
+ * Like `formatDateRange`, but leaves out what both dates share:
+ * "May 14 – Jun 13, 2027".
+ */
+export const formatCompactDateRange = (
+  startDate?: string | null,
+  endDate?: string | null,
+  formatString: Intl.DateTimeFormatOptions = DEFAULT_DATE_FORMAT,
+) => {
+  const start = parseLocalDate(startDate)
+  const end = parseLocalDate(endDate)
+  if (!start || !end || start > end) {
+    return formatDateRange(startDate, endDate, formatString)
+  }
+  return new Intl.DateTimeFormat(getLocale(), formatString).formatRange(
+    start,
+    end,
+  )
+}

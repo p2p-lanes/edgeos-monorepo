@@ -1,6 +1,7 @@
 import { hasGatheringEnded } from "@edgeos/shared-form-ui/gathering-date"
-import { Calendar, Clock, MapPin } from "lucide-react"
+import { Calendar, Clock, type LucideIcon, MapPin } from "lucide-react"
 import Image from "next/image"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type {
   ApplicationPublic,
@@ -8,7 +9,7 @@ import type {
   HumanProfileStatsPopup,
   PopupPublic,
 } from "@/client"
-import { compareOptionalDates, formatDateRange } from "@/helpers/dates"
+import { compareOptionalDates, formatCompactDateRange } from "@/helpers/dates"
 import { imageOptimization } from "@/lib/image-optimization"
 import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
@@ -27,12 +28,12 @@ function PopupThumb({
 }) {
   if (imageUrl) {
     return (
-      <div className={cn("relative overflow-hidden", className)}>
+      <div className={cn("relative shrink-0 overflow-hidden", className)}>
         <Image
           src={imageUrl}
           alt={name}
           fill
-          sizes="(max-width: 768px) 100vw, 33vw"
+          sizes="(max-width: 768px) 64px, 33vw"
           className="object-cover"
           {...imageOptimization(imageUrl)}
         />
@@ -42,13 +43,28 @@ function PopupThumb({
   return (
     <div
       className={cn(
-        "flex items-center justify-center bg-gradient-to-br from-neutral-200 to-neutral-300",
+        "flex shrink-0 items-center justify-center bg-gradient-to-br from-neutral-200 to-neutral-300",
         className,
       )}
     >
-      <span className="text-3xl font-bold text-muted-foreground">
+      <span className="text-2xl font-bold text-muted-foreground">
         {name?.charAt(0).toUpperCase() ?? "?"}
       </span>
+    </div>
+  )
+}
+
+function PopupDetail({
+  icon: Icon,
+  children,
+}: {
+  icon: LucideIcon
+  children: ReactNode
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-1.5">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+      <span className="min-w-0 break-words">{children}</span>
     </div>
   )
 }
@@ -140,6 +156,7 @@ function getUpcomingPopups(
         name: popup.name,
         start_date: popup.start_date,
         end_date: popup.end_date,
+        location: popup.location,
         image_url: popup.image_url,
         application_status: statusByPopup.get(popup.id),
       }),
@@ -159,7 +176,7 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
   const formatPopupDates = (
     startDate: string | null | undefined,
     endDate: string | null | undefined,
-  ) => formatDateRange(startDate, endDate, POPUP_HISTORY_DATE_FORMAT)
+  ) => formatCompactDateRange(startDate, endDate, POPUP_HISTORY_DATE_FORMAT)
 
   const getApplicationStatusBadge = (status?: ApplicationStatus) => {
     switch (status) {
@@ -171,12 +188,12 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
       case "in review":
         return {
           label: t("status.application_submitted"),
-          className: "bg-primary/20 text-blue-800",
+          className: "bg-blue-100 text-blue-800",
         }
       case "pending_fee":
         return {
           label: t("status.pending_fee"),
-          className: "bg-primary/20 text-blue-800",
+          className: "bg-amber-100 text-amber-800",
         }
       case "rejected":
         return {
@@ -211,7 +228,7 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
     .sort((a, b) => compareOptionalDates(a.start_date, b.start_date))
 
   return (
-    <Card className="p-6">
+    <Card className="p-4 sm:p-6">
       <div className="mb-4">
         <h2 className="text-xl font-semibold text-foreground">
           {t("profile.popups_title")}
@@ -240,48 +257,50 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
                 {t("profile.no_upcoming_events")}
               </div>
             )}
-            {upcomingPopups.map((popup) => (
-              <div
-                key={popup.id}
-                className="flex items-center gap-4 p-4 border border-[#e2e8f0] rounded-lg"
-              >
-                <PopupThumb
-                  imageUrl={popup.image_url}
-                  name={popup.name}
-                  className="w-[70px] h-[70px] rounded-lg"
-                />
-                <div className="flex-1">
-                  <h5 className="text-xl font-semibold text-foreground mb-2">
-                    {popup.name}
-                  </h5>
-                  <div className="flex items-center gap-4 text-xs text-[#64748b]">
-                    {popup.location && (
-                      <div className="flex items-center gap-1">
-                        <MapPin className="w-4 h-4 text-foreground" />
-                        <span className="text-sm">
-                          {popup.location?.charAt(0).toUpperCase() +
-                            popup.location?.slice(1)}
-                        </span>
-                      </div>
-                    )}
-
-                    {formatPopupDates(popup.start_date, popup.end_date) && (
-                      <div className="flex items-center gap-1">
-                        <Calendar className="w-4 h-4 text-foreground" />
-                        <span className="text-sm">
-                          {formatPopupDates(popup.start_date, popup.end_date)}
-                        </span>
-                      </div>
-                    )}
+            {upcomingPopups.map((popup) => {
+              const dates = formatPopupDates(popup.start_date, popup.end_date)
+              const badge = getApplicationStatusBadge(popup.application_status)
+              return (
+                <div
+                  key={popup.id}
+                  className="flex items-start gap-3 rounded-lg border border-border p-3 sm:items-center sm:gap-4 sm:p-4"
+                >
+                  <PopupThumb
+                    imageUrl={popup.image_url}
+                    name={popup.name}
+                    className="h-16 w-16 rounded-lg sm:h-[70px] sm:w-[70px]"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="min-w-0 max-w-full">
+                      <h5 className="break-words text-base font-semibold leading-snug text-foreground sm:text-xl">
+                        {popup.name}
+                      </h5>
+                      {(dates || popup.location) && (
+                        <div className="mt-1 flex flex-col gap-1 text-sm text-muted-foreground sm:mt-2 sm:flex-row sm:flex-wrap sm:gap-x-4">
+                          {dates && (
+                            <PopupDetail icon={Calendar}>{dates}</PopupDetail>
+                          )}
+                          {popup.location && (
+                            <PopupDetail icon={MapPin}>
+                              {popup.location.charAt(0).toUpperCase() +
+                                popup.location.slice(1)}
+                            </PopupDetail>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded px-2 py-1 text-xs font-medium sm:px-3",
+                        badge.className,
+                      )}
+                    >
+                      {badge.label}
+                    </span>
                   </div>
                 </div>
-                <div
-                  className={`px-3 py-1 rounded text-xs font-medium ${getApplicationStatusBadge(popup.application_status).className}`}
-                >
-                  {getApplicationStatusBadge(popup.application_status).label}
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
 
           <div className="h-px w-full bg-muted" />
@@ -295,55 +314,48 @@ const PopupsHistory = ({ popups }: { popups: HumanProfileStatsPopup[] }) => {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {pastPopups.length === 0 && (
-                <div className="text-center text-muted-foreground p-4 col-span-3">
+                <div className="text-center text-muted-foreground p-4 md:col-span-3">
                   {t("profile.no_past_events")}
                 </div>
               )}
-              {pastPopups.map((popup) => (
-                <Card key={popup.popup_id} className="p-4">
-                  <div className="relative mb-3">
+              {pastPopups.map((popup) => {
+                const dates = formatPopupDates(popup.start_date, popup.end_date)
+                return (
+                  <Card
+                    key={popup.popup_id}
+                    className="flex items-start gap-3 p-3 md:block md:p-4"
+                  >
                     <PopupThumb
                       imageUrl={popup.image_url}
                       name={popup.popup_name}
-                      className="w-full max-h-[140px] aspect-video rounded-lg"
+                      className="h-16 w-16 rounded-lg md:mb-3 md:aspect-video md:h-auto md:max-h-[140px] md:w-full"
                     />
-                  </div>
-                  <div>
-                    <h5 className="text-lg font-semibold text-foreground mb-2">
-                      {popup.popup_name}
-                    </h5>
-                    <div className="space-y-2 text-xs text-[#64748b] mb-4">
-                      {popup.location && (
-                        <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-foreground" />
-                          <span className="text-sm">{popup.location}</span>
-                        </div>
-                      )}
-
-                      {formatPopupDates(popup.start_date, popup.end_date) && (
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-4 h-4 text-foreground" />
-                          <span className="text-sm">
-                            {formatPopupDates(popup.start_date, popup.end_date)}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Zero means the length of stay is not on record. */}
-                      {popup.total_days > 0 && (
-                        <div className="flex items-center gap-2">
-                          <Clock className="w-4 h-4 text-foreground" />
-                          <span className="text-sm">
+                    <div className="min-w-0 flex-1">
+                      <h5 className="break-words text-base font-semibold leading-snug text-foreground md:text-lg">
+                        {popup.popup_name}
+                      </h5>
+                      <div className="mt-1 space-y-1 text-sm text-muted-foreground md:mt-2 md:space-y-2">
+                        {dates && (
+                          <PopupDetail icon={Calendar}>{dates}</PopupDetail>
+                        )}
+                        {popup.location && (
+                          <PopupDetail icon={MapPin}>
+                            {popup.location}
+                          </PopupDetail>
+                        )}
+                        {/* Zero means the length of stay is not on record. */}
+                        {popup.total_days > 0 && (
+                          <PopupDetail icon={Clock}>
                             {t("profile.days_attended", {
                               count: popup.total_days,
                             })}
-                          </span>
-                        </div>
-                      )}
+                          </PopupDetail>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </Card>
-              ))}
+                  </Card>
+                )
+              })}
             </div>
           </div>
         </div>
