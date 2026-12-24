@@ -22951,6 +22951,16 @@ export const PaymentCreateSchema = {
             ],
             title: 'Popup Id'
         },
+        attribution: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/UtmAttribution'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
         products: {
             items: {
                 '$ref': '#/components/schemas/PaymentProductRequest-Input'
@@ -37337,6 +37347,61 @@ export const UserVerifySchema = {
     required: ['email', 'code'],
     title: 'UserVerify',
     description: 'Request to authenticate a user.'
+} as const;
+
+export const UtmAttributionSchema = {
+    properties: {
+        utm_source: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 256
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Utm Source'
+        },
+        utm_medium: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 256
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Utm Medium'
+        },
+        utm_campaign: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 256
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Utm Campaign'
+        },
+        utm_content: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 256
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Utm Content'
+        }
+    },
+    type: 'object',
+    title: 'UtmAttribution'
 } as const;
 
 export const ValidationErrorSchema = {

@@ -3,6 +3,7 @@
 import asyncio
 import hmac
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -20,7 +21,7 @@ from app.api.event_settings.crud import event_settings_crud
 from app.api.outbound_webhook.models import OutboundWebhook
 from app.api.outbound_webhook.schemas import PAYMENT_APPROVED, OutboundWebhookTestResult
 from app.api.payment.models import Payments
-from app.api.payment.schemas import PaymentType
+from app.api.payment.schemas import PaymentType, UtmAttribution
 from app.api.popup.models import Popups
 from app.api.product.schemas import CATEGORY_TICKET
 from app.core.db import engine
@@ -59,6 +60,12 @@ class OrderItem(TypedDict):
     quantity: int
 
 
+class GroupDetails(TypedDict):
+    id: str
+    name: str
+    slug: str
+
+
 class OrderDetails(TypedDict):
     payment_id: str
     popup: PopupDetails
@@ -68,6 +75,10 @@ class OrderDetails(TypedDict):
     ticket_count: int
     sale_time: str
     time_zone: str
+    coupon_code: str | None
+    discount_value: str | None
+    group: GroupDetails | None
+    attribution: dict[str, str] | None
 
 
 def _popup_details(popup: Popups) -> PopupDetails:
@@ -83,6 +94,10 @@ def _order_details(
     items: list[OrderItem],
     sale_time: datetime,
     time_zone: str,
+    coupon_code: str | None,
+    discount_value: Decimal | None,
+    group: GroupDetails | None,
+    attribution: dict | None,
 ) -> tuple[str, OrderDetails]:
     # Only these explicitly allowlisted fields leave EdgeOS.
     ticket_count = sum(
@@ -97,11 +112,33 @@ def _order_details(
     def escape(text: str) -> str:
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
+    def label(value: str) -> str:
+        # Slack also auto-links bare domains and mentions outside <...>.
+        value = " ".join(value.split())[:80]
+        return escape(value.translate(str.maketrans("@.:`", "＠．：ʼ")))
+
+    utm = {
+        key: value.strip()[:256]
+        for key in UtmAttribution.model_fields
+        if isinstance(value := (attribution or {}).get(key), str)
+        and value.strip()
+        and not re.search(r"\S+@\S+\.\S+", value)
+    }
+    discount = (
+        format(discount_value.normalize(), "f") if discount_value is not None else None
+    )
     lines = [f"*{escape(popup['name'])}* — {total}"]
     lines.extend(f"{item['quantity']} × {escape(item['name'])}" for item in items)
     lines.extend(
         (f"Tickets: {ticket_count}", f"Sale time: {local_time:%Y-%m-%d %H:%M:%S %Z}")
     )
+    if coupon_code:
+        suffix = f" ({discount}% off)" if discount and discount_value else ""
+        lines.append(f"Code: {label(coupon_code)}{suffix}")
+    if group and group["name"]:
+        lines.append(f"Group: {label(group['name'])}")
+    if utm:
+        lines.append("Source: " + " / ".join(label(value) for value in utm.values()))
     return "\n".join(lines), {
         "payment_id": str(payment_id),
         "popup": popup,
@@ -111,6 +148,10 @@ def _order_details(
         "ticket_count": ticket_count,
         "sale_time": sale_time.isoformat(),
         "time_zone": time_zone,
+        "coupon_code": coupon_code,
+        "discount_value": discount,
+        "group": group,
+        "attribution": utm or None,
     }
 
 
@@ -157,11 +198,19 @@ def schedule_payment_approved(
                 "category": line.product_category,
                 "quantity": line.quantity,
             }
+    group = payment.group
+    attribution = (payment.buyer_snapshot or {}).get("attribution")
     text, data = _order_details(
         payment_id=payment.id,
         popup=_popup_details(payment.popup),
         amount=payment.amount,
         currency=payment.currency or "USD",
+        coupon_code=payment.coupon_code,
+        discount_value=payment.discount_value,
+        group={"id": str(group.id), "name": group.name, "slug": group.slug}
+        if group
+        else None,
+        attribution=attribution if isinstance(attribution, dict) else None,
         items=sorted(
             items.values(), key=lambda item: (item["name"], item["product_id"])
         ),
@@ -191,6 +240,14 @@ def test_order_details(
         },
         amount=Decimal("1500.00"),
         currency="USD",
+        coupon_code="WELCOME10",
+        discount_value=Decimal("10"),
+        group={"id": str(uuid4()), "name": "Alumni", "slug": "alumni"},
+        attribution={
+            "utm_source": "newsletter",
+            "utm_medium": "email",
+            "utm_campaign": "launch",
+        },
         items=[
             {
                 "product_id": str(uuid4()),

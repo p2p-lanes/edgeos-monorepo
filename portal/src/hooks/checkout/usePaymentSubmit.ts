@@ -376,6 +376,8 @@ export function usePaymentSubmit({
         tenant?.ga_tracking_enabled ? tenant.ga_measurement_id : null,
       )
 
+      const attribution = getAttribution()
+      const { utm_source, utm_medium, utm_campaign, utm_content } = attribution
       const result =
         submitMode === "open-ticketing"
           ? await CheckoutService.purchaseOpenTicketing({
@@ -386,9 +388,7 @@ export function usePaymentSubmit({
                 ...gaBrowserIds,
                 locale: i18n.language,
                 return_context: returnContext,
-                ...(Object.keys(getAttribution()).length
-                  ? { attribution: getAttribution() }
-                  : {}),
+                ...(Object.keys(attribution).length ? { attribution } : {}),
                 products: buildOpenTicketingProductLines(productsToSend),
                 recipients: recipientsToSend,
                 buyer: {
@@ -416,6 +416,10 @@ export function usePaymentSubmit({
           : await PaymentsService.createMyPayment({
               requestBody: {
                 application_id: applicationId,
+                attribution:
+                  utm_source || utm_medium || utm_campaign || utm_content
+                    ? { utm_source, utm_medium, utm_campaign, utm_content }
+                    : undefined,
                 ...gaBrowserIds,
                 locale: i18n.language,
                 return_context: returnContext,

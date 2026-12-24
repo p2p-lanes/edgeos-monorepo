@@ -382,6 +382,26 @@ class PaymentProductResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class UtmAttribution(BaseModel):
+    utm_source: str | None = PydanticField(default=None, max_length=256)
+    utm_medium: str | None = PydanticField(default=None, max_length=256)
+    utm_campaign: str | None = PydanticField(default=None, max_length=256)
+    utm_content: str | None = PydanticField(default=None, max_length=256)
+
+    @field_validator(
+        "utm_source", "utm_medium", "utm_campaign", "utm_content", mode="before"
+    )
+    @classmethod
+    def clean_utm(cls, value: object) -> str | None:
+        # URL parameters are best-effort. JSONB cannot store NUL or lone surrogates.
+        if not isinstance(value, str):
+            return None
+        return (
+            value[:256].replace("\x00", "").encode("utf-8", "ignore").decode().strip()
+            or None
+        )
+
+
 class PaymentCreate(BaseModel):
     """Schema for creating a payment.
 
@@ -391,6 +411,7 @@ class PaymentCreate(BaseModel):
 
     application_id: uuid.UUID | None = None
     popup_id: uuid.UUID | None = None
+    attribution: UtmAttribution | None = None
     products: list[PaymentProductRequest]
     recipients: list[PaymentRecipientRequest] = PydanticField(default_factory=list)
     coupon_code: str | None = None
@@ -406,6 +427,11 @@ class PaymentCreate(BaseModel):
     )
 
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("attribution", mode="before")
+    @classmethod
+    def optional_attribution(cls, value: object) -> object:
+        return value if isinstance(value, dict | UtmAttribution) else None
 
     @field_validator("products", mode="before")
     @classmethod

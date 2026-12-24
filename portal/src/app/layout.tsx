@@ -4,8 +4,10 @@ import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import { headers } from "next/headers"
 import "./globals.css"
+import { Suspense } from "react"
 import { Toaster } from "sonner"
 import { MetaPixel } from "@/components/MetaPixel"
+import { PortalAttribution } from "@/components/PortalAttribution"
 import GoogleAnalytics from "@/components/utils/GoogleAnalytics"
 import { TENANT_CUSTOM_CSS_ELEMENT_ID } from "@/lib/custom-css"
 import { buildShareMetadata } from "@/lib/share-metadata"
@@ -198,6 +200,9 @@ export default async function RootLayout({
         {apiOrigin && (
           <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />
         )}
+        <Suspense fallback={null}>
+          <PortalAttribution />
+        </Suspense>
         <QueryProvider>
           <TenantProvider
             initialTenant={initialTenant}
