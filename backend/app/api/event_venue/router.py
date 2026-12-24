@@ -52,6 +52,7 @@ from app.core.dependencies.users import (
     CurrentHuman,
     HumanTenantSession,
 )
+from app.services.calendar_access import CalendarView, calendar_view_or_404
 
 GALLERY_MAX_PHOTOS = 10
 
@@ -836,6 +837,8 @@ def get_portal_availability(
 
     venue = _get_venue_or_404(db, venue_id)
     ensure_api_key_popup(token_payload, venue.popup_id)
+    popup = get_popup_or_404(db, venue.popup_id)
+    view = calendar_view_or_404(db, popup, current_human.id)
     availability = _compute_availability(db, venue, start, end, exclude_event_id)
 
     # Fast path: if there are no event-sourced busy slots, nothing to filter.
@@ -855,11 +858,14 @@ def get_portal_availability(
         db, current_human.id, venue.popup_id
     )
 
-    # Build invitee set for invitation-based PRIVATE events (group_id IS NULL).
+    # Build invitee set for invitation-based PRIVATE events (group_id IS NULL),
+    # or for every event when only an invitation can open one.
+    calendar_closed = view != CalendarView.full
     private_invitation_event_ids = [
         ev.id
         for ev in events_by_id.values()
-        if ev.visibility == _EventVisibility.PRIVATE and ev.group_id is None
+        if calendar_closed
+        or (ev.visibility == _EventVisibility.PRIVATE and ev.group_id is None)
     ]
     invited_set: set[uuid.UUID] = set()
     if private_invitation_event_ids:
@@ -876,7 +882,7 @@ def get_portal_availability(
         id = current_human.id
 
     viewer = _Viewer()
-    popup_unpublished = is_popup_unpublished(get_popup_or_404(db, venue.popup_id))
+    popup_unpublished = is_popup_unpublished(popup)
 
     # Apply opacity filtering: replace label with None for events the viewer
     # cannot see. Timing fields (start, end, event_start, event_end) are kept
@@ -902,6 +908,7 @@ def get_portal_availability(
             mode="availability",
             invitee_ids={current_human.id} if ev.id in invited_set else set(),
             popup_unpublished=popup_unpublished,
+            calendar_closed=calendar_closed,
         )
 
         if result is None or getattr(result, "is_opaque", False):
@@ -934,7 +941,7 @@ def get_portal_availability(
 @router.get("/portal/venues", response_model=ListModel[EventVenuePublic])
 def list_portal_venues(
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
     popup_id: uuid.UUID,
     search: str | None = None,
@@ -942,6 +949,7 @@ def list_portal_venues(
     limit: PaginationLimit = 100,
 ) -> ListModel[EventVenuePublic]:
     ensure_api_key_popup(token_payload, popup_id)
+    calendar_view_or_404(db, get_popup_or_404(db, popup_id), current_human.id)
     # Hide pending venues from portal listings. Filtering in the query (not in
     # Python) keeps the paging total correct.
     venues, total = crud.event_venues_crud.find_by_popup(

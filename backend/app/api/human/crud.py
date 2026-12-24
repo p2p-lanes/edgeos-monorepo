@@ -102,6 +102,28 @@ class HumansCRUD(BaseCRUD[Humans, HumanCreate, HumanUpdate]):
             is not None
         )
 
+    def popups_with_active_ticket(
+        self, session: Session, human_id: uuid.UUID, popup_ids: set[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """``has_active_ticket`` for many popups in one query."""
+        from app.api.attendee.models import AttendeeProducts, Attendees
+
+        if not popup_ids:
+            return set()
+        return set(
+            session.exec(
+                select(Attendees.popup_id)
+                .join(AttendeeProducts, Attendees.id == AttendeeProducts.attendee_id)
+                .where(
+                    Attendees.human_id == human_id,
+                    Attendees.popup_id.in_(popup_ids),
+                    AttendeeProducts.product_category_snapshot == CATEGORY_TICKET,
+                    AttendeeProducts.revoked_at.is_(None),
+                )
+                .distinct()
+            ).all()
+        )
+
     def get_directory_settings(
         self, session: Session, human: Humans, popup_id: uuid.UUID
     ) -> HumanDirectorySettings:

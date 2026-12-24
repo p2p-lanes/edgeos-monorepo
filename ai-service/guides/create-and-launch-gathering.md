@@ -21,7 +21,7 @@ roles: operator
 **Edit:** Click the gathering in the list. The tabs are:
 - "General": status, dates, "Application Review", "Reviewers".
 - "Commerce": currency, "Payment Pricing" adjustments, "Integrations" (the SimpleFi API key), "Invoice Settings".
-- "Features": portal visibility, self check-in, directory, badges, events module, pass editing.
+- "Features": portal visibility, self check-in, directory, badges, who can see the event calendar, pass editing.
 - "Branding": images and links.
 - "Portal sidebar": admin only.
 - "Home page": custom portal home, third-party apps.

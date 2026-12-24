@@ -6,6 +6,7 @@ from app.api.event.schemas import EventPublic
 from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
+    get_popup_or_404,
     get_published_popup_or_404,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
@@ -19,6 +20,7 @@ from app.core.dependencies.users import (
     CurrentHuman,
     HumanTenantSession,
 )
+from app.services.calendar_access import CalendarView, calendar_view_or_404
 
 router = APIRouter(prefix="/tracks", tags=["tracks"])
 
@@ -174,7 +176,7 @@ def list_track_events(
 @router.get("/portal/tracks", response_model=ListModel[TrackPublic])
 def list_portal_tracks(
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
     popup_id: uuid.UUID,
     search: str | None = None,
@@ -182,6 +184,7 @@ def list_portal_tracks(
     limit: PaginationLimit = 100,
 ) -> ListModel[TrackPublic]:
     ensure_api_key_popup(token_payload, popup_id)
+    calendar_view_or_404(db, get_popup_or_404(db, popup_id), current_human.id)
     tracks, total = crud.tracks_crud.find_by_popup(
         db,
         popup_id=popup_id,
@@ -199,7 +202,7 @@ def list_portal_tracks(
 def get_portal_track(
     track_id: uuid.UUID,
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
 ) -> TrackPublic:
     track = crud.tracks_crud.get(db, track_id)
@@ -208,6 +211,7 @@ def get_portal_track(
             status_code=status.HTTP_404_NOT_FOUND, detail="Track not found"
         )
     ensure_api_key_popup(token_payload, track.popup_id)
+    calendar_view_or_404(db, get_popup_or_404(db, track.popup_id), current_human.id)
     return TrackPublic.model_validate(track)
 
 
@@ -218,7 +222,7 @@ def get_portal_track(
 def list_portal_track_events(
     track_id: uuid.UUID,
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
     skip: PaginationSkip = 0,
     limit: PaginationLimit = 100,
@@ -232,7 +236,8 @@ def list_portal_track_events(
             status_code=status.HTTP_404_NOT_FOUND, detail="Track not found"
         )
     ensure_api_key_popup(token_payload, track.popup_id)
-    get_published_popup_or_404(db, track.popup_id)
+    popup = get_published_popup_or_404(db, track.popup_id)
+    view = calendar_view_or_404(db, popup, current_human.id)
 
     # Track views are public — hide private events only. Unlisted events are
     # visible in the track view because the track itself acts as a soft share.
@@ -243,6 +248,7 @@ def list_portal_track_events(
         track_ids=[track_id],
         event_status=EventStatus.PUBLISHED,
         exclude_visibility=[EventVisibility.PRIVATE],
+        managed_by_human_id=None if view == CalendarView.full else current_human.id,
         skip=skip,
         limit=limit,
     )

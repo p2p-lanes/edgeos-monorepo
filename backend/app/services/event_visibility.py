@@ -10,6 +10,8 @@ Decision order (first match wins):
   1. admin or event manager -> EventPublic
   1b. unpublished (draft / archived) popup -> None or opaque availability
   2. draft / pending / rejected -> None or opaque availability
+  2b. calendar not open to the viewer -> EventPublic if invited by name, else
+      None or opaque availability
   3. visibility != PRIVATE -> EventPublic
   4. group_id IS NOT NULL AND group_id IN viewer_group_ids -> EventPublic
   5. group_id IS NULL AND viewer is in invitee_ids -> EventPublic (invitation-based PRIVATE)
@@ -43,19 +45,34 @@ def human_manages_event(event, human_id: uuid.UUID) -> bool:
 
 
 def ensure_event_visible_to_human(
-    db, event, human, *, allow_unpublished_popup: bool = False
+    db,
+    event,
+    human,
+    *,
+    allow_unpublished_popup: bool = False,
+    check_calendar_access: bool = True,
 ) -> None:
     """Apply the same access policy to direct detail, ICS and related resources.
 
-    ``allow_unpublished_popup`` is for organizers acting on someone's behalf
-    (the roll call): it checks only whether the event itself is open to them.
+    Check-in is about the event the person is standing at, not about browsing,
+    so it leaves out the popup's rules. ``check_calendar_access=False`` skips
+    who can open the calendar (the organizer's QR); the roll call also passes
+    ``allow_unpublished_popup``, as organizers act there on someone's behalf.
     """
     from app.api.event.crud import invitations_crud
     from app.api.group.crud import groups_crud
     from app.api.popup.models import Popups
     from app.api.popup.status import is_popup_unpublished
+    from app.services.calendar_access import open_calendar_ids
 
     popup = db.get(Popups, event.popup_id)
+    popup_unpublished = popup is not None and is_popup_unpublished(popup)
+    calendar_closed = (
+        check_calendar_access
+        and popup is not None
+        and not popup_unpublished
+        and not open_calendar_ids(db, [popup], human.id)
+    )
     private = event.visibility == EventVisibility.PRIVATE
     group_ids = (
         groups_crud.get_human_group_ids(db, human.id, event.popup_id)
@@ -64,7 +81,7 @@ def ensure_event_visible_to_human(
     )
     invitees = (
         invitations_crud.list_existing_human_ids(db, event.id)
-        if private and event.group_id is None
+        if calendar_closed or (private and event.group_id is None)
         else set()
     )
     if (
@@ -74,11 +91,8 @@ def ensure_event_visible_to_human(
             viewer_group_ids=group_ids,
             is_admin_in_popup=False,
             invitee_ids=invitees,
-            popup_unpublished=(
-                not allow_unpublished_popup
-                and popup is not None
-                and is_popup_unpublished(popup)
-            ),
+            popup_unpublished=popup_unpublished and not allow_unpublished_popup,
+            calendar_closed=calendar_closed,
         )
         is None
     ):
@@ -94,6 +108,7 @@ def project_event_for(
     mode: Literal["listing", "availability"] = "listing",
     invitee_ids: set[uuid.UUID] | None = None,
     popup_unpublished: bool = False,
+    calendar_closed: bool = False,
 ) -> EventPublic | EventOpaque | None:
     """Project an event to a viewer returning EventPublic, EventOpaque, or None.
 
@@ -108,10 +123,13 @@ def project_event_for(
         mode: 'listing' to omit hidden events (returns None), or 'availability'
               to expose opaque conflict information (returns EventOpaque).
         invitee_ids: Set of human IDs invited to this event. Required for
-                     invitation-based PRIVATE events (group_id IS NULL).
-                     Pass None or empty set for group-scoped events.
+                     invitation-based PRIVATE events (group_id IS NULL), and
+                     for every event when ``calendar_closed``.
         popup_unpublished: True if the event's popup is draft or archived, which
                            hides its events from everyone but their managers.
+        calendar_closed: True if the viewer cannot open the popup's calendar
+                         (``calendar_access``), which leaves them the events
+                         they manage or were invited to by name.
 
     Returns:
         EventPublic  — full event detail
@@ -129,6 +147,11 @@ def project_event_for(
         EventStatus.PENDING_APPROVAL,
         EventStatus.REJECTED,
     ):
+        return _opaque_or_none(event, mode)
+
+    if calendar_closed:
+        if viewer.id in (invitee_ids or set()):
+            return EventPublic.model_validate(event)
         return _opaque_or_none(event, mode)
 
     if event.visibility != EventVisibility.PRIVATE:
