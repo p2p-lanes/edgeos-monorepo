@@ -16,7 +16,7 @@ from pydantic import (
 
 from app.api.attendee_category.schemas import AttendeeCategoryPublic
 from app.api.human.privacy import public_profile_metadata
-from app.api.payment.schemas import PaymentRecipientRequest
+from app.api.payment.schemas import PaymentRecipientRequest, UtmAttribution
 from app.api.popup.schemas import PopupPublic
 from app.api.sales_flow.schemas import SalesFlowCheckoutConfig, SelectedSalesFlow
 from app.api.ticketing_step.schemas import TicketingStepPublic
@@ -196,7 +196,7 @@ class BuyerInfo(BaseModel):
         return value.lower().strip()
 
 
-class Attribution(BaseModel):
+class Attribution(UtmAttribution):
     """Marketing attribution captured from the checkout entry URL.
 
     Generic (not partner-specific): any tenant running paid ads can use these.
@@ -205,10 +205,6 @@ class Attribution(BaseModel):
     (``anonymous_id``). All fields optional; absent ones are dropped.
     """
 
-    utm_source: str | None = Field(default=None, max_length=256)
-    utm_medium: str | None = Field(default=None, max_length=256)
-    utm_campaign: str | None = Field(default=None, max_length=256)
-    utm_content: str | None = Field(default=None, max_length=256)
     fbclid: str | None = Field(default=None, max_length=512)
     landing_segment: str | None = Field(default=None, max_length=256)
     anonymous_id: str | None = Field(default=None, max_length=128)

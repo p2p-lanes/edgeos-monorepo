@@ -3521,6 +3521,8 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
         from app.api.sales_flow.resolver import config_for  # noqa: PLC0415
 
         application_id = _require_application_id(obj.application_id)
+        utm = obj.attribution.model_dump(exclude_none=True) if obj.attribution else None
+        buyer_snapshot = {"attribution": utm} if utm else None
 
         # Removed passes are omitted from edit requests, not sent with zero units.
         # Reject invalid lines before preview or superseding an existing payment.
@@ -3779,6 +3781,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
                 discount_value=preview.discount_value,
                 edit_passes=obj.edit_passes,
                 group_id=preview.group_id,
+                buyer_snapshot=buyer_snapshot,
                 credit_applied=preview.credit_applied,
                 source=None,
                 meta_fbc=(attribution or {}).get("fbc"),
@@ -4086,6 +4089,7 @@ class PaymentsCRUD(BaseCRUD[Payments, PaymentCreate, PaymentUpdate]):
             discount_value=preview.discount_value,
             edit_passes=obj.edit_passes,
             group_id=preview.group_id,
+            buyer_snapshot=buyer_snapshot,
             external_id=simplefi_response.id,
             checkout_url=simplefi_response.checkout_url,
             source=PaymentSource.SIMPLEFI.value,
