@@ -16,6 +16,7 @@ import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { type EventPublic, EventsService, HumansService } from "@/client"
 import { Button } from "@/components/ui/button"
+import { isCalendarPublic } from "@/lib/calendar-access"
 import { isPopupEnded } from "@/lib/popup-status"
 import { cn } from "@/lib/utils"
 import { useCityProvider } from "@/providers/cityProvider"
@@ -737,7 +738,9 @@ export default function EventsPage() {
             {t("events.list.heading")}
           </h1>
           <div className="flex shrink-0 items-center gap-2">
-            {city?.id && <SubscribeCalendarButton popupId={city.id} />}
+            {city?.id && isCalendarPublic(city) && (
+              <SubscribeCalendarButton popupId={city.id} />
+            )}
             {!isEnded &&
               creationEnabled &&
               (eventSettings?.can_publish_event ?? "everyone") ===

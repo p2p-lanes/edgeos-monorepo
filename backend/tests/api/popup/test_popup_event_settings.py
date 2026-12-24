@@ -14,9 +14,9 @@ from tests.test_events_approval import _human_auth, _make_human
 
 
 @pytest.mark.parametrize("sale_type", ["application", "direct"])
-@pytest.mark.parametrize("events_enabled", [True, False])
+@pytest.mark.parametrize("calendar_access", ["public", "closed"])
 def test_popup_has_event_settings_immediately(
-    client, db, tenant_a, admin_token_tenant_a, sale_type, events_enabled
+    client, db, tenant_a, admin_token_tenant_a, sale_type, calendar_access
 ):
     headers = {"Authorization": f"Bearer {admin_token_tenant_a}"}
     created = client.post(
@@ -25,7 +25,7 @@ def test_popup_has_event_settings_immediately(
         json={
             "name": f"Calendar Defaults {uuid.uuid4().hex[:8]}",
             "sale_type": sale_type,
-            "events_enabled": events_enabled,
+            "calendar_access": calendar_access,
             "status": "active",
         },
     )
@@ -43,7 +43,7 @@ def test_popup_has_event_settings_immediately(
         assert settings.json()["events_require_approval"] is True
         assert settings.json()["timezone"] == "UTC"
 
-    if events_enabled:
+    if calendar_access == "public":
         submitted = client.post(
             "/api/v1/events/portal/events",
             headers=_human_auth(human),
@@ -69,7 +69,9 @@ def test_popup_has_event_settings_immediately(
     )
     assert updated.status_code == 200, updated.text
     changed = client.patch(
-        f"/api/v1/popups/{popup_id}", headers=headers, json={"events_enabled": True}
+        f"/api/v1/popups/{popup_id}",
+        headers=headers,
+        json={"calendar_access": "public"},
     )
     assert changed.status_code == 200, changed.text
     rows = db.exec(

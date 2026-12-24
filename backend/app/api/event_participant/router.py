@@ -464,6 +464,9 @@ def register_for_event(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Event is not published"
         )
+    from app.services.event_visibility import ensure_event_visible_to_human
+
+    ensure_event_visible_to_human(db, event, current_human)
     if event.host_id == current_human.id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -741,8 +744,9 @@ def check_in(
         )
 
     # 404s for a private event the caller was never invited to, so the QR
-    # leaks nothing to someone who was merely forwarded the link.
-    ensure_event_visible_to_human(db, event, current_human)
+    # leaks nothing to someone who was merely forwarded the link. Who can
+    # browse the calendar is a separate question: the QR is at the door.
+    ensure_event_visible_to_human(db, event, current_human, check_calendar_access=False)
 
     # The shared resolver answers with plain developer strings ("occurrence_start
     # is required for recurring events"). Every other caller is a UI acting on

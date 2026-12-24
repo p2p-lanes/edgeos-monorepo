@@ -21,6 +21,7 @@ import { usePortalDirectSalesFlows } from "@/hooks/usePortalDirectSalesFlows"
 import { usePortalPrimarySalesFlow } from "@/hooks/usePortalPrimarySalesFlow"
 import { usePortalSalesFlows } from "@/hooks/usePortalSalesFlows"
 import { usePortalUpsaleFlows } from "@/hooks/usePortalUpsaleFlows"
+import { isCalendarGranted } from "@/lib/calendar-access"
 import { hasAcceptedPopupParticipation } from "@/lib/popup-participation"
 import { isPopupEnded } from "@/lib/popup-status"
 import { getEligiblePortalFlows } from "@/lib/portal-sales-flows"
@@ -154,7 +155,8 @@ const useResources = () => {
     return { resources, doorName: null, permissionsLoading }
   }
 
-  // Popup-level feature flag: hides the entire events module when off.
+  // Whether this person has anything to see in the calendar. Hides the entire
+  // events module when not.
   // Whether humans can *create* events is a separate setting handled
   // inside the events page itself (event_settings.event_enabled).
   const eventsEnabled = city?.events_enabled ?? true
@@ -171,6 +173,10 @@ const useResources = () => {
   )
   const hasPopupAccess =
     popupParticipationAccepted || popupAccess.state === "allowed"
+  // Participants, plus whoever a restricted calendar lets in on its own terms:
+  // signed-in users, or the hosts and named guests of one of its events.
+  const eventsVisible =
+    eventsEnabled && (hasPopupAccess || isCalendarGranted(city))
   const approvedApplicationFlowIds = new Set<string>(
     acceptedApplications.flatMap((item) =>
       item.sales_flow_id ? [item.sales_flow_id] : [],
@@ -221,7 +227,7 @@ const useResources = () => {
         group: "commerce",
       },
       ...flowResources,
-      ...(hasPopupAccess && eventsEnabled
+      ...(eventsVisible
         ? [
             {
               name: t("sidebar.events"),
@@ -251,7 +257,6 @@ const useResources = () => {
   }
 
   if (isCompanion) {
-    const companionEventsVisible = hasPopupAccess && eventsEnabled
     const resources: Resource[] = [
       ...(hasCustomHome ? [homeResource] : []),
       {
@@ -286,14 +291,14 @@ const useResources = () => {
       {
         name: t("sidebar.events"),
         icon: CalendarDays,
-        status: companionEventsVisible ? "active" : "hidden",
+        status: eventsVisible ? "active" : "hidden",
         path: `/portal/${city?.slug}/events${flowQuery}`,
         group: "community",
         children: [
           {
             name: t("sidebar.venues"),
             icon: MapPin,
-            status: companionEventsVisible ? "active" : "hidden",
+            status: eventsVisible ? "active" : "hidden",
             path: `/portal/${city?.slug}/events/venues${flowQuery}`,
           },
         ],
@@ -349,14 +354,14 @@ const useResources = () => {
     {
       name: t("sidebar.events"),
       icon: CalendarDays,
-      status: hasPopupAccess && eventsEnabled ? "active" : "hidden",
+      status: eventsVisible ? "active" : "hidden",
       path: `/portal/${city?.slug}/events${flowQuery}`,
       group: "community",
       children: [
         {
           name: t("sidebar.venues"),
           icon: MapPin,
-          status: hasPopupAccess && eventsEnabled ? "active" : "hidden",
+          status: eventsVisible ? "active" : "hidden",
           path: `/portal/${city?.slug}/events/venues${flowQuery}`,
         },
       ],

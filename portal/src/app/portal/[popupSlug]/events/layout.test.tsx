@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
     application_status: string
   },
   access: "denied" as "loading" | "denied" | "allowed",
+  calendarAccess: "public",
+  eventsEnabled: true,
   replace: vi.fn(),
 }))
 
@@ -42,6 +44,8 @@ vi.mock("@/providers/cityProvider", () => ({
       slug: "summit",
       status: "active",
       takes_applications: true,
+      calendar_access: mocks.calendarAccess,
+      events_enabled: mocks.eventsEnabled,
     }),
   }),
 }))
@@ -53,6 +57,8 @@ describe("EventsLayout", () => {
     mocks.applications = []
     mocks.participation = null
     mocks.access = "denied"
+    mocks.calendarAccess = "public"
+    mocks.eventsEnabled = true
     mocks.replace.mockReset()
   })
 
@@ -96,5 +102,45 @@ describe("EventsLayout", () => {
 
     expect(screen.getByText("Calendar content")).toBeTruthy()
     expect(mocks.replace).not.toHaveBeenCalled()
+  })
+
+  it("lets anyone signed in open a calendar set to signed-in users", () => {
+    mocks.calendarAccess = "signed_in"
+
+    render(
+      <EventsLayout>
+        <div>Calendar content</div>
+      </EventsLayout>,
+    )
+
+    expect(screen.getByText("Calendar content")).toBeTruthy()
+    expect(mocks.replace).not.toHaveBeenCalled()
+  })
+
+  it("lets a host open a ticket-only calendar without participation", () => {
+    mocks.calendarAccess = "ticket"
+
+    render(
+      <EventsLayout>
+        <div>Calendar content</div>
+      </EventsLayout>,
+    )
+
+    expect(screen.getByText("Calendar content")).toBeTruthy()
+    expect(mocks.replace).not.toHaveBeenCalled()
+  })
+
+  it("sends home whoever a restricted calendar does not let in", () => {
+    mocks.calendarAccess = "ticket"
+    mocks.eventsEnabled = false
+
+    render(
+      <EventsLayout>
+        <div>Calendar content</div>
+      </EventsLayout>,
+    )
+
+    expect(screen.queryByText("Calendar content")).toBeNull()
+    expect(mocks.replace).toHaveBeenCalledWith("/portal/summit")
   })
 })

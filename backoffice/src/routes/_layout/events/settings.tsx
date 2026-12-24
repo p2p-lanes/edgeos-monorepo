@@ -117,9 +117,8 @@ function EventSettingsForm() {
         </div>
         <p className="text-sm text-muted-foreground">
           When off, humans can still browse existing events but the Create Event
-          button is hidden. To hide the events section entirely, toggle the
-          gathering-level "Events module" feature flag in the gathering
-          settings.
+          button is hidden. To choose who can see the calendar, or close it, use
+          "Who can see the calendar" in the gathering settings.
         </p>
       </div>
 
