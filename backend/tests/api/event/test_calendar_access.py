@@ -8,7 +8,7 @@ guests the ones they were invited to by name.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -308,6 +308,10 @@ def test_only_a_public_calendar_answers_without_login(
             ).status_code
             == expected
         )
+        # The list stops at 100 popups, latest start first, and the test
+        # tenant can hold more than that.
+        seed.popup.start_date = date(2999, 1, 1)
+        db.commit()
         listed = client.get("/api/v1/popups/public/list", headers=headers).json()
         mine = next(p for p in listed if p["id"] == str(seed.popup.id))
         assert mine["events_enabled"] is (access == CalendarAccess.public)
