@@ -9750,6 +9750,13 @@ export const BuyerInfoSchema = {
     description: 'Buyer identification and form data for open-ticketing purchase.'
 } as const;
 
+export const CalendarAccessSchema = {
+    type: 'string',
+    enum: ['public', 'signed_in', 'accepted', 'ticket', 'closed'],
+    title: 'CalendarAccess',
+    description: "Who can open the popup's event calendar (``app.services.calendar_access``)."
+} as const;
+
 export const CalendarAccommodationSchema = {
     properties: {
         id: {
@@ -25387,10 +25394,9 @@ export const PopupAdminSchema = {
             '$ref': '#/components/schemas/ApplicationLayout',
             default: 'single_page'
         },
-        events_enabled: {
-            type: 'boolean',
-            title: 'Events Enabled',
-            default: true
+        calendar_access: {
+            '$ref': '#/components/schemas/CalendarAccess',
+            default: 'public'
         },
         self_check_in_enabled: {
             type: 'boolean',
@@ -26259,10 +26265,9 @@ export const PopupCreateSchema = {
             '$ref': '#/components/schemas/ApplicationLayout',
             default: 'single_page'
         },
-        events_enabled: {
-            type: 'boolean',
-            title: 'Events Enabled',
-            default: true
+        calendar_access: {
+            '$ref': '#/components/schemas/CalendarAccess',
+            default: 'public'
         },
         self_check_in_enabled: {
             type: 'boolean',
@@ -26903,6 +26908,10 @@ export const PopupPublicSchema = {
         application_layout: {
             '$ref': '#/components/schemas/ApplicationLayout',
             default: 'single_page'
+        },
+        calendar_access: {
+            '$ref': '#/components/schemas/CalendarAccess',
+            default: 'public'
         },
         events_enabled: {
             type: 'boolean',
@@ -27726,16 +27735,15 @@ export const PopupUpdateSchema = {
                 }
             ]
         },
-        events_enabled: {
+        calendar_access: {
             anyOf: [
                 {
-                    type: 'boolean'
+                    '$ref': '#/components/schemas/CalendarAccess'
                 },
                 {
                     type: 'null'
                 }
-            ],
-            title: 'Events Enabled'
+            ]
         },
         self_check_in_enabled: {
             anyOf: [

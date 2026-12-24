@@ -42,6 +42,7 @@ from app.api.translation.service import (
     apply_translation_overlay,
     get_translations_by_type,
 )
+from app.services.calendar_access import is_calendar_public
 
 
 def resolve_active_direct_popup_slug(db: Session, tenant_id: uuid.UUID) -> str | None:
@@ -274,6 +275,8 @@ def runtime_for_slug(
     # Translation overlays. Every branch is a no-op when lang is None or when no
     # rows match the requested language, so the untranslated source is returned.
     popup_data = PopupPublic.model_validate(popup).model_dump()
+    # The checkout is anonymous, so it reads the calendar as a visitor would.
+    popup_data["events_enabled"] = is_calendar_public(popup)
     product_translations: dict[uuid.UUID, dict] = {}
     step_translations: dict[uuid.UUID, dict] = {}
     field_translations: dict[uuid.UUID, dict] = {}

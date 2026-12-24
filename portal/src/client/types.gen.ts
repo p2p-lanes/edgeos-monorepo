@@ -2075,6 +2075,11 @@ export type BuyerInfo = {
     };
 };
 
+/**
+ * Who can open the popup's event calendar (``app.services.calendar_access``).
+ */
+export type CalendarAccess = 'public' | 'signed_in' | 'accepted' | 'ticket' | 'closed';
+
 export type CalendarAccommodation = {
     id: string;
     name: string;
@@ -5366,7 +5371,7 @@ export type PopupAdmin = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
-    events_enabled?: boolean;
+    calendar_access?: CalendarAccess;
     self_check_in_enabled?: boolean;
     checkin_pass_lead_days?: (number | null);
     accommodation_min_stay?: number;
@@ -5482,7 +5487,7 @@ export type PopupCreate = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
-    events_enabled?: boolean;
+    calendar_access?: CalendarAccess;
     self_check_in_enabled?: boolean;
     show_attendee_directory?: boolean;
     badges_enabled?: boolean;
@@ -5575,6 +5580,7 @@ export type PopupPublic = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
+    calendar_access?: CalendarAccess;
     events_enabled?: boolean;
     accommodation_min_stay?: number;
     show_attendee_directory?: boolean;
@@ -5686,7 +5692,7 @@ export type PopupUpdate = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: (ApplicationLayout | null);
-    events_enabled?: (boolean | null);
+    calendar_access?: (CalendarAccess | null);
     self_check_in_enabled?: (boolean | null);
     show_attendee_directory?: (boolean | null);
     directory_fields?: (Array<{

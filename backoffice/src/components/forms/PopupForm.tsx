@@ -33,6 +33,7 @@ import {
 import { useEffect, useRef, useState } from "react"
 import {
   ApprovalStrategiesService,
+  type CalendarAccess,
   type CheckoutMode,
   type PopupAdmin,
   type PopupCreate,
@@ -59,6 +60,10 @@ import {
 } from "@/components/forms/PopupSidebarEditor"
 import { PopupThirdPartyApps } from "@/components/forms/PopupThirdPartyApps"
 import { applicationReviewVisibility } from "@/components/forms/popupApplicationReviewVisibility"
+import {
+  CALENDAR_ACCESS_OPTIONS,
+  calendarAccessDescription,
+} from "@/components/forms/popupCalendarAccess"
 import { getMissingLaunchFields } from "@/components/forms/popupLaunchChecklist"
 import { ReviewersManager } from "@/components/forms/ReviewersManager"
 import { SimpleFiAccountStatus } from "@/components/forms/SimpleFiAccountStatus"
@@ -332,7 +337,8 @@ export function PopupForm({
       supported_languages: defaultValues?.supported_languages ?? ["en"],
       custom_home_enabled: defaultHome?.enabled ?? false,
       custom_home_html: defaultHome?.html ?? "",
-      events_enabled: defaultValues?.events_enabled ?? true,
+      calendar_access: (defaultValues?.calendar_access ??
+        "public") as CalendarAccess,
       edit_passes_enabled: defaultValues?.edit_passes_enabled ?? false,
       self_check_in_enabled: defaultValues?.self_check_in_enabled ?? false,
       show_attendee_directory: defaultValues?.show_attendee_directory ?? false,
@@ -403,7 +409,7 @@ export function PopupForm({
         // existing event the door owns its own type, and sending this would
         // retype it from a screen that never asked.
         ...(isEdit ? {} : { sale_type: value.sale_type }),
-        events_enabled: value.events_enabled,
+        calendar_access: value.calendar_access,
         edit_passes_enabled: value.edit_passes_enabled,
         self_check_in_enabled: value.self_check_in_enabled,
         badges_enabled: value.badges_enabled,
@@ -1233,23 +1239,39 @@ export function PopupForm({
 
             <Separator />
 
-            {/* Events module feature flag */}
-            <InlineSection title="Events module">
-              <form.Field name="events_enabled">
+            {/* Who can open the event calendar */}
+            <InlineSection title="Event calendar">
+              <form.Field name="calendar_access">
                 {(field) => (
                   <InlineRow
                     icon={
                       <CalendarDays className="h-4 w-4 text-muted-foreground" />
                     }
-                    label="Enable events module"
-                    description="Show the Events section in the portal (calendar, venues, RSVPs). When off, the entire section is hidden — to only block creating new events without hiding existing ones, use the Event Settings page instead."
+                    label="Who can see the calendar"
+                    description={`${calendarAccessDescription(field.state.value)} Hosts always see their own events, and guests the events they were invited to. While the gathering is draft or archived, the calendar is closed.`}
                   >
-                    <Switch
-                      id="events_enabled"
-                      checked={field.state.value}
-                      onCheckedChange={(checked) => field.handleChange(checked)}
+                    <Select
+                      value={field.state.value}
+                      onValueChange={(value) =>
+                        field.handleChange(value as CalendarAccess)
+                      }
                       disabled={readOnly}
-                    />
+                    >
+                      <SelectTrigger
+                        id="calendar_access"
+                        aria-label="Who can see the calendar"
+                        className="w-[220px]"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CALENDAR_ACCESS_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </InlineRow>
                 )}
               </form.Field>

@@ -145,6 +145,26 @@ def _with_timezones(db, popups: list, models: list[PopupPublic]) -> list:
     return models
 
 
+def _with_events_enabled(
+    db, popups: list, models: list[PopupPublic], human_id: uuid.UUID | None
+) -> list:
+    """Stamp each popup with whether this caller has a calendar to open."""
+    from app.services.calendar_access import (
+        CalendarView,
+        calendar_views,
+        is_calendar_public,
+    )
+
+    if human_id is None:
+        for popup, model in zip(popups, models, strict=True):
+            model.events_enabled = is_calendar_public(popup)
+        return models
+    views = calendar_views(db, popups, human_id)
+    for popup, model in zip(popups, models, strict=True):
+        model.events_enabled = views[popup.id] != CalendarView.none
+    return models
+
+
 def _with_flow_kinds(db, popups: list, models: list) -> list:
     """Stamp each serialized popup with what its doors do.
 
@@ -173,6 +193,7 @@ def list_public_popups(
     """
     popups = crud.list_open_popups(session, tenant_id=x_tenant_id)
     models = [PopupPublic.model_validate(p) for p in popups]
+    _with_events_enabled(session, popups, models, None)
     return _with_flow_kinds(session, popups, _with_timezones(session, popups, models))
 
 
@@ -690,6 +711,7 @@ def list_portal_popups(
     lang = parse_accept_language(accept_language)
     if lang is None:
         models = [PopupPublic.model_validate(p) for p in popups]
+        _with_events_enabled(db, popups, models, current_human.id)
         return _with_flow_kinds(db, popups, _with_timezones(db, popups, models))
 
     popup_ids = [p.id for p in popups]
@@ -702,6 +724,7 @@ def list_portal_popups(
             data, translations_map.get(p.id), TRANSLATABLE_FIELDS["popup"]
         )
         results.append(PopupPublic.model_validate(data))
+    _with_events_enabled(db, popups, results, current_human.id)
     return _with_flow_kinds(db, popups, _with_timezones(db, popups, results))
 
 
@@ -782,6 +805,7 @@ def get_portal_popup(
 
     # Stamped after the overlay, so a round trip through model_dump cannot
     # quietly reset the flags to their defaults.
+    _with_events_enabled(db, [popup], [model], current_human.id)
     return _with_flow_kinds(db, [popup], _with_timezones(db, [popup], [model]))[0]
 
 

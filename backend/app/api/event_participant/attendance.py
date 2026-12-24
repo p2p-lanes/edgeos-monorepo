@@ -301,7 +301,13 @@ def manual_check_in(
             "Event hosts cannot check in as participants.",
         )
     try:
-        ensure_event_visible_to_human(db, event, human, allow_unpublished_popup=True)
+        ensure_event_visible_to_human(
+            db,
+            event,
+            human,
+            allow_unpublished_popup=True,
+            check_calendar_access=False,
+        )
     except HTTPException as exc:
         raise reject(
             status.HTTP_403_FORBIDDEN,

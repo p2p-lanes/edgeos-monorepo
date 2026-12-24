@@ -8,7 +8,7 @@ Core
 - "Onboarding" → /onboarding : setup checklist and product tour (trial organizations only).
 
 Gathering Management
-- "Gatherings" → /popups : create a gathering, then /popups/$id/edit with tabs General (name, dates, status, application review strategy, reviewers), Commerce (currency, payment pricing, SimpleFi, invoice settings), Features (portal visibility, self check-in, directory, badges, events module, pass editing), Branding, Portal sidebar, Home page, Languages.
+- "Gatherings" → /popups : create a gathering, then /popups/$id/edit with tabs General (name, dates, status, application review strategy, reviewers), Commerce (currency, payment pricing, SimpleFi, invoice settings), Features (portal visibility, self check-in, directory, badges, event calendar access, pass editing), Branding, Portal sidebar, Home page, Languages.
 - "Sales Flows" → /sales-flows : the ways into a gathering (apply first, buy directly, add-on); checkout URL, readiness, sales open/closed, fees, installments, coupons allowed, reminders, restriction rules.
 - "Products" → /products : tickets, housing, merch and other products; price, stock, sale window, sold out.
 - "Accommodations" → /accommodations : properties, room types, units, nightly prices, bookings, blocked dates, photos.
