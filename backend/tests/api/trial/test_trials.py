@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlmodel import Session, select
@@ -26,6 +28,8 @@ from app.api.popup.schemas import PopupStatus
 from app.api.shared.enums import UserRole
 from app.api.tenant.credential_models import TenantCredentials
 from app.api.tenant.models import Tenants
+from app.api.trial import crud as trial_crud
+from app.api.trial.crud import EXISTING_ACCOUNT_DETAIL
 from app.api.trial.models import PendingTrials
 from app.api.user.models import Users
 from app.core.config import settings
@@ -281,8 +285,9 @@ def test_pending_trial_blocks_second_request(client: TestClient) -> None:
         assert resp.status_code == 409
 
 
-def test_suspended_trial_frees_the_email(client: TestClient, db: Session) -> None:
-    """A suspended (expired) trial does not block a new signup."""
+def test_suspended_trial_keeps_the_email_taken(client: TestClient, db: Session) -> None:
+    """An expired trial's admin is still a backoffice user, and backoffice
+    emails are unique across tenants: a new signup is rejected (sign in)."""
     email = _unique_email()
     with _trial_test_env():
         assert _start_trial(client, "Expired Gathering", email).status_code == 200
@@ -297,7 +302,87 @@ def test_suspended_trial_frees_the_email(client: TestClient, db: Session) -> Non
         db.commit()
 
         resp = _start_trial(client, "Fresh Gathering", email)
-        assert resp.status_code == 200
+        assert resp.status_code == 409
+        assert resp.json()["detail"] == EXISTING_ACCOUNT_DETAIL
+
+
+def _make_backoffice_user(db: Session, email: str, tenant_id: uuid.UUID) -> Users:
+    user = Users(email=email, role=UserRole.VIEWER, tenant_id=tenant_id)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _drop_user(db: Session, user: Users) -> None:
+    db.rollback()
+    db.delete(db.merge(user))
+    db.commit()
+
+
+def test_signup_with_existing_backoffice_email_returns_409(
+    client: TestClient, db: Session, tenant_a: Tenants
+) -> None:
+    """An email that already has a backoffice user (any role, any tenant)
+    cannot start a trial: nothing is stored and no code is sent."""
+    email = _unique_email()
+    user = _make_backoffice_user(db, email, tenant_a.id)
+    try:
+        before = _counts(db)
+        with _trial_test_env() as sent:
+            resp = _start_trial(client, "Taken Gathering", email.upper())
+
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["detail"] == EXISTING_ACCOUNT_DETAIL
+        assert sent == []
+        assert _counts(db) == before
+    finally:
+        _drop_user(db, user)
+
+
+def test_verify_rejects_email_that_became_a_backoffice_user(
+    client: TestClient, db: Session, tenant_a: Tenants
+) -> None:
+    """Provisioning re-checks: the email got a backoffice user after signup."""
+    email = _unique_email()
+    with _trial_test_env():
+        assert _start_trial(client, "Late Gathering", email).status_code == 200
+        code = _get_code(db, email)
+        user = _make_backoffice_user(db, email, tenant_a.id)
+        try:
+            tenants_before = _counts(db)[0]
+            resp = client.post(VERIFY_URL, json={"email": email, "code": code})
+            assert resp.status_code == 409, resp.text
+            assert resp.json()["detail"] == EXISTING_ACCOUNT_DETAIL
+            assert _counts(db)[0] == tenants_before
+        finally:
+            _drop_user(db, user)
+
+
+def test_provisioning_race_cleans_up_the_new_workspace(
+    db: Session, tenant_a: Tenants
+) -> None:
+    """The pre-check passes but a concurrent user takes the email before the
+    insert: the unique index rejects it, the new tenant is soft-deleted and
+    the caller gets the same 409."""
+    email = _unique_email()
+    user = _make_backoffice_user(db, email, tenant_a.id)
+    gathering = f"Race Gathering {uuid.uuid4().hex[:6]}"
+    try:
+        with (
+            patch("app.api.trial.crud._ensure_no_backoffice_account"),
+            pytest.raises(HTTPException) as exc_info,
+        ):
+            trial_crud.provision_trial(db, gathering_name=gathering, email=email)
+
+        assert exc_info.value.status_code == 409
+        assert exc_info.value.detail == EXISTING_ACCOUNT_DETAIL
+        db.expire_all()
+        orphan = db.exec(select(Tenants).where(Tenants.name == gathering)).one()
+        assert orphan.deleted is True
+        assert db.exec(select(Users).where(Users.tenant_id == orphan.id)).all() == []
+    finally:
+        _drop_user(db, user)
 
 
 # ---------------------------------------------------------------------------

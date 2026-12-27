@@ -63,6 +63,14 @@ if (typeof window !== "undefined") {
   })
 }
 
+// Each test is a fresh "document" for the per-page auth session
+// (src/lib/auth-session.ts), which otherwise keeps the first token it read.
+beforeEach(() => {
+  delete (globalThis as Record<symbol, unknown>)[
+    Symbol.for("edgeos.portal.authSession")
+  ]
+})
+
 class ResizeObserverMock {
   observe() {}
   disconnect() {}

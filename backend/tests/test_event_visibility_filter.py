@@ -17,6 +17,7 @@ from sqlmodel import Session
 
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 from app.core.security import create_access_token
 
@@ -35,6 +36,7 @@ def _auth(token: str) -> dict[str, str]:
 
 def _make_popup(db: Session, tenant: Tenants) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"VisFilter {uuid.uuid4().hex[:6]}",
         slug=f"vis-filter-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,

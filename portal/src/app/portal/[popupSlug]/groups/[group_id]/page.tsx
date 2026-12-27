@@ -63,8 +63,8 @@ const GroupPage = () => {
   if (error || !group) {
     return (
       <div className="max-w-[820px] mx-auto py-8 text-center">
-        <h2 className="text-xl font-semibold text-red-600 mb-2">Error</h2>
-        <p className="text-gray-600">{error || "No group found"}</p>
+        <h2 className="text-xl font-semibold text-destructive mb-2">Error</h2>
+        <p className="text-muted-foreground">{error || "No group found"}</p>
       </div>
     )
   }
@@ -81,8 +81,8 @@ const GroupPage = () => {
       <SearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
 
       {filteredMembers.length === 0 ? (
-        <div className="p-8 text-center bg-white rounded-md border">
-          <p className="text-gray-500">No members found</p>
+        <div className="p-8 text-center bg-card text-card-foreground rounded-md border">
+          <p className="text-muted-foreground">No members found</p>
         </div>
       ) : (
         <>

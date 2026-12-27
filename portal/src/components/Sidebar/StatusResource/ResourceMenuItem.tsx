@@ -11,6 +11,7 @@ interface ResourceMenuItemProps {
   onNavigate: (path: string) => void
   isGroup?: boolean
   isActive?: boolean
+  cartCount?: number
 }
 
 const ResourceMenuItem = ({
@@ -20,6 +21,7 @@ const ResourceMenuItem = ({
   onNavigate,
   isGroup = false,
   isActive = false,
+  cartCount = 0,
 }: ResourceMenuItemProps) => {
   const { t } = useTranslation()
   const { status } = resource
@@ -33,6 +35,7 @@ const ResourceMenuItem = ({
   if (status === "inactive") {
     return (
       <SidebarMenuButton
+        data-edgeos-part="nav-item"
         className={cn(
           "pointer-events-none cursor-default",
           isGroup ? "py-2" : "py-5",
@@ -56,10 +59,18 @@ const ResourceMenuItem = ({
 
   return (
     <SidebarMenuButton
+      data-edgeos-part="nav-item"
       disabled={isDisabled}
       isActive={isActive}
       aria-current={isActive ? "page" : undefined}
-      aria-label={resource.name}
+      aria-label={
+        cartCount > 0
+          ? t("sidebar.cart_items_aria", {
+              name: resource.name,
+              count: cartCount,
+            })
+          : resource.name
+      }
       onClick={handleClick}
       className={cn(isGroup ? "py-2" : "py-5", level > 0 && "pl-6")}
     >
@@ -67,13 +78,26 @@ const ResourceMenuItem = ({
       <span className="group-data-[collapsible=icon]:hidden">
         {resource.name}
       </span>
+      {cartCount > 0 && (
+        <span
+          className={cn(
+            "ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-xs font-medium tabular-nums group-data-[collapsible=icon]:hidden",
+            // The active entry is already filled with the primary color.
+            isActive
+              ? "bg-sidebar-primary-foreground text-sidebar-primary"
+              : "bg-sidebar-primary text-sidebar-primary-foreground",
+          )}
+        >
+          {cartCount}
+        </span>
+      )}
       {status === "soon" && (
-        <span className="ml-auto rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+        <span className="ml-auto rounded-md bg-sidebar-foreground/10 px-1.5 py-0.5 text-xs text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden">
           {t("sidebar.soon_badge")}
         </span>
       )}
       {status === "disabled" && (
-        <Lock className="ml-auto size-3.5 text-muted-foreground group-data-[collapsible=icon]:hidden" />
+        <Lock className="ml-auto size-3.5 text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden" />
       )}
       {resource.value && (
         <span className={cn("ml-auto rounded-full px-2 py-1 text-xs", color)}>

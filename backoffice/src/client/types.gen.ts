@@ -2075,6 +2075,11 @@ export type BuyerInfo = {
     };
 };
 
+/**
+ * Who can open the popup's event calendar (``app.services.calendar_access``).
+ */
+export type CalendarAccess = 'public' | 'signed_in' | 'accepted' | 'ticket' | 'closed';
+
 export type CalendarAccommodation = {
     id: string;
     name: string;
@@ -4160,6 +4165,7 @@ export type HumanProfileStatsPopup = {
     start_date?: (string | null);
     end_date?: (string | null);
     timezone?: string;
+    ended: boolean;
     location?: (string | null);
     image_url?: (string | null);
     total_days: number;
@@ -5365,7 +5371,7 @@ export type PopupAdmin = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
-    events_enabled?: boolean;
+    calendar_access?: CalendarAccess;
     self_check_in_enabled?: boolean;
     checkin_pass_lead_days?: (number | null);
     accommodation_min_stay?: number;
@@ -5373,6 +5379,7 @@ export type PopupAdmin = {
     directory_fields?: Array<{
         [key: string]: unknown;
     }>;
+    tickets_incomplete?: boolean;
     badges_enabled?: boolean;
     edit_passes_enabled?: boolean;
     invites_enabled?: boolean;
@@ -5478,7 +5485,7 @@ export type PopupCreate = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
-    events_enabled?: boolean;
+    calendar_access?: CalendarAccess;
     self_check_in_enabled?: boolean;
     show_attendee_directory?: boolean;
     badges_enabled?: boolean;
@@ -5536,6 +5543,7 @@ export type PopupPublic = {
     checkout_mode?: CheckoutMode;
     takes_applications?: boolean;
     sells_directly?: boolean;
+    visible_in_portal?: boolean;
     start_date?: (string | null);
     end_date?: (string | null);
     timezone?: (string | null);
@@ -5570,6 +5578,7 @@ export type PopupPublic = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: ApplicationLayout;
+    calendar_access?: CalendarAccess;
     events_enabled?: boolean;
     accommodation_min_stay?: number;
     show_attendee_directory?: boolean;
@@ -5707,12 +5716,13 @@ export type PopupUpdate = {
     contribution_label?: (string | null);
     contribution_description?: (string | null);
     application_layout?: (ApplicationLayout | null);
-    events_enabled?: (boolean | null);
+    calendar_access?: (CalendarAccess | null);
     self_check_in_enabled?: (boolean | null);
     show_attendee_directory?: (boolean | null);
     directory_fields?: (Array<{
     [key: string]: unknown;
 }> | null);
+    tickets_incomplete?: (boolean | null);
     badges_enabled?: (boolean | null);
     edit_passes_enabled?: (boolean | null);
     installments_enabled?: (boolean | null);
@@ -6992,6 +7002,9 @@ export type TemplateVariable = {
 };
 
 export type TenantAnonymousPublic = {
+    theme_config?: ({
+    [key: string]: unknown;
+} | null);
     name: string;
     slug: string;
     deleted?: boolean;
@@ -7044,6 +7057,9 @@ export type TenantCredentialResponse = {
 };
 
 export type TenantPublic = {
+    theme_config?: ({
+    [key: string]: unknown;
+} | null);
     name: string;
     slug: string;
     deleted?: boolean;
@@ -7086,6 +7102,9 @@ export type TenantSmtpTestResponse = {
 };
 
 export type TenantUpdate = {
+    theme_config?: ({
+    [key: string]: unknown;
+} | null);
     name?: (string | null);
     sender_email?: (string | null);
     sender_name?: (string | null);
@@ -7109,6 +7128,31 @@ export type TenantUpdate = {
     smtp_password?: (string | null);
     smtp_tls?: (boolean | null);
     smtp_ssl?: (boolean | null);
+};
+
+export type ThemeDraftUpdate = {
+    theme_config: ({
+    [key: string]: unknown;
+} | null);
+};
+
+export type ThemeStateResponse = {
+    published: ({
+    [key: string]: unknown;
+} | null);
+    draft: ({
+    [key: string]: unknown;
+} | null);
+    inherited: ({
+    [key: string]: unknown;
+} | null);
+    effective_published: ({
+    [key: string]: unknown;
+} | null);
+    effective_draft: ({
+    [key: string]: unknown;
+} | null);
+    has_unpublished_changes: boolean;
 };
 
 /**
@@ -7284,6 +7328,15 @@ export type TicketingStepPublic = {
     show_watermark?: boolean;
     show_in_navbar?: boolean;
     emoji?: (string | null);
+};
+
+/**
+ * The new order of every step of one sales flow.
+ */
+export type TicketingStepReorderRequest = {
+    popup_id: string;
+    sales_flow_id: string;
+    step_ids: Array<(string)>;
 };
 
 export type TicketingStepUpdate = {
@@ -10949,6 +11002,35 @@ export type PopupsGetPortalPopupData = {
 
 export type PopupsGetPortalPopupResponse = (PopupPublic);
 
+export type PopupsGetPopupThemeData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type PopupsGetPopupThemeResponse = (ThemeStateResponse);
+
+export type PopupsSavePopupThemeDraftData = {
+    popupId: string;
+    requestBody: ThemeDraftUpdate;
+    xTenantId?: (string | null);
+};
+
+export type PopupsSavePopupThemeDraftResponse = (ThemeStateResponse);
+
+export type PopupsDiscardPopupThemeDraftData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type PopupsDiscardPopupThemeDraftResponse = (ThemeStateResponse);
+
+export type PopupsPublishPopupThemeData = {
+    popupId: string;
+    xTenantId?: (string | null);
+};
+
+export type PopupsPublishPopupThemeResponse = (ThemeStateResponse);
+
 export type PortalResolveGroupSlugData = {
     popupId: string;
     slug: string;
@@ -11174,6 +11256,35 @@ export type SalesFlowsDeleteSalesFlowData = {
 
 export type SalesFlowsDeleteSalesFlowResponse = (void);
 
+export type SalesFlowsGetSalesFlowThemeData = {
+    flowId: string;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsGetSalesFlowThemeResponse = (ThemeStateResponse);
+
+export type SalesFlowsSaveSalesFlowThemeDraftData = {
+    flowId: string;
+    requestBody: ThemeDraftUpdate;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsSaveSalesFlowThemeDraftResponse = (ThemeStateResponse);
+
+export type SalesFlowsDiscardSalesFlowThemeDraftData = {
+    flowId: string;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsDiscardSalesFlowThemeDraftResponse = (ThemeStateResponse);
+
+export type SalesFlowsPublishSalesFlowThemeData = {
+    flowId: string;
+    xTenantId?: (string | null);
+};
+
+export type SalesFlowsPublishSalesFlowThemeResponse = (ThemeStateResponse);
+
 export type SavedViewsListSavedViewsData = {
     entity: string;
     popupId: string;
@@ -11395,6 +11506,31 @@ export type TenantsDeleteCredentialsData = {
 
 export type TenantsDeleteCredentialsResponse = (void);
 
+export type TenantsGetTenantThemeData = {
+    tenantId: string;
+};
+
+export type TenantsGetTenantThemeResponse = (ThemeStateResponse);
+
+export type TenantsSaveTenantThemeDraftData = {
+    requestBody: ThemeDraftUpdate;
+    tenantId: string;
+};
+
+export type TenantsSaveTenantThemeDraftResponse = (ThemeStateResponse);
+
+export type TenantsDiscardTenantThemeDraftData = {
+    tenantId: string;
+};
+
+export type TenantsDiscardTenantThemeDraftResponse = (ThemeStateResponse);
+
+export type TenantsPublishTenantThemeData = {
+    tenantId: string;
+};
+
+export type TenantsPublishTenantThemeResponse = (ThemeStateResponse);
+
 export type ThirdPartyAppsGetAvailableScopesResponse = (AvailableScopes);
 
 export type ThirdPartyAppsCreateThirdPartyAppData = {
@@ -11550,6 +11686,13 @@ export type TicketingStepsCreateTicketingStepData = {
 };
 
 export type TicketingStepsCreateTicketingStepResponse = (TicketingStepPublic);
+
+export type TicketingStepsReorderTicketingStepsData = {
+    requestBody: TicketingStepReorderRequest;
+    xTenantId?: (string | null);
+};
+
+export type TicketingStepsReorderTicketingStepsResponse = (ListModel_TicketingStepPublic_);
 
 export type TicketingStepsGetTicketingStepData = {
     stepId: string;

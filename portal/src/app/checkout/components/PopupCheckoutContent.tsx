@@ -18,11 +18,9 @@ import {
 } from "@/components/ui/popover"
 import { useApplicationSchema } from "@/hooks/useApplicationSchema"
 import useAuth from "@/hooks/useAuth"
-import {
-  dispatchAuthChange,
-  useIsAuthenticated,
-} from "@/hooks/useIsAuthenticated"
+import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import useResolvedAttendees from "@/hooks/useResolvedAttendees"
+import { clearAuthToken } from "@/lib/auth-session"
 import { queryKeys } from "@/lib/query-keys"
 import { useApplication } from "@/providers/applicationProvider"
 import { CheckoutProvider } from "@/providers/checkoutProvider"
@@ -171,8 +169,7 @@ export const PopupCheckoutContent = ({
   const handleCompanionCancel = () => {
     // Per spec: cancel == log out + return portal to email-entry state.
     setPaidBlockOverride(false)
-    localStorage.removeItem("token")
-    dispatchAuthChange()
+    if (clearAuthToken()) return
     queryClient.removeQueries({ queryKey: queryKeys.profile.current })
     queryClient.removeQueries({ queryKey: queryKeys.applications.mine() })
     queryClient.removeQueries({
@@ -277,8 +274,7 @@ export const PopupCheckoutContent = ({
   }
 
   const handleChangeEmailForDirectCheckout = () => {
-    localStorage.removeItem("token")
-    dispatchAuthChange()
+    if (clearAuthToken()) return
     queryClient.clear()
     hasSkippedForm.current = false
     setCheckoutState("form")

@@ -37,8 +37,9 @@ from app.api.event_participant.schemas import (
 from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
+    ensure_popup_events_writable,
     ensure_popup_takes_attendance,
-    ensure_popup_writable,
+    get_published_popup_or_404,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
 from app.core.concurrency import run_async
@@ -396,6 +397,8 @@ def list_portal_attendee_emails(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the event's host or collaborators can view attendees",
         )
+    # Ended popups keep this open for follow-ups; unpublished ones do not.
+    get_published_popup_or_404(db, event.popup_id)
 
     participants, _ = crud.event_participants_crud.find_by_event(
         db,
@@ -456,11 +459,14 @@ def register_for_event(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
         )
     ensure_api_key_popup(token_payload, event.popup_id)
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_events_writable(popups_crud.get(db, event.popup_id))
     if event.status != EventStatus.PUBLISHED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Event is not published"
         )
+    from app.services.event_visibility import ensure_event_visible_to_human
+
+    ensure_event_visible_to_human(db, event, current_human)
     if event.host_id == current_human.id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -635,7 +641,7 @@ def cancel_registration(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
         )
     ensure_api_key_popup(token_payload, event.popup_id)
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_events_writable(popups_crud.get(db, event.popup_id))
     occ_start = _resolve_occurrence_start(
         event, body.occurrence_start if body else None
     )
@@ -738,8 +744,9 @@ def check_in(
         )
 
     # 404s for a private event the caller was never invited to, so the QR
-    # leaks nothing to someone who was merely forwarded the link.
-    ensure_event_visible_to_human(db, event, current_human)
+    # leaks nothing to someone who was merely forwarded the link. Who can
+    # browse the calendar is a separate question: the QR is at the door.
+    ensure_event_visible_to_human(db, event, current_human, check_calendar_access=False)
 
     # The shared resolver answers with plain developer strings ("occurrence_start
     # is required for recurring events"). Every other caller is a UI acting on

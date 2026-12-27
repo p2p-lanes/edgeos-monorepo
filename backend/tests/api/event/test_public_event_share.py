@@ -27,6 +27,7 @@ from app.api.event_settings.models import EventSettings
 from app.api.event_venue.models import EventVenues
 from app.api.event_venue.schemas import VenueStatus
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 
 # ---------------------------------------------------------------------------
@@ -38,6 +39,7 @@ def _make_popup(
     db: Session, tenant: Tenants, *, placeholder_url: str | None = None
 ) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"Share Test {uuid.uuid4().hex[:6]}",
         slug=f"share-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,

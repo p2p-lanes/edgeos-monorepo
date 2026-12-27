@@ -91,6 +91,7 @@ describe("Authentication", () => {
 
   it("renders the requested page for an authenticated visitor", () => {
     authState = { user: { id: "human-1" }, isUserLoading: false }
+    hasToken = true
 
     render(
       <Authentication>
@@ -104,6 +105,7 @@ describe("Authentication", () => {
 
   it("retains the full-screen loader while authentication is pending", () => {
     authState = { user: null, isUserLoading: true }
+    hasToken = true
 
     const { container } = render(<Authentication>{null}</Authentication>)
 
@@ -111,6 +113,25 @@ describe("Authentication", () => {
       container.querySelector(".fixed.inset-0.z-50 .animate-spin"),
     ).not.toBeNull()
     expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it("sends a visitor without a token to login even with a cached profile", async () => {
+    // Another tab signed out: the profile query is disabled but keeps its data.
+    authState = { user: { id: "human-1" }, isUserLoading: false }
+    window.history.replaceState({}, "", "/portal/profile")
+
+    render(
+      <Authentication>
+        <div>Portal content</div>
+      </Authentication>,
+    )
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(
+        "/auth?redirect=%2Fportal%2Fprofile",
+      ),
+    )
+    expect(screen.queryByText("Portal content")).toBeNull()
   })
 
   it("starts the token-only queries while /humans/me is still pending", async () => {

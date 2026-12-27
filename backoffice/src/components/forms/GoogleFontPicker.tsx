@@ -41,6 +41,7 @@ interface GoogleFontPickerProps {
   onChange: (family: string) => void
   placeholder?: string
   disabled?: boolean
+  className?: string
   "aria-label"?: string
 }
 
@@ -56,6 +57,7 @@ export function GoogleFontPicker({
   onChange,
   placeholder = "Portal default",
   disabled,
+  className,
   "aria-label": ariaLabel,
 }: GoogleFontPickerProps) {
   const [open, setOpen] = useState(false)
@@ -131,7 +133,7 @@ export function GoogleFontPicker({
   const selectedCss = toCssFontFamily(value)
 
   return (
-    <div className="flex items-center gap-1">
+    <div className={cn("flex min-w-0 items-center gap-1", className)}>
       <Popover
         open={open}
         onOpenChange={(next) => {
@@ -151,7 +153,8 @@ export function GoogleFontPicker({
             aria-label={ariaLabel}
             disabled={disabled}
             className={cn(
-              "h-8 w-[190px] justify-between font-normal",
+              "h-8 justify-between font-normal",
+              className ? "min-w-0 flex-1" : "w-[190px]",
               !value && "text-muted-foreground",
             )}
           >

@@ -562,6 +562,7 @@ function PassSystemSectionCard({
 
   return (
     <article
+      data-edgeos-part="checkout-card"
       style={resolveSurfaceStyle(surface)}
       className="relative flex h-full w-full flex-col rounded-2xl overflow-hidden shadow-sm after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:border after:border-border"
     >
@@ -649,6 +650,7 @@ function OpenCheckoutSectionCard({
 
   return (
     <article
+      data-edgeos-part="checkout-card"
       style={resolveSurfaceStyle(surface)}
       className="relative flex h-full w-full flex-col rounded-2xl overflow-hidden shadow-sm after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:border after:border-border"
     >
@@ -827,6 +829,7 @@ function PassSystemCompactLayout({
             </div>
           )}
           <div
+            data-edgeos-part="checkout-card"
             style={resolveSurfaceStyle(surface)}
             className="rounded-2xl overflow-hidden border border-border divide-y divide-border"
           >

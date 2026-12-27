@@ -65,7 +65,6 @@ vi.mock("@/hooks/useAuth", () => ({
 
 vi.mock("@/hooks/useIsAuthenticated", () => ({
   useIsAuthenticated: () => true,
-  dispatchAuthChange: vi.fn(),
 }))
 
 vi.mock("@/hooks/useResolvedAttendees", () => ({
@@ -313,6 +312,46 @@ describe("PopupCheckoutContent application schema gating", () => {
     expect(clear).toHaveBeenCalledOnce()
     expect(removeQueries).not.toHaveBeenCalled()
     expect(setCheckoutState).toHaveBeenCalledWith("form")
+  })
+
+  it("reloads instead when the direct checkout's Change email ends a session", async () => {
+    const reload = vi.fn()
+    vi.stubGlobal("location", { ...window.location, reload })
+    localStorage.setItem("token", "signed-in")
+    const clear = vi.fn()
+    const setCheckoutState = vi.fn()
+    mockUseQueryClient.mockReturnValue({ clear, removeQueries: vi.fn() })
+    mockUseCheckoutState.mockReturnValue({
+      checkoutState: "passes",
+      isSubmitting: false,
+      errorMessage: null,
+      handleSubmit: vi.fn(),
+      setCheckoutState,
+    })
+
+    try {
+      renderWithQueryClient(
+        <PopupCheckoutContent
+          popup={directPopup as never}
+          background={{ className: "bg" }}
+        />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", { name: "Signed in as human@example.com" }),
+      )
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Change email" }),
+      )
+
+      expect(localStorage.getItem("token")).toBeNull()
+      expect(reload).toHaveBeenCalledOnce()
+      // The reload drops the cache and the checkout state on its own.
+      expect(clear).not.toHaveBeenCalled()
+      expect(setCheckoutState).not.toHaveBeenCalled()
+    } finally {
+      localStorage.clear()
+      vi.unstubAllGlobals()
+    }
   })
 
   it("keeps products hidden while a manual-approval link is in review", () => {

@@ -32,6 +32,7 @@ from app.api.event_venue.models import EventVenues, VenueWeeklyHours
 from app.api.event_venue.schemas import VenueBookingMode, VenueStatus
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 
 # ---------------------------------------------------------------------------
@@ -45,6 +46,7 @@ def _auth(token: str) -> dict[str, str]:
 
 def _make_popup(db: Session, tenant: Tenants, *, tz: str = "UTC") -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"Unbookable Test {uuid.uuid4().hex[:6]}",
         slug=f"unbookable-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,

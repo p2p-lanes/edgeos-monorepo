@@ -334,10 +334,13 @@ export function DynamicApplicationForm({
 
   return (
     <>
+      {/* Below sm the form drops its card chrome so inputs use the full
+          content width; nesting a padded card inside the page gutter left
+          phones with squeezed fields. From sm up it is the usual card. */}
       <form
         noValidate
         onSubmit={handleSubmit}
-        className="rounded-2xl border border-border bg-card text-card-foreground shadow-sm space-y-8 p-6 md:p-10"
+        className="space-y-8 sm:rounded-2xl sm:border sm:border-border sm:bg-card sm:text-card-foreground sm:shadow-sm sm:p-6 md:p-10"
       >
         {isMultiStep && mergedSections.length > 1 && (
           <p className="text-sm text-heading-secondary text-center">

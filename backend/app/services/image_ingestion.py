@@ -217,7 +217,9 @@ async def _fetch_http(
     async with httpx.AsyncClient(
         transport=transport,
         follow_redirects=False,
-        timeout=httpx.Timeout(connect=CONNECT_TIMEOUT, read=READ_TIMEOUT),
+        timeout=httpx.Timeout(
+            TOTAL_FETCH_BUDGET, connect=CONNECT_TIMEOUT, read=READ_TIMEOUT
+        ),
     ) as client:
         async with client.stream("GET", url) as response:
             if response.is_redirect:

@@ -24,5 +24,5 @@ Requires operator or above.
 
 **Gotchas:**
 - Every setting saves immediately ("Event settings saved"). There is no Save button.
-- To hide events from the portal entirely, turn off "Enable events module" in [Gatherings](/popups) → edit → "Features".
+- To choose who can see the calendar, use "Who can see the calendar" in [Gatherings](/popups) → edit → "Features": "Anyone" (no login), "Signed-in users", "Accepted applicants" (accepted application or ticket), "Ticket holders" or "Nobody (closed)". Hosts always see their own events and guests the events they were invited to. Draft and archived gatherings are always closed. Events already added to a personal calendar app stay there.
 - Empty "Allowed event types" disables the Type field. Empty "Allowed event tags" disables tagging.

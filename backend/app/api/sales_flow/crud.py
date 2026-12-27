@@ -59,7 +59,9 @@ def _attrs(source: Any) -> dict[str, Any]:
     names = (*EFFECTIVE_CONFIG_FIELDS, "theme_config")
     values = {name: getattr(source, name, None) for name in names}
     if isinstance(source, Popups):
-        # New flows inherit live popup pricing instead of freezing a copy.
+        # New flows inherit live popup pricing and theme. Only a sibling
+        # source can supply explicit flow-level theme overrides.
+        values["theme_config"] = None
         for name in SIMPLEFI_PRICING_FIELDS:
             values[name] = None
     return values

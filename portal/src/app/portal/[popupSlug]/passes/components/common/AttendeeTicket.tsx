@@ -1,7 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
 import { ChevronRight, User } from "lucide-react"
 import Image from "next/image"
-import React, { useMemo, useState } from "react"
+import React, {
+  type CSSProperties,
+  type RefObject,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import { TICKET_CATEGORY } from "@/checkout/popupCheckoutPolicy"
 import { TicketingStepsService } from "@/client"
@@ -45,6 +52,119 @@ const getDurationPriority = (p: ProductsPass): number => {
 
 const sortProductsByPriority = (a: ProductsPass, b: ProductsPass): number => {
   return getDurationPriority(a) - getDurationPriority(b)
+}
+
+/** Radius of the half-circle notches punched where the perforation meets the edge. */
+const NOTCH_RADIUS = 22
+
+type TicketNotches = {
+  /** Mask that cuts the notches out of the card (so any page background shows through). */
+  mask: CSSProperties
+  /** Border rings that redraw the card's border around each notch. */
+  rings: CSSProperties[]
+}
+
+/**
+ * Cuts the ticket's two notches with a CSS mask instead of painting circles in
+ * a guessed page colour, so they read as real holes on any theme background
+ * (solid, dark, paper texture, image). The perforation's position depends on
+ * the content and the layout (horizontal on mobile, vertical on desktop), so
+ * it is measured. The rings inherit the card's border, so they follow every
+ * theme change (colour, width, card style) without a re-measure.
+ */
+function useTicketNotches(
+  cardRef: RefObject<HTMLDivElement | null>,
+  dividerRefs: RefObject<HTMLDivElement | null>[],
+): TicketNotches | null {
+  const [notches, setNotches] = useState<TicketNotches | null>(null)
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refs are stable
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    if (!card || typeof ResizeObserver === "undefined") return
+
+    const measure = () => {
+      // The divider for the other breakpoint is display:none (width 0).
+      const divider = dividerRefs
+        .map((ref) => ref.current)
+        .find((el) => el && (el.offsetWidth > 0 || el.offsetHeight > 0))
+      if (!divider) {
+        setNotches(null)
+        return
+      }
+      const borderLeft = card.clientLeft
+      const borderTop = card.clientTop
+      const vertical = divider.offsetHeight > divider.offsetWidth
+      const r = NOTCH_RADIUS
+      const hole = (at: string) =>
+        `radial-gradient(circle at ${at}, transparent ${r}px, #000 ${r + 0.5}px)`
+
+      // Two mask layers, each covering (a little more than) half the card and
+      // carrying one hole; their union is the whole card minus the notches.
+      let mask: CSSProperties
+      let centers: { x: number; y: number }[]
+      if (vertical) {
+        const x = borderLeft + divider.offsetLeft + divider.offsetWidth / 2
+        mask = {
+          maskImage: `${hole(`${x}px 0`)}, ${hole(`${x}px 100%`)}`,
+          maskSize: "100% 51%, 100% 51%",
+          maskPosition: "top, bottom",
+        }
+        centers = [
+          { x, y: 0 },
+          { x, y: card.offsetHeight },
+        ]
+      } else {
+        const y = borderTop + divider.offsetTop + divider.offsetHeight / 2
+        mask = {
+          maskImage: `${hole(`0 ${y}px`)}, ${hole(`100% ${y}px`)}`,
+          maskSize: "51% 100%, 51% 100%",
+          maskPosition: "left, right",
+        }
+        centers = [
+          { x: 0, y },
+          { x: card.offsetWidth, y },
+        ]
+      }
+      mask = {
+        ...mask,
+        maskRepeat: "no-repeat",
+        WebkitMaskImage: mask.maskImage,
+        WebkitMaskSize: mask.maskSize,
+        WebkitMaskPosition: mask.maskPosition,
+        WebkitMaskRepeat: "no-repeat",
+      }
+
+      // Rings sit just outside each hole (content-box, border drawn outward),
+      // positioned in the card's padding-box coordinates. The part outside the
+      // card is clipped by the mask, leaving a half-ring that continues the
+      // card's own border. Style, width and colour are inherited from the card
+      // rather than measured, so a theme change restyles them immediately (a
+      // borderless card style leaves them invisible).
+      const rings: CSSProperties[] = centers.map(({ x, y }) => ({
+        left: x - borderLeft,
+        top: y - borderTop,
+        width: r * 2,
+        height: r * 2,
+        boxSizing: "content-box",
+        borderStyle: "inherit",
+        borderWidth: "inherit",
+        borderColor: "inherit",
+        transform: "translate(-50%, -50%)",
+      }))
+
+      setNotches({ mask, rings })
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(card)
+    for (const ref of dividerRefs)
+      if (ref.current) observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [])
+
+  return notches
 }
 
 const AttendeeTicket = ({
@@ -229,13 +349,40 @@ const AttendeeTicket = ({
     handleDelete(attendee)
   }
 
+  const cardRef = useRef<HTMLDivElement>(null)
+  const mobileDividerRef = useRef<HTMLDivElement>(null)
+  const desktopDividerRef = useRef<HTMLDivElement>(null)
+  const notches = useTicketNotches(cardRef, [
+    mobileDividerRef,
+    desktopDividerRef,
+  ])
+
   return (
     <div className="relative h-full w-full">
-      <div className="w-full overflow-hidden">
-        <div className="w-full rounded-3xl border border-border h-full lg:grid lg:grid-cols-[minmax(0,1fr)_2px_minmax(0,2fr)] bg-card">
+      {/* The mask clips the card's own box-shadow, so once notched the
+          theme's card shadow is redrawn here as a drop-shadow that follows
+          the cut-outs (see `.portal-ticket-shadow` in globals.css). */}
+      <div
+        className="portal-ticket-shadow w-full h-full"
+        data-notched={notches ? "" : undefined}
+      >
+        <div
+          ref={cardRef}
+          data-edgeos-part="card"
+          style={notches?.mask}
+          className="portal-theme-card relative w-full rounded-[var(--border-radius)] border border-border h-full lg:grid lg:grid-cols-[minmax(0,1fr)_2px_minmax(0,2fr)] bg-card"
+        >
+          {notches?.rings.map((ring, i) => (
+            <div
+              key={i}
+              aria-hidden
+              className="pointer-events-none absolute z-20 rounded-full"
+              style={ring}
+            />
+          ))}
           {/* Left panel - City & Attendee info */}
           <div className="relative flex flex-col p-6 overflow-hidden h-full min-h-[160px]">
-            <div className="absolute inset-0 z-0 overflow-hidden rounded-t-3xl lg:rounded-l-3xl lg:rounded-tr-none">
+            <div className="absolute inset-0 z-0 overflow-hidden rounded-t-[var(--border-radius)] lg:rounded-l-[var(--border-radius)] lg:rounded-tr-none">
               {city?.image_url && (
                 <Image
                   src={city.image_url}
@@ -284,17 +431,16 @@ const AttendeeTicket = ({
             </div>
           </div>
 
-          {/* Mobile horizontal divider with hole punches */}
-          <div className="lg:hidden border-b-2 border-dashed border-border w-full relative">
-            <div className="absolute -top-[23px] -left-[23px] w-[48px] h-[46px] bg-[#F5F5F7] rounded-full" />
-            <div className="absolute -top-[23px] -right-[23px] w-[48px] h-[46px] bg-[#F5F5F7] rounded-full" />
-          </div>
-
-          {/* Desktop vertical divider with hole punches */}
-          <div className="hidden lg:block border-r-2 border-dashed border-border self-stretch relative">
-            <div className="absolute -top-[23px] -left-[23px] w-[48px] h-[46px] bg-background rounded-full" />
-            <div className="absolute -bottom-[23px] -left-[23px] w-[48px] h-[46px] bg-background rounded-full" />
-          </div>
+          {/* Perforation: horizontal on mobile, vertical on desktop. The
+              notches at its ends are cut out by useTicketNotches. */}
+          <div
+            ref={mobileDividerRef}
+            className="lg:hidden border-b-2 border-dashed border-border w-full"
+          />
+          <div
+            ref={desktopDividerRef}
+            className="hidden lg:block border-r-2 border-dashed border-border self-stretch"
+          />
 
           {/* Right panel */}
           <div
@@ -315,7 +461,7 @@ const AttendeeTicket = ({
             )}
 
             {standardProducts.length === 0 && !hasPurchased ? (
-              <p className="text-sm font-medium text-neutral-500">
+              <p className="text-sm font-medium text-muted-foreground">
                 {t("passes.coming_soon")}
               </p>
             ) : !toggleProduct && !hasPurchased ? (
@@ -454,7 +600,7 @@ const AttendeeTicket = ({
                           )
                         })}
                       </div>
-                      <p className="text-sm font-medium text-neutral-500 text-right mt-2">
+                      <p className="text-sm font-medium text-muted-foreground text-right mt-2">
                         {t("passes.id_required")}
                       </p>
                     </CollapsibleContent>

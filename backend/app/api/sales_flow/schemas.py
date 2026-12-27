@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel, String
 
 from app.api.shared.enums import ApplicationLayout, InstallmentInterval
+from app.api.shared.theme_schemas import ValidatedTheme
 from app.services.restrictions.schemas import (
     assert_restriction_rule_allowed_for_type,
     parse_restriction_rule,
@@ -211,10 +212,7 @@ class SalesFlowBase(SQLModel):
         default=None, sa_column=Column(JSONB, nullable=True)
     )
 
-    # How this flow's checkout looks (sdd/sales-flows-rediseno). Copied from
-    # the popup when the flow is created, and read only from here after
-    # that. NULL means "no overrides", never "ask the popup" — that
-    # read-through is the shape this redesign removed everywhere else.
+    # Sparse overrides for the published tenant and popup themes.
     theme_config: dict | None = Field(
         default=None, sa_column=Column(JSONB, nullable=True)
     )
@@ -381,7 +379,7 @@ class SalesFlowCreate(BaseModel):
     abandoned_application_repeat_days: int | None = None
     abandoned_application_max_count: int | None = None
     restriction_rule: dict | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
 
     @field_validator("slug")
     @classmethod
@@ -480,7 +478,7 @@ class SalesFlowUpdate(BaseModel):
     abandoned_application_repeat_days: int | None = None
     abandoned_application_max_count: int | None = None
     restriction_rule: dict | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
 
     @field_validator("slug")
     @classmethod
@@ -578,7 +576,18 @@ def parse_portal_theme_config(
     """Validate and narrow persisted JSON before exposing it to the Portal."""
     if value is None:
         return None
-    return _PORTAL_THEME_CONFIG_ADAPTER.validate_python(value)
+    # A sparse override may explicitly clear a group or a single token.
+    # The narrow listing only includes concrete values.
+    cleaned = {
+        key: (
+            {k: v for k, v in item.items() if v is not None}
+            if isinstance(item, dict)
+            else item
+        )
+        for key, item in value.items()
+        if item is not None
+    }
+    return _PORTAL_THEME_CONFIG_ADAPTER.validate_python(cleaned)
 
 
 class SalesFlowPortalPublic(BaseModel):

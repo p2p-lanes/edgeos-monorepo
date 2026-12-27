@@ -12,7 +12,7 @@ from sqlmodel import Session
 
 from app.api.popup.models import Popups
 from app.api.popup.schemas import PopupStatus
-from app.api.popup.status import is_popup_ended
+from app.api.popup.status import is_popup_ended, is_popup_unpublished
 from app.core.security import TokenPayload, get_token_payload
 
 # Convenience annotation so portal routes can receive the resolved token
@@ -31,6 +31,22 @@ def ensure_popup_writable(popup: Popups | None) -> None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This popup has ended and is read-only.",
+        )
+
+
+def ensure_popup_events_writable(popup: Popups | None) -> None:
+    """Reject portal changes to the events of ended or unpublished popups.
+
+    Wider than ``ensure_popup_writable``: a draft or archived popup is not
+    offered in the portal, so nobody can create, change or RSVP to its events
+    there, even when it already holds events (for example past ones loaded by
+    an organizer). Backoffice endpoints stay writable.
+    """
+    ensure_popup_writable(popup)
+    if popup is not None and is_popup_unpublished(popup):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This popup is not published.",
         )
 
 
@@ -131,6 +147,17 @@ def get_popup_or_404(db: Session, popup_id: uuid.UUID) -> Popups:
     """
     popup = db.get(Popups, popup_id)
     if popup is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Popup not found",
+        )
+    return popup
+
+
+def get_published_popup_or_404(db: Session, popup_id: uuid.UUID) -> Popups:
+    """``get_popup_or_404``, answering 404 for draft and archived popups too."""
+    popup = get_popup_or_404(db, popup_id)
+    if is_popup_unpublished(popup):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Popup not found",

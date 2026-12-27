@@ -107,7 +107,7 @@ def _sidebar_config(*links: dict) -> dict:
     ],
 )
 def test_sidebar_links_validate_on_create_and_update(changes: dict) -> None:
-    link = {"id": "housing", "label": "Housing", "url": "https://example.com"}
+    link = {"id": "venue", "label": "Venue", "url": "https://example.com"}
     config = _sidebar_config(link | changes)
 
     with pytest.raises(ValidationError):
@@ -138,9 +138,9 @@ def test_sidebar_config_is_admin_only(
     popup_id = popup.json()["id"]
     config = _sidebar_config(
         {
-            "id": "housing",
-            "label": "Housing",
-            "url": "https://housing.example.com/?popup=test#listings",
+            "id": "home",
+            "label": "Homepage",
+            "url": "https://www.example.com/?popup=test#events",
             "icon": "house",
         },
         {"id": "venue", "label": "Venue", "url": "https://example.com"},
@@ -186,7 +186,7 @@ def test_sidebar_config_is_admin_only(
     assert reload_response.status_code == 200, reload_response.text
     assert reload_response.json()["sidebar_config"] == config
 
-    human = Humans(tenant_id=tenant_a.id, email=f"{uuid.uuid4().hex}@test.com")
+    human = Humans(tenant_id=tenant_a.id, email=f"{uuid.uuid4().hex}@example.com")
     db.add(human)
     db.commit()
     portal_response = client.get(

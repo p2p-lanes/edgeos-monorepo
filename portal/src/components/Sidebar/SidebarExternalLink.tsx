@@ -44,7 +44,6 @@ export const isRenderableSidebarLink = (
   link != null &&
   typeof link.id === "string" &&
   typeof link.label === "string" &&
-  link.label.trim() !== "" &&
   typeof link.url === "string" &&
   isSafeHttpsUrl(link.url)
 
@@ -52,21 +51,24 @@ const SidebarExternalLink: React.FC<{ link: SidebarExternalLinkConfig }> = ({
   link,
 }) => {
   const { setOpenMobile } = useSidebar()
+  const label = link.label.trim() || link.url
   const Icon =
     link.icon && Object.hasOwn(ICONS, link.icon) ? ICONS[link.icon] : Link
 
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild tooltip={link.label}>
+      <SidebarMenuButton asChild tooltip={label} className="py-5">
         <a
+          data-edgeos-part="nav-item"
+          aria-label={`${label} (opens in a new tab)`}
           href={link.url}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => setOpenMobile(false)}
         >
-          <Icon aria-hidden="true" />
-          <span className="truncate">
-            {link.label}
+          <Icon aria-hidden="true" className="mr-2 size-4" />
+          <span className="truncate group-data-[collapsible=icon]:hidden">
+            {label}
             <span className="sr-only"> (opens in a new tab)</span>
           </span>
           <ArrowUpRight

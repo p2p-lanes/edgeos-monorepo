@@ -59,8 +59,8 @@ from app.api.event_venue.schemas import VenueBookingMode
 from app.api.popup.guards import (
     CallerToken,
     ensure_api_key_popup,
-    ensure_popup_writable,
-    get_popup_or_404,
+    ensure_popup_events_writable,
+    get_published_popup_or_404,
     resolve_api_key_popup_filter,
 )
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
@@ -94,6 +94,7 @@ from app.services.event_itip import (
 from app.services.event_itip import (
     gather_event_recipients as _gather_event_recipients,
 )
+from app.services.event_itip import is_event_over
 from app.services.event_itip import send_event_itip as _send_event_itip
 from app.utils.calendar_date import end_of_day, start_of_day
 from app.utils.email import email_in
@@ -988,18 +989,13 @@ def list_public_calendar(
 
     from app.api.event_settings.crud import event_settings_crud
     from app.api.popup.crud import popups_crud
-    from app.api.popup.schemas import PopupStatus
     from app.api.popup.status import is_popup_ended
     from app.api.track.models import Tracks
+    from app.services.calendar_access import is_calendar_public
 
     popup = popups_crud.get_by_slug(db, popup_slug)
-    # Draft and archived popups stay hidden; a date-ended active popup is
-    # still active underneath, so it keeps its public calendar in recap mode.
-    if (
-        not popup
-        or popup.tenant_id != tenant.id
-        or popup.status not in {PopupStatus.active, PopupStatus.ended}
-    ):
+    # Active and ended popups whose organizer left the calendar open to anyone.
+    if not popup or popup.tenant_id != tenant.id or not is_calendar_public(popup):
         # Opaque 404 — never confirm sibling-tenant popups exist.
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Popup not found"
@@ -1145,19 +1141,25 @@ def get_public_event_share_meta(
 
     Tenant is resolved from Origin/Referer (or ``X-Tenant-Id`` as last resort).
     Only ``published`` events with ``public`` or ``unlisted`` visibility that
-    belong to the resolved tenant are returned; everything else (draft,
-    private, sibling-tenant) gets an opaque 404 so the route can't be used to
+    belong to the resolved tenant and to a popup with a public calendar are
+    returned; everything else (draft, private, unpublished popup, calendar
+    not public, sibling-tenant) gets an opaque 404 so the route can't be used to
     probe for events.
     """
     from app.api.event_settings.crud import event_settings_crud
+    from app.api.popup.crud import popups_crud
+    from app.services.calendar_access import is_calendar_public
 
     event = crud.events_crud.get(db, event_id)
+    popup = popups_crud.get(db, event.popup_id) if event else None
     allowed = {EventVisibility.PUBLIC, EventVisibility.UNLISTED}
     if (
         not event
         or event.tenant_id != tenant.id
         or event.status != EventStatus.PUBLISHED
         or event.visibility not in allowed
+        or popup is None
+        or not is_calendar_public(popup)
     ):
         # Opaque 404 — never confirm a draft/private/sibling-tenant event exists.
         raise HTTPException(
@@ -1209,10 +1211,11 @@ def public_calendar_ics(
     """
     from app.api.popup.crud import popups_crud
     from app.api.popup.status import is_popup_open
+    from app.services.calendar_access import is_calendar_public
 
     popup = popups_crud.get(db, popup_id)
     # Active and not past its last day, like the stored status used to say.
-    if not popup or not is_popup_open(popup):
+    if not popup or not is_popup_open(popup) or not is_calendar_public(popup):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Popup not found"
         )
@@ -1984,7 +1987,7 @@ def detach_occurrence(
         # ``{child.id}@edgeos`` because we strip per-recipient
         # ``occurrence_start`` (the child is standalone, no RECURRENCE-ID).
         child_recipients = [{**r, "occurrence_start": None} for r in master_recipients]
-        if child_recipients:
+        if child_recipients and not is_event_over(child):
             run_async(_send_event_itip, db, child, child_recipients, method="REQUEST")
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning(
@@ -2210,11 +2213,21 @@ def check_availability_portal(
         db, current_human.id, venue.popup_id
     )
 
-    # Build invitee sets for invitation-based PRIVATE events (group_id IS NULL).
+    from app.api.popup.guards import get_popup_or_404
+    from app.api.popup.status import is_popup_unpublished
+    from app.services.calendar_access import open_calendar_ids
+
+    popup = get_popup_or_404(db, venue.popup_id)
+    popup_unpublished = is_popup_unpublished(popup)
+    calendar_closed = not open_calendar_ids(db, [popup], current_human.id)
+
+    # Build invitee sets for invitation-based PRIVATE events (group_id IS NULL),
+    # or for every event when only an invitation can open one.
     private_invitation_event_ids = [
         ev.id
         for ev in conflict_events
-        if ev.visibility == EventVisibility.PRIVATE and ev.group_id is None
+        if calendar_closed
+        or (ev.visibility == EventVisibility.PRIVATE and ev.group_id is None)
     ]
     invited_map: dict[uuid.UUID, set[uuid.UUID]] = {}
     if private_invitation_event_ids:
@@ -2245,6 +2258,8 @@ def check_availability_portal(
             is_admin_in_popup=False,
             mode="availability",
             invitee_ids=invited_map.get(ev.id, set()),
+            popup_unpublished=popup_unpublished,
+            calendar_closed=calendar_closed,
         )
         if result is None:
             # listing-mode None: should not happen in availability mode, but guard
@@ -2954,7 +2969,7 @@ def bulk_invite_portal(
     ensure_api_key_popup(token_payload, event.popup_id)
     from app.api.popup.crud import popups_crud
 
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_events_writable(popups_crud.get(db, event.popup_id))
     # Groups-rework: mutual exclusion (T-gr-036). Group-scoped PRIVATE events
     # use group membership; explicit invitations are not allowed.
     if event.group_id is not None:
@@ -2994,7 +3009,7 @@ def delete_portal_invitation(
     ensure_api_key_popup(token_payload, event.popup_id)
     from app.api.popup.crud import popups_crud
 
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_events_writable(popups_crud.get(db, event.popup_id))
     inv = crud.invitations_crud.get(db, invitation_id)
     if not inv or inv.event_id != event_id:
         raise HTTPException(status_code=404, detail="Invitation not found")
@@ -3058,6 +3073,9 @@ def _portal_visibility_filter(
     """Apply visibility rules to a portal event list.
 
     Rules:
+    - unpublished popup (draft / archived): only managers see its events.
+    - calendar not open to the human (``calendar_access``): only managers and
+      humans invited to the event by name see it.
     - non-published (draft / pending_approval): only managers (owner / host /
       collaborators) see them in listings, whatever their stored visibility.
       This keeps a pending event out of the public feed while preserving the
@@ -3081,7 +3099,23 @@ def _portal_visibility_filter(
 
     from app.api.event.models import EventInvitations
     from app.api.group.crud import groups_crud
+    from app.api.popup.models import Popups
+    from app.api.popup.status import is_popup_unpublished
+    from app.services.calendar_access import open_calendar_ids
     from app.services.event_visibility import project_event_for
+
+    popup_ids = {e.popup_id for e in events}
+    popups = (
+        db.exec(select(Popups).where(Popups.id.in_(popup_ids))).all()
+        if popup_ids
+        else []
+    )
+    unpublished_popup_ids = {p.id for p in popups if is_popup_unpublished(p)}
+    closed_calendar_ids = (
+        {p.id for p in popups}
+        - unpublished_popup_ids
+        - open_calendar_ids(db, popups, human_id)
+    )
 
     # Pre-compute viewer's group membership once per request (one query).
     # If popup_id is not known (legacy callers), fall back to empty set — safe
@@ -3090,18 +3124,21 @@ def _portal_visibility_filter(
     if popup_id is not None:
         viewer_group_ids = groups_crud.get_human_group_ids(db, human_id, popup_id)
 
-    # Build invitee map for invitation-based PRIVATE events (group_id IS NULL).
+    # Build invitee map for invitation-based PRIVATE events (group_id IS NULL)
+    # and for events only an invitation can open (calendar closed to them).
     private_invitation_event_ids = [
         e.id
         for e in events
-        if e.visibility == EventVisibility.PRIVATE and e.group_id is None
+        if e.popup_id in closed_calendar_ids
+        or (e.visibility == EventVisibility.PRIVATE and e.group_id is None)
     ]
     invited_map: dict[uuid.UUID, set[uuid.UUID]] = {}
     if private_invitation_event_ids:
         invs = list(
             db.exec(
                 select(EventInvitations).where(
-                    EventInvitations.event_id.in_(private_invitation_event_ids)
+                    EventInvitations.event_id.in_(private_invitation_event_ids),
+                    EventInvitations.human_id == human_id,
                 )
             ).all()
         )
@@ -3117,10 +3154,18 @@ def _portal_visibility_filter(
     visible = []
     for e in events:
         manages = _human_id_manages_event(e, human_id)
+        if e.popup_id in unpublished_popup_ids:
+            if manages:
+                visible.append(e)
+            continue
         # Draft / pending_approval events are never listed to non-managers,
         # regardless of their stored visibility.
         if e.status != EventStatus.PUBLISHED:
             if manages:
+                visible.append(e)
+            continue
+        if e.popup_id in closed_calendar_ids:
+            if manages or human_id in invited_map.get(e.id, set()):
                 visible.append(e)
             continue
         if e.visibility == EventVisibility.PUBLIC:
@@ -3346,15 +3391,30 @@ def list_portal_events(
     )
 
 
+def _calendar_fully_visible_or_404(
+    db, popup_id: uuid.UUID, human_id: uuid.UUID
+) -> bool:
+    """404 without any view of the calendar; False when it is only partial.
+
+    Aggregates over the whole popup have nothing to say to someone who can
+    only see a few of its events.
+    """
+    from app.services.calendar_access import CalendarView, calendar_view_or_404
+
+    popup = get_published_popup_or_404(db, popup_id)
+    return calendar_view_or_404(db, popup, human_id) == CalendarView.full
+
+
 @router.get("/portal/popup-tags/{popup_id}", response_model=list[str])
 def list_portal_popup_tags(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
 ) -> list[str]:
     """Distinct event tags for the popup — used by the portal events
     toolbar to populate the tag filter."""
-    get_popup_or_404(db, popup_id)
+    if not _calendar_fully_visible_or_404(db, popup_id, current_human.id):
+        return []
     return crud.events_crud.list_distinct_tags(
         db, popup_id=popup_id, only_published_public=False
     )
@@ -3400,7 +3460,7 @@ def portal_hidden_events_count(
 @router.get("/portal/events/track-counts", response_model=list[TrackEventCount])
 def list_portal_track_event_counts(
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
     popup_id: uuid.UUID,
 ) -> list[TrackEventCount]:
@@ -3411,6 +3471,8 @@ def list_portal_track_event_counts(
     client (which also capped at the page limit).
     """
     ensure_api_key_popup(token_payload, popup_id)
+    if not _calendar_fully_visible_or_404(db, popup_id, current_human.id):
+        return []
     counts = crud.events_crud.count_published_events_by_track(db, popup_id=popup_id)
     return [
         TrackEventCount(track_id=track_id, event_count=count)
@@ -3421,7 +3483,7 @@ def list_portal_track_event_counts(
 @router.get("/portal/events/venue-counts", response_model=list[VenueEventCount])
 def list_portal_venue_event_counts(
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
     popup_id: uuid.UUID,
 ) -> list[VenueEventCount]:
@@ -3432,6 +3494,8 @@ def list_portal_venue_event_counts(
     (which also capped at the page limit).
     """
     ensure_api_key_popup(token_payload, popup_id)
+    if not _calendar_fully_visible_or_404(db, popup_id, current_human.id):
+        return []
     rows = crud.events_crud.count_published_events_by_venue(db, popup_id=popup_id)
     return [
         VenueEventCount(venue_id=venue_id, venue_title=venue_title, event_count=count)
@@ -3619,6 +3683,9 @@ def detach_portal_occurrence(
         raise HTTPException(
             status_code=403, detail="Only the event owner or host can edit"
         )
+    from app.api.popup.crud import popups_crud
+
+    ensure_popup_events_writable(popups_crud.get(db, master.popup_id))
     if not master.rrule:
         raise HTTPException(status_code=400, detail="Event is not a recurring series")
 
@@ -3841,7 +3908,14 @@ def create_portal_event(
     from app.api.popup.crud import popups_crud
 
     popup = popups_crud.get(db, event_in.popup_id)
-    ensure_popup_writable(popup)
+    ensure_popup_events_writable(popup)
+    if popup is not None and not _calendar_fully_visible_or_404(
+        db, popup.id, current_human.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Event creation is disabled for this popup",
+        )
     _check_event_within_popup_window(
         popup,
         start_time=event_in.start_time,
@@ -4004,7 +4078,7 @@ def update_portal_event(
     from app.api.popup.crud import popups_crud
 
     popup = popups_crud.get(db, event.popup_id)
-    ensure_popup_writable(popup)
+    ensure_popup_events_writable(popup)
 
     audit_before = build_event_snapshot(db, event)
 
@@ -4202,7 +4276,7 @@ def cancel_portal_event(
         )
     from app.api.popup.crud import popups_crud
 
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_events_writable(popups_crud.get(db, event.popup_id))
     if event.status == EventStatus.CANCELLED:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -4253,7 +4327,7 @@ def delete_portal_event(
         )
     from app.api.popup.crud import popups_crud
 
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_events_writable(popups_crud.get(db, event.popup_id))
 
     # Send CANCEL to every attendee *before* we drop the row so they get a
     # clean tombstone in their calendar. A cancelled event already sent it.
@@ -4387,7 +4461,7 @@ def update_portal_event_attendance_mode(
         )
     from app.api.popup.crud import popups_crud
 
-    ensure_popup_writable(popups_crud.get(db, event.popup_id))
+    ensure_popup_events_writable(popups_crud.get(db, event.popup_id))
     return _with_collaborators(
         db,
         _apply_attendance_mode(

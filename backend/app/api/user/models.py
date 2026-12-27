@@ -14,10 +14,12 @@ if TYPE_CHECKING:
 
 class Users(UserBase, table=True):
     __table_args__ = (
+        # A backoffice email belongs to one active user across ALL tenants, so
+        # login always resolves to a single account. Soft-deleted users do not
+        # block reusing their email.
         Index(
-            "uq_user_lower_email_tenant_id_active",
+            "uq_user_lower_email_active",
             text("lower(email)"),
-            "tenant_id",
             unique=True,
             postgresql_where=text("deleted = false"),
         ),

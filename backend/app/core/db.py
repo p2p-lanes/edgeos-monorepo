@@ -75,11 +75,10 @@ def _seed_users(session: Session, seed_data: dict, tenant_id) -> None:
     from app.models import Users
 
     for user_key, user_data in seed_data["users"].items():
+        # Backoffice emails are unique across tenants: an existing user with
+        # this email (in any tenant, deleted or not) is never duplicated.
         existing_user = session.exec(
-            select(Users).where(
-                email_equals(Users.email, user_data["email"]),
-                Users.tenant_id == tenant_id,
-            )
+            select(Users).where(email_equals(Users.email, user_data["email"]))
         ).first()
         if not existing_user:
             new_user = Users(

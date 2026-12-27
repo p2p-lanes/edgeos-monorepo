@@ -27,6 +27,9 @@ interface ScrollyCheckoutFlowProps {
   onPaymentComplete?: () => void
   onBack?: () => void
   navExtraContent?: ReactNode
+  /** Rendered at the nav's leading edge (the standalone checkout's way back
+   *  to the portal). Omitted everywhere else. */
+  navStartContent?: ReactNode
   /** Tenant logo shown on the left side of the checkout nav. Usually
    *  `popup.icon_url` with a tenant fallback. */
   brandLogoUrl?: string | null
@@ -38,6 +41,7 @@ function ScrollyCheckoutFlowInner({
   onPaymentComplete,
   onBack,
   navExtraContent,
+  navStartContent,
   brandLogoUrl,
   brandLabel,
 }: ScrollyCheckoutFlowProps) {
@@ -184,6 +188,15 @@ function ScrollyCheckoutFlowInner({
     [allSections],
   )
 
+  // The empty Confirm step's "Pick passes" CTA: back to the first product
+  // step (the first section that isn't buyer/confirm).
+  const scrollToFirstProductSection = useCallback(() => {
+    const idx = allSections.findIndex(
+      (s) => s.stepType !== "buyer" && s.stepType !== "confirm",
+    )
+    scrollToIndexRef.current?.(idx >= 0 ? idx : 0)
+  }, [allSections])
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: isInitialLoading must trigger a re-run when sections mount in the DOM, even though it's not read inside.
   useEffect(() => {
     const findScrollContainer = (): HTMLElement | null => {
@@ -226,6 +239,7 @@ function ScrollyCheckoutFlowInner({
     const sectionsSnapshot = allSections
 
     const prevSnapType = mainEl.style.scrollSnapType
+    const prevScrollBehavior = mainEl.style.scrollBehavior
     // `mandatory`: every section has min-height equal to the scrollport, so
     // a scroll can never rest straddling two sections — it always settles
     // aligned to a section top. Sections TALLER than the scrollport
@@ -295,11 +309,20 @@ function ScrollyCheckoutFlowInner({
     // "tap stops working, nudge unsticks it" report). A loop we own retargets
     // instantly on every tap and always settles on the latest destination.
     let scrollRafId: number | null = null
+    let snapSuspended = false
+    const restoreScrollSnap = () => {
+      if (snapSuspended) {
+        mainEl.style.scrollSnapType = "y mandatory"
+        mainEl.style.scrollBehavior = prevScrollBehavior
+        snapSuspended = false
+      }
+    }
     const cancelScrollAnim = () => {
       if (scrollRafId !== null) {
         window.cancelAnimationFrame(scrollRafId)
         scrollRafId = null
       }
+      restoreScrollSnap()
     }
     const animateScrollTo = (top: number, onDone: () => void) => {
       cancelScrollAnim()
@@ -315,18 +338,30 @@ function ScrollyCheckoutFlowInner({
         onDone()
         return
       }
-      // Duration scales with distance but is clamped so even a full-page
-      // jump stays snappy (≤600ms).
-      const duration = Math.min(600, Math.max(240, Math.abs(dist) * 0.4))
+      // Suspend mandatory scroll-snap (and any CSS smooth-scroll) for the
+      // duration of the rAF glide: per CSS Scroll Snap, writing `scrollTop`
+      // while `scroll-snap-type: y mandatory` is active immediately re-snaps
+      // to the nearest section, turning the glide into an abrupt teleport
+      // instead of a visible scroll-down (which teaches mobile users they can
+      // scroll back up to previous sections).
+      mainEl.style.scrollSnapType = "none"
+      mainEl.style.scrollBehavior = "auto"
+      snapSuspended = true
+      // Duration scales with distance and is clamped so the glide stays brisk
+      // yet clearly visible (340–600ms).
+      const duration = Math.min(600, Math.max(340, Math.abs(dist) * 0.45))
       const startTime = performance.now()
-      const easeOutCubic = (p: number) => 1 - (1 - p) ** 3
+      const easeInOutCubic = (p: number) =>
+        p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2
       const step = (now: number) => {
         const p = Math.min(1, (now - startTime) / duration)
-        mainEl.scrollTop = start + dist * easeOutCubic(p)
+        mainEl.scrollTop = start + dist * easeInOutCubic(p)
         if (p < 1) {
           scrollRafId = window.requestAnimationFrame(step)
         } else {
           scrollRafId = null
+          mainEl.scrollTop = dest
+          restoreScrollSnap()
           onDone()
         }
       }
@@ -416,10 +451,12 @@ function ScrollyCheckoutFlowInner({
     }
 
     return () => {
+      cancelScrollAnim()
       mainEl.style.removeProperty("--snap-section-h")
       mainEl.style.removeProperty("--snap-nav-h")
       mainEl.style.removeProperty("--snap-scrollbar-w")
       mainEl.style.scrollSnapType = prevSnapType
+      mainEl.style.scrollBehavior = prevScrollBehavior
       for (const el of sectionEls) {
         el.style.scrollSnapAlign = ""
         el.style.scrollSnapStop = ""
@@ -427,7 +464,6 @@ function ScrollyCheckoutFlowInner({
       observer.disconnect()
       ro.disconnect()
       navRo.disconnect()
-      cancelScrollAnim()
       mainEl.removeEventListener("touchstart", onUserScrollIntent)
       mainEl.removeEventListener("wheel", onUserScrollIntent)
       releaseScrollTarget()
@@ -445,7 +481,8 @@ function ScrollyCheckoutFlowInner({
     const isFirstSection = index === 0
 
     if (stepType === "buyer") return <OpenCheckoutBuyerStep />
-    if (stepType === "confirm") return <ConfirmStep />
+    if (stepType === "confirm")
+      return <ConfirmStep onGoToTickets={scrollToFirstProductSection} />
 
     if (stepType === "passes" || stepType === "tickets") {
       if (shouldUseDynamicStep(config ?? undefined)) {
@@ -500,6 +537,7 @@ function ScrollyCheckoutFlowInner({
           if (idx >= 0) scrollToIndexRef.current?.(idx)
         }}
         extraContent={navExtraContent}
+        startContent={navStartContent}
         brandLogoUrl={brandLogoUrl}
         brandLabel={brandLabel}
       />
@@ -536,7 +574,7 @@ function ScrollyCheckoutFlowInner({
                 title={config?.title ?? section.label}
                 subtitle={config?.description ?? undefined}
                 variant="snap"
-                watermark={config?.watermark ?? section.label}
+                watermark={config?.watermark ?? undefined}
                 watermarkStyle={watermarkStyle}
                 showTitle={config?.show_title ?? true}
                 showWatermark={config?.show_watermark ?? true}

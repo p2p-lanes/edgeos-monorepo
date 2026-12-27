@@ -2,6 +2,7 @@
 
 import {
   AlertCircle,
+  ArrowLeft,
   BedDouble,
   CloudRain,
   HandCoins,
@@ -23,7 +24,14 @@ import { useCityProvider } from "@/providers/cityProvider"
 import { formatCheckoutDate, formatCurrency } from "@/types/checkout"
 import InsuranceCard from "../InsuranceCard"
 
-export default function ConfirmStep() {
+export default function ConfirmStep({
+  onGoToTickets,
+}: {
+  /** The flow's own jump back to its first product step. Without it the
+   *  empty state keeps its message alone rather than a button that does
+   *  nothing. */
+  onGoToTickets?: () => void
+} = {}) {
   const { t } = useTranslation()
   const {
     cart,
@@ -168,16 +176,37 @@ export default function ConfirmStep() {
       : null
 
   if (!hasCartItems) {
-    // Header copy ("Nothing to review yet" / "Head back and pick some passes…")
-    // already tells the user what to do — keep the body to a quiet icon so the
-    // message isn't doubled up.
+    // The step header keeps the step's configured title and description, so
+    // the empty state says itself what to do: an icon alone read as a
+    // broken step.
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
+      <div
+        data-confirm-empty=""
+        className="flex flex-col items-center justify-center gap-3 py-12 text-center"
+      >
         <ShoppingBag
           className="w-12 h-12 text-checkout-subtitle"
           aria-hidden="true"
         />
-        <span className="sr-only">{t("checkout.cart.empty_title")}</span>
+        <p className="text-base font-semibold text-checkout-title">
+          {t("checkout.steps.confirm_empty_title")}
+        </p>
+        <p className="max-w-sm text-sm text-checkout-subtitle">
+          {t("checkout.steps.confirm_empty_subtitle")}
+        </p>
+        {onGoToTickets && (
+          // Outlined in the checkout's own ink: a secondary way back, so it
+          // must not compete with the pay button the step leads to.
+          <button
+            type="button"
+            data-edgeos-part="confirm-empty-cta"
+            onClick={onGoToTickets}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-checkout-title/30 px-4 py-2 text-sm font-medium text-checkout-title transition-colors hover:border-checkout-title/60 hover:bg-checkout-title/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            {t("checkout.steps.confirm_empty_cta")}
+          </button>
+        )}
       </div>
     )
   }
@@ -216,7 +245,10 @@ export default function ConfirmStep() {
         />
       )}
 
-      <div className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden">
+      <div
+        data-edgeos-part="checkout-card"
+        className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden"
+      >
         {/* Passes Section */}
         {cart.passes.length > 0 && (
           <div className="px-5 py-4">

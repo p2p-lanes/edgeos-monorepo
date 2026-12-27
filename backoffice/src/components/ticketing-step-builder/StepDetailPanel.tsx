@@ -448,6 +448,7 @@ function StepDetailContent({
           <StepDisplaySettings
             stepType={step.step_type}
             template={template}
+            title={title}
             description={description}
             onDescriptionChange={setDescription}
             watermark={watermark}

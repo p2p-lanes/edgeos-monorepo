@@ -5,7 +5,9 @@ import type { PopupPublic } from "@/client"
 import { CheckoutBackgroundImage } from "@/components/CheckoutBackgroundImage"
 import { CheckoutBackgroundVideo } from "@/components/CheckoutBackgroundVideo"
 import { SidebarProvider } from "@/components/Sidebar/SidebarComponents"
+import { ThemeBackgroundLayer } from "@/components/ThemeBackgroundLayer"
 import { getCheckoutBackground } from "@/lib/background-image"
+import { useResolvedTheme } from "@/providers/themeProvider"
 
 /** Page chrome around the checkout: the popup's configured background and the
  *  collapsed sidebar the flow renders inside. Shared by the buyer-facing page
@@ -22,6 +24,9 @@ export function CheckoutShell({
   children: ReactNode
 }) {
   const background = getCheckoutBackground(popup, "checkout")
+  // The theme's checkout surface (`backgrounds.checkout`) sits under the
+  // popup's own checkout media, so an explicit popup image still wins.
+  const themeBackground = useResolvedTheme().backgrounds?.checkout
 
   return (
     <SidebarProvider
@@ -34,8 +39,15 @@ export function CheckoutShell({
         } as React.CSSProperties
       }
     >
-      <main className="relative isolate h-[calc(100svh_-_var(--checkout-chrome-top,0px))] overflow-y-auto bg-background no-scrollbar">
+      <main
+        data-edgeos-part="checkout-page"
+        className="relative isolate h-[calc(100svh_-_var(--checkout-chrome-top,0px))] overflow-y-auto bg-background no-scrollbar"
+      >
         <div className="relative min-h-full">
+          <ThemeBackgroundLayer
+            background={themeBackground}
+            className="sticky inset-auto top-0 -z-10 -mb-[calc(100svh_-_var(--checkout-chrome-top,0px))] h-[calc(100svh_-_var(--checkout-chrome-top,0px))] w-full"
+          />
           {background.type === "image" && (
             <CheckoutBackgroundImage url={background.url} position="absolute" />
           )}

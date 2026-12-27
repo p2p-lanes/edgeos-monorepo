@@ -51,7 +51,7 @@ describe("buildGoogleFontsUrl", () => {
     const url = buildGoogleFontsUrl(["Playfair Display"])
 
     expect(url).toBe(
-      "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap",
+      "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800&display=swap",
     )
   })
 

@@ -26,6 +26,7 @@ from app.api.shared.enums import (
     SimpleFiSuccessBehavior,
     derive_checkout_mode,
 )
+from app.api.shared.theme_schemas import ValidatedTheme
 from app.core.config import settings
 from app.utils.calendar_date import CalendarDate
 from app.utils.utils import slugify
@@ -320,6 +321,16 @@ class PopupStatus(StrEnum):
     ended = "ended"
 
 
+class CalendarAccess(StrEnum):
+    """Who can open the popup's event calendar (``app.services.calendar_access``)."""
+
+    public = "public"
+    signed_in = "signed_in"
+    accepted = "accepted"
+    ticket = "ticket"
+    closed = "closed"
+
+
 class PopupBase(SQLModel):
     name: str = Field(index=True)
     tagline: str | None = None
@@ -468,9 +479,9 @@ class PopupBase(SQLModel):
         default=ApplicationLayout.single_page,
         sa_column=Column(String, nullable=False, server_default="single_page"),
     )
-    events_enabled: bool = Field(
-        default=True,
-        sa_column=Column(Boolean, nullable=False, server_default="true"),
+    calendar_access: CalendarAccess = Field(
+        default=CalendarAccess.public,
+        sa_column=Column(String, nullable=False, server_default="public"),
     )
     self_check_in_enabled: bool = Field(
         default=False,
@@ -500,6 +511,13 @@ class PopupBase(SQLModel):
     def validate_directory_fields_config(cls, value: list[dict]) -> list[dict]:
         return _validate_directory_fields(value) or []
 
+    # The ticket records of this gathering are missing or only partly loaded
+    # (e.g. it was imported), so having no ticket on record does not mean the
+    # person did not go. Profile stats then count accepted applications too.
+    tickets_incomplete: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
     # Badges in this popup: peer giving in the directory, check-ins counting
     # toward badge rules, policies and admin awards tied to it, and the badge
     # section of the portal profile while this popup is the one open.
@@ -610,7 +628,7 @@ class PopupCreate(SQLModel):
     currency: str = Field(default="USD", max_length=3)
     requires_application_fee: bool = False
     application_fee_amount: Decimal | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
     sidebar_config: PopupSidebarConfig | None = None
     favicon_url: str | None = None
     default_language: str = "en"
@@ -622,7 +640,7 @@ class PopupCreate(SQLModel):
     contribution_label: str | None = None
     contribution_description: str | None = None
     application_layout: ApplicationLayout = ApplicationLayout.single_page
-    events_enabled: bool = True
+    calendar_access: CalendarAccess = CalendarAccess.public
     self_check_in_enabled: bool = False
     show_attendee_directory: bool = False
     badges_enabled: bool = False
@@ -753,7 +771,7 @@ class PopupUpdate(SQLModel):
     currency: str | None = Field(default=None, max_length=3)
     requires_application_fee: bool | None = None
     application_fee_amount: Decimal | None = None
-    theme_config: dict | None = None
+    theme_config: ValidatedTheme = None
     sidebar_config: PopupSidebarConfig | None = None
     favicon_url: str | None = None
     default_language: str | None = None
@@ -765,7 +783,7 @@ class PopupUpdate(SQLModel):
     contribution_label: str | None = None
     contribution_description: str | None = None
     application_layout: ApplicationLayout | None = None
-    events_enabled: bool | None = None
+    calendar_access: CalendarAccess | None = None
     self_check_in_enabled: bool | None = None
     show_attendee_directory: bool | None = None
     directory_fields: list[dict] | None = None
@@ -777,6 +795,7 @@ class PopupUpdate(SQLModel):
     ) -> list[dict] | None:
         return _validate_directory_fields(value)
 
+    tickets_incomplete: bool | None = None
     badges_enabled: bool | None = None
     edit_passes_enabled: bool | None = None
     installments_enabled: bool | None = None
@@ -913,6 +932,7 @@ class PopupPublic(SQLModel):
     # stored. The defaults match what a popup with no doors used to imply.
     takes_applications: bool = True
     sells_directly: bool = False
+    visible_in_portal: bool = True
     start_date: date | None = None
     end_date: date | None = None
     # Read-only: the IANA timezone the gathering's calendar days are read in
@@ -946,6 +966,9 @@ class PopupPublic(SQLModel):
     contribution_label: str | None = None
     contribution_description: str | None = None
     application_layout: ApplicationLayout = ApplicationLayout.single_page
+    calendar_access: CalendarAccess = CalendarAccess.public
+    # Read-only: whether the caller has anything to see in the calendar, so the
+    # portal knows when to offer it. Stamped per caller by the popup endpoints.
     events_enabled: bool = True
     accommodation_min_stay: int = 1
     show_attendee_directory: bool = False

@@ -21,7 +21,7 @@ roles: operator
 **Edit:** Click the gathering in the list. The tabs are:
 - "General": status, dates, "Application Review", "Reviewers".
 - "Commerce": currency, "Payment Pricing" adjustments, "Integrations" (the SimpleFi API key), "Invoice Settings".
-- "Features": portal visibility, self check-in, directory, badges, events module, pass editing.
+- "Features": portal visibility, self check-in, directory, badges, who can see the event calendar, pass editing.
 - "Branding": images and links.
 - "Portal sidebar": admin only. Reorder sections and menu options, or add a section with external links. Each link needs a name (up to 80 characters) and a full `https://` URL, and can have an icon (House, Calendar, Map pin, Link). Use the arrows to reorder links within a section. Links show wherever the portal menu shows and open in a new tab. Saved with "Save Changes".
 - "Home page": custom portal home, third-party apps.

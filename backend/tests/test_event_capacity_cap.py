@@ -26,6 +26,7 @@ from app.api.event_venue.models import EventVenues
 from app.api.event_venue.schemas import VenueBookingMode, VenueStatus
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 from app.core.security import create_access_token
 
@@ -41,6 +42,7 @@ def _human_auth(human: Humans) -> dict[str, str]:
 
 def _make_popup(db: Session, tenant: Tenants) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"Capacity Test {uuid.uuid4().hex[:6]}",
         slug=f"capacity-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,

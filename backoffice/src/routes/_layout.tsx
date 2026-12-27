@@ -68,6 +68,7 @@ const routeLabels: Record<string, string> = {
   payments: "Payments",
   organizations: "Organizations",
   settings: "Settings",
+  theme: "Theme",
   new: "New",
   edit: "Edit",
 }
@@ -321,6 +322,10 @@ function ShortcutsHint() {
 function Layout() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const { isOperatorOrAbove } = useAuth()
+  const matches = useMatches()
+  const isFullBleed = matches.some(
+    (m) => m.pathname === "/theme" || m.pathname.startsWith("/theme/"),
+  )
 
   const toggleShortcutsDialog = () => {
     setShortcutsOpen((prev) => !prev)
@@ -347,11 +352,17 @@ function Layout() {
         </header>
         {/* Named container: wide pages size themselves with 100cqw so they
             track the real content width (sidebar state, docked assistant). */}
-        <div className="@container/main flex-1 p-6 md:p-8">
-          <div className="mx-auto max-w-7xl">
+        {isFullBleed ? (
+          <div className="@container/main flex-1 min-w-0">
             <Outlet />
           </div>
-        </div>
+        ) : (
+          <div className="@container/main flex-1 p-6 md:p-8">
+            <div className="mx-auto max-w-7xl">
+              <Outlet />
+            </div>
+          </div>
+        )}
       </SidebarInset>
     </SidebarProvider>
   )

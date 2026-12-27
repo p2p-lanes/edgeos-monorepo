@@ -1,7 +1,9 @@
 import uuid
 
+from fastapi import HTTPException, status
 from loguru import logger
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
 from app.api.shared.crud import BaseCRUD
@@ -13,6 +15,18 @@ from app.core.logging import recipient_ref
 from app.core.redis import auth_code_store
 from app.utils.email import email_equals
 
+# Unique index on lower(email) among non-deleted users: a backoffice email
+# belongs to exactly one active user across every tenant.
+USER_EMAIL_UNIQUE_INDEX = "uq_user_lower_email_active"
+
+USER_EMAIL_TAKEN_DETAIL = "A user with this email already exists"
+
+
+def is_user_email_conflict(exc: IntegrityError) -> bool:
+    """True when ``exc`` was raised by the global user-email unique index."""
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) == USER_EMAIL_UNIQUE_INDEX
+
 
 class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
     def __init__(self) -> None:
@@ -21,10 +35,58 @@ class UsersCRUD(BaseCRUD[Users, UserCreate, UserUpdate]):
     def get_by_email(
         self, session: Session, email: str, include_deleted: bool = False
     ) -> Users | None:
-        statement = select(Users).where(email_equals(Users.email, email))
         if not include_deleted:
-            statement = statement.where(Users.deleted == False)  # noqa: E712
+            return self.get_active_by_email(session, email)
+        statement = (
+            select(Users)
+            .where(email_equals(Users.email, email))
+            # Deterministic: the active user (if any) comes first.
+            .order_by(col(Users.deleted).asc(), col(Users.id).asc())
+        )
         return session.exec(statement).first()
+
+    def get_active_by_email(self, session: Session, email: str) -> Users | None:
+        """Return the single non-deleted user with this email, if any.
+
+        The unique index guarantees at most one row. Should it ever be missing
+        (e.g. a database restored without it), refuse to pick one arbitrarily:
+        that would let a login land in the wrong tenant.
+        """
+        statement = (
+            select(Users)
+            .where(
+                email_equals(Users.email, email),
+                Users.deleted == False,  # noqa: E712
+            )
+            .limit(2)
+        )
+        users = list(session.exec(statement).all())
+        if len(users) > 1:
+            logger.error(
+                "Several active users share the email {}; refusing to pick one",
+                recipient_ref(email),
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This email is linked to more than one account. "
+                "Please contact support.",
+            )
+        return users[0] if users else None
+
+    def ensure_email_available(
+        self,
+        session: Session,
+        email: str,
+        *,
+        exclude_user_id: uuid.UUID | None = None,
+    ) -> None:
+        """Raise 409 when an active user in any tenant already has this email."""
+        existing = self.get_active_by_email(session, email)
+        if existing is not None and existing.id != exclude_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=USER_EMAIL_TAKEN_DETAIL,
+            )
 
     def find_filtered(
         self,

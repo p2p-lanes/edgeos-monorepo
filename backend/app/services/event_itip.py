@@ -7,7 +7,7 @@ exception so a broken SMTP never blocks the underlying mutation.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from loguru import logger
@@ -23,6 +23,45 @@ from app.services.email import (
 from app.services.email.templates import EventChangeRow
 from app.services.event_datetime import format_event_when, format_event_when_range
 from app.services.ical import build_event_ics
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def is_event_over(
+    event, occurrence_start: datetime | None = None, *, now: datetime | None = None
+) -> bool:
+    """Whether nothing is left to attend, so a calendar notice would be noise.
+
+    With ``occurrence_start``, answers for that instance. Without it, a
+    recurring series is over only once it has no instance left to finish.
+    """
+    from app.api.event.recurrence import expand, parse_rrule
+
+    if event.start_time is None or event.end_time is None:
+        return False
+    now = now or datetime.now(UTC)
+    start, end = _aware(event.start_time), _aware(event.end_time)
+    if occurrence_start is not None:
+        return _aware(occurrence_start) + (end - start) < now
+    if end >= now:
+        return False
+    try:
+        rule = parse_rrule(event.rrule)
+    except ValueError:
+        # An unreadable rule cannot prove the series is over.
+        return False
+    if rule is None:
+        return True
+    return not expand(
+        dtstart=start,
+        rule=rule,
+        window_start=now - (end - start),
+        exdates=list(event.recurrence_exdates or []),
+        max_occurrences=1,
+        timezone=event.timezone,
+    )
 
 
 def _gather_from_group_members(db, event) -> list[dict[str, Any]]:
@@ -397,6 +436,15 @@ async def send_event_itip(
             logger.warning("Failed to send iTIP {} to {}: {}", method, r["email"], exc)
 
 
+def _without_finished(event, recipients: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop recipients whose own instance is over (each distinct one read once)."""
+    over = {
+        occ: is_event_over(event, occ)
+        for occ in {r.get("occurrence_start") for r in recipients}
+    }
+    return [r for r in recipients if not over[r.get("occurrence_start")]]
+
+
 async def bump_and_dispatch_update(
     db,
     event,
@@ -408,12 +456,18 @@ async def bump_and_dispatch_update(
     When ``before`` is supplied, a human-readable diff is rendered into
     the update email body so recipients see *what* changed (Google
     Calendar style), not just that something did.
+
+    Nobody is told about changes to something already over. An event moved
+    from the future into the past still notifies: people expect to attend it.
     """
     event.ical_sequence = int(event.ical_sequence or 0) + 1
     db.add(event)
     db.commit()
     db.refresh(event)
     recipients = gather_event_recipients(db, event)
+    old_end = (before or {}).get("end_time")
+    if old_end is None or _aware(old_end) < datetime.now(UTC):
+        recipients = _without_finished(event, recipients)
     changes = summarize_event_changes(db, before, event) if before else {}
     await send_event_itip(
         db,
@@ -507,12 +561,16 @@ async def bump_and_dispatch_cancel(
     specific instance are notified, and the per-recipient ICS carries a
     matching ``RECURRENCE-ID`` so calendars remove just that instance
     instead of the whole series. Used by the skip / detach flows.
+
+    RSVPs to something already over get no notice.
     """
     event.ical_sequence = int(event.ical_sequence or 0) + 1
     db.add(event)
     db.commit()
     db.refresh(event)
-    recipients = gather_event_recipients(db, event, occurrence_start=occurrence_start)
+    recipients = _without_finished(
+        event, gather_event_recipients(db, event, occurrence_start=occurrence_start)
+    )
     await send_event_itip(
         db,
         event,

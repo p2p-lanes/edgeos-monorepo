@@ -5,7 +5,9 @@ import Image from "next/image"
 import { useTranslation } from "react-i18next"
 import useGetProfile from "@/hooks/useGetProfile"
 import { imageOptimization } from "@/lib/image-optimization"
+import { resolveThemeLogoUrl } from "@/lib/theme-logo"
 import { useTenant } from "@/providers/tenantProvider"
+import { useResolvedTheme } from "@/providers/themeProvider"
 
 /**
  * Portal home when the organization has no popup visible in the portal.
@@ -18,7 +20,9 @@ export default function NoPopupsWelcome() {
   const { profile } = useGetProfile()
   const firstName = profile?.first_name?.trim()
   const orgName = tenant?.name ?? ""
-  const brandImage = tenant?.logo_url || tenant?.icon_url
+  const theme = useResolvedTheme()
+  const brandImage =
+    resolveThemeLogoUrl(theme, tenant?.logo_url) || tenant?.icon_url
 
   return (
     <div className="flex min-h-full w-full items-center justify-center px-4 py-12">
@@ -42,7 +46,10 @@ export default function NoPopupsWelcome() {
           </div>
         )}
 
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        <h1
+          data-edgeos-part="page-title"
+          className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+        >
           {firstName
             ? t("portal.no_popups_welcome_named", { name: firstName })
             : t("portal.no_popups_welcome")}

@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     takes_applications: boolean
     show_attendee_directory: boolean
     events_enabled?: boolean
+    calendar_access?: string
   },
   popupsLoaded: true,
   applicationsLoading: false,
@@ -232,6 +233,25 @@ describe("useResources permission readiness", () => {
     const { result } = renderHook(() => useResources())
 
     expect(agenticAccess(result.current.resources)?.status).toBe("hidden")
+  })
+
+  it("offers a restricted calendar the backend grants without participation", () => {
+    state.access = "denied"
+    const eventsStatus = () => {
+      const { result } = renderHook(() => useResources())
+      return result.current.resources.find((r) => r.name === "sidebar.events")
+        ?.status
+    }
+
+    state.city!.calendar_access = "public"
+    expect(eventsStatus()).toBe("hidden")
+    for (const level of ["signed_in", "accepted", "ticket", "closed"]) {
+      state.city!.calendar_access = level
+      state.city!.events_enabled = true
+      expect(eventsStatus()).toBe("active")
+      state.city!.events_enabled = false
+      expect(eventsStatus()).toBe("hidden")
+    }
   })
 
   it("waits for the existing access query when the popup has ended", () => {

@@ -5,6 +5,7 @@ packages:
   - e2e
   - packages/shared-form-ui
   - packages/shared-events
+  - packages/shared-theme
   - packages/checkout-core
   - packages/checkout-react
   - examples/custom-checkout

@@ -116,6 +116,7 @@ describe("CheckoutPreviewClient", () => {
     expect(themeProps).toHaveBeenCalledWith({
       config: { primary_color: "#123456" },
       scope: "local",
+      resolved: true,
     })
   })
 

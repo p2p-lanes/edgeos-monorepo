@@ -1,20 +1,16 @@
 /**
  * Google Fonts helpers for the theme editor's font picker.
  *
- * Deliberately mirrors `portal/src/lib/google-font.ts`: the two apps are
- * separate builds with no shared runtime package, and the rule that decides
- * which family names are safe has to be identical on both sides — the
- * backoffice writes the value, the portal renders it. Keep them in sync.
+ * Validation and CSS font-family formatting are shared via `@edgeos/shared-theme`;
+ * this module adds the lightweight weight-400 preview stylesheet URL builder used
+ * by `GoogleFontPicker`.
  */
 
-/** See the portal copy for why this is an allowlist rather than an escape. */
-const FAMILY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ]{0,48}$/
+import { isValidFontFamily, toCssFontFamily } from "@edgeos/shared-theme"
+
+export { isValidFontFamily, toCssFontFamily }
 
 const CSS_BASE = "https://fonts.googleapis.com/css2"
-
-export function isValidFontFamily(value: unknown): value is string {
-  return typeof value === "string" && FAMILY_PATTERN.test(value.trim())
-}
 
 function normalize(family: string): string {
   return family.trim().replace(/\s+/g, " ")
@@ -39,10 +35,4 @@ export function buildPreviewStylesheetUrl(
     .map((family) => `family=${family.replace(/ /g, "+")}:wght@400`)
     .join("&")
   return `${CSS_BASE}?${params}&display=swap`
-}
-
-/** CSS `font-family` value for rendering a preview, or null if unsafe. */
-export function toCssFontFamily(family: string): string | null {
-  if (!isValidFontFamily(family)) return null
-  return `"${normalize(family)}", system-ui, sans-serif`
 }

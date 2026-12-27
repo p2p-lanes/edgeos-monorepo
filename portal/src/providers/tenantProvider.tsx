@@ -227,3 +227,9 @@ export function useTenant(): TenantContextValue {
   }
   return context
 }
+
+/** Like `useTenant`, but returns null outside a TenantProvider instead of
+ *  throwing — for components (ThemeProvider) that also render in isolation. */
+export function useOptionalTenant(): TenantContextValue | null {
+  return useContext(TenantContext)
+}

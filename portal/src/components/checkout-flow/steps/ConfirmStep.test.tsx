@@ -9,7 +9,7 @@
  * disagreeing about what is in the cart.
  */
 
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createInitialCartState } from "@/types/checkout"
 import ConfirmStep from "./ConfirmStep"
@@ -107,7 +107,7 @@ describe("a booked room", () => {
     // empty-cart state over a total of $440 is the worst of both.
     render(<ConfirmStep />)
 
-    expect(screen.queryByText("checkout.cart.empty_title")).toBeNull()
+    expect(screen.queryByText("checkout.steps.confirm_empty_title")).toBeNull()
   })
 
   it("is not mentioned when there is no room in the cart", () => {
@@ -115,6 +115,56 @@ describe("a booked room", () => {
     render(<ConfirmStep />)
 
     expect(screen.queryByText("Garden Studio")).toBeNull()
+  })
+})
+
+describe("an empty cart", () => {
+  it("says what to do instead of showing a lone icon", () => {
+    cart = { ...createInitialCartState() }
+    summary = { ...summary, subtotal: 0, grandTotal: 0 }
+    render(<ConfirmStep />)
+
+    expect(screen.getByText("checkout.steps.confirm_empty_title")).toBeTruthy()
+    expect(
+      screen.getByText("checkout.steps.confirm_empty_subtitle"),
+    ).toBeTruthy()
+  })
+
+  it("offers a button straight back to the passes", () => {
+    cart = { ...createInitialCartState() }
+    summary = { ...summary, subtotal: 0, grandTotal: 0 }
+    const onGoToTickets = vi.fn()
+    render(<ConfirmStep onGoToTickets={onGoToTickets} />)
+
+    const cta = screen.getByRole("button", {
+      name: "checkout.steps.confirm_empty_cta",
+    })
+    expect(cta.getAttribute("data-edgeos-part")).toBe("confirm-empty-cta")
+    fireEvent.click(cta)
+    expect(onGoToTickets).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the message alone when the flow gives it nowhere to go", () => {
+    cart = { ...createInitialCartState() }
+    summary = { ...summary, subtotal: 0, grandTotal: 0 }
+    render(<ConfirmStep />)
+
+    expect(
+      screen.queryByRole("button", {
+        name: "checkout.steps.confirm_empty_cta",
+      }),
+    ).toBeNull()
+  })
+
+  it("does not show the button once something is in the cart", () => {
+    cart = { ...createInitialCartState(), accommodations: [bookedRoom()] }
+    render(<ConfirmStep onGoToTickets={vi.fn()} />)
+
+    expect(
+      screen.queryByRole("button", {
+        name: "checkout.steps.confirm_empty_cta",
+      }),
+    ).toBeNull()
   })
 })
 

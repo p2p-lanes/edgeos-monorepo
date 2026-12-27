@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { GroupsService, type MyGroupWithMembers } from "@/client"
+import { ApiError, GroupsService, type MyGroupWithMembers } from "@/client"
 import { queryKeys } from "@/lib/query-keys"
 
 interface UseGetGroupResult {
@@ -17,6 +17,17 @@ const useGetGroup = (groupId: string | null): UseGetGroupResult => {
       return result
     },
     enabled: !!groupId,
+    // Not a member (403) or no such group (404) won't change on retry:
+    // retrying only held the page on a spinner for several seconds.
+    retry: (failureCount, error) => {
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 || error.status === 403 || error.status === 404)
+      ) {
+        return false
+      }
+      return failureCount < 3
+    },
   })
 
   return {

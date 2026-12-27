@@ -13,7 +13,6 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from loguru import logger
-from redis import RedisError
 from sqlalchemy import or_, update
 from sqlmodel import Session, col, select
 
@@ -25,7 +24,6 @@ from app.api.payment.schemas import PaymentType
 from app.api.popup.models import Popups
 from app.api.product.schemas import CATEGORY_TICKET
 from app.core.db import engine
-from app.core.redis import get_redis
 from app.services.background_tasks import spawn
 from app.services.webhook_destinations import (
     InvalidWebhookDestination,
@@ -36,7 +34,6 @@ from app.utils.encryption import decrypt
 _ATTEMPTS = 3
 _TIMEOUT = httpx.Timeout(3, connect=2)
 _ATTEMPT_DEADLINE = 5
-_CLAIM_TTL = 400 * 24 * 60 * 60
 _MAX_RETRY_DELAY = 10.0
 _CURRENCY_SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£"}
 
@@ -130,7 +127,7 @@ def schedule_payment_approved(
         return
 
     # A single indexed lookup returns early for tenants with no matching hook.
-    # No Redis, HTTP, or order-detail reads are needed in that case.
+    # No HTTP or order-detail reads are needed in that case.
     targets = session.exec(
         select(
             OutboundWebhook.id,
@@ -204,17 +201,6 @@ def test_order_details(
         ],
         sale_time=datetime.now(UTC),
         time_zone=time_zone,
-    )
-
-
-def _claim_delivery(delivery_id: UUID) -> bool:
-    client = get_redis()
-    if client is None:
-        raise RedisError("Redis not configured")
-    return bool(
-        client.set(
-            f"outbound-webhook:delivery:{delivery_id}", "1", nx=True, ex=_CLAIM_TTL
-        )
     )
 
 
@@ -317,24 +303,12 @@ def _record_delivery(
 
 async def deliver(
     target: WebhookTarget, text: str, data: OrderDetails, *, test: bool = False
-) -> OutboundWebhookTestResult | None:
+) -> OutboundWebhookTestResult:
+    # Live sends are scheduled only by the committed PENDING -> APPROVED
+    # transition (serialized by the payment row lock), so each payment reaches
+    # each webhook once. The delivery id stays deterministic per (webhook,
+    # payment) so receivers can still deduplicate by X-EdgeOS-Delivery.
     delivery_id = uuid4() if test else uuid5(target.id, data["payment_id"])
-    if not test:
-        try:
-            if not await asyncio.to_thread(_claim_delivery, delivery_id):
-                return None
-        except (RedisError, ValueError):
-            # Fail closed rather than send a possible duplicate.
-            logger.warning(
-                "Could not claim delivery webhook_id={} delivery_id={}",
-                target.id,
-                delivery_id,
-            )
-            await asyncio.to_thread(
-                _record_delivery, target, datetime.now(UTC), "error"
-            )
-            return None
-
     body = json.dumps(
         {
             "id": str(delivery_id),

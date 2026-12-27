@@ -289,7 +289,10 @@ const StayDetails = ({ booking }: { booking: BookingSummary }) => {
           </span>
         </div>
         {booking.nights ? (
-          <span className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-pass-title">
+          <span
+            data-edgeos-part="badge"
+            className="rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-pass-title"
+          >
             {t("checkout.accommodation.nights", { count: booking.nights })}
           </span>
         ) : (

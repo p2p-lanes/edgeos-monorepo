@@ -9,12 +9,14 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml /app/
 COPY portal/package.json /app/portal/
 COPY packages/shared-form-ui/package.json /app/packages/shared-form-ui/
 COPY packages/shared-events/package.json /app/packages/shared-events/
+COPY packages/shared-theme/package.json /app/packages/shared-theme/
 
 ENV NODE_ENV=development
 RUN pnpm install --frozen-lockfile
 
 COPY ./packages/shared-form-ui /app/packages/shared-form-ui
 COPY ./packages/shared-events /app/packages/shared-events
+COPY ./packages/shared-theme /app/packages/shared-theme
 COPY ./portal /app/portal
 ARG NEXT_PUBLIC_API_URL
 ARG ASSET_PREFIX

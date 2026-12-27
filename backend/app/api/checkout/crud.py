@@ -32,6 +32,7 @@ from app.api.sales_flow.eligibility import (
     assert_upsale_eligible,
 )
 from app.api.sales_flow.resolver import build_checkout_config
+from app.api.shared.theme_schemas import merge_theme_configs
 from app.api.ticketing_step.crud import ticketing_steps_crud
 from app.api.ticketing_step.models import TicketingSteps
 from app.api.ticketing_step.schemas import TicketingStepPublic
@@ -41,6 +42,7 @@ from app.api.translation.service import (
     apply_translation_overlay,
     get_translations_by_type,
 )
+from app.services.calendar_access import is_calendar_public
 
 
 def resolve_active_direct_popup_slug(db: Session, tenant_id: uuid.UUID) -> str | None:
@@ -273,6 +275,8 @@ def runtime_for_slug(
     # Translation overlays. Every branch is a no-op when lang is None or when no
     # rows match the requested language, so the untranslated source is returned.
     popup_data = PopupPublic.model_validate(popup).model_dump()
+    # The checkout is anonymous, so it reads the calendar as a visitor would.
+    popup_data["events_enabled"] = is_calendar_public(popup)
     product_translations: dict[uuid.UUID, dict] = {}
     step_translations: dict[uuid.UUID, dict] = {}
     field_translations: dict[uuid.UUID, dict] = {}
@@ -360,7 +364,10 @@ def runtime_for_slug(
         selected_flow=selected_flow(flow),
         checkout_config=build_checkout_config(flow),
         flow_type=flow.type,
-        theme_config=flow.theme_config,
+        theme_config=merge_theme_configs(
+            popup.tenant.theme_config, popup.theme_config, flow.theme_config
+        )
+        or None,
         popup=PopupPublic.model_validate(popup_data),
         products=[_product(p) for p in products],
         buyer_form=[

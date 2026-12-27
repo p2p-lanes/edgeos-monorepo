@@ -33,6 +33,7 @@ from app.api.event_venue.models import EventVenues
 from app.api.event_venue.schemas import VenueBookingMode, VenueStatus
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 from app.services.event_itip import (
     calendar_fields_changed,
@@ -47,6 +48,7 @@ from app.services.ical import build_event_ics
 
 def _make_popup(db: Session, tenant: Tenants) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"iTIP Test {uuid.uuid4().hex[:6]}",
         slug=f"itip-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,
@@ -1032,7 +1034,7 @@ class TestRecurrenceMutationsDispatch:
         popup = _make_popup(db, tenant_a)
         # Set up a recurring weekly series and one RSVPer for a specific
         # instance.
-        start = datetime(2026, 5, 5, 14, 0, tzinfo=UTC)
+        start = datetime(2036, 5, 5, 14, 0, tzinfo=UTC)
         event = Events(
             tenant_id=tenant_a.id,
             popup_id=popup.id,
@@ -1112,3 +1114,130 @@ class TestRecurrenceMutationsDispatch:
         assert kwargs["method"] == "REQUEST"
         recipients = send_mock.await_args_list[-1].args[2]
         assert "inv@test.com" in {r["email"] for r in recipients}
+
+
+# ---------------------------------------------------------------------------
+# Finished events notify nobody
+# ---------------------------------------------------------------------------
+
+
+class TestFinishedEventsStayQuiet:
+    """Correcting or removing something already over must not email anyone."""
+
+    def _seed(
+        self, db: Session, tenant: Tenants, start: datetime, rrule: str | None = None
+    ) -> tuple[Popups, Events]:
+        popup = _make_popup(db, tenant)
+        event = _make_event(db, tenant, popup, start=start)
+        event.rrule = rrule
+        db.add(event)
+        db.commit()
+        return popup, event
+
+    def _rsvp(
+        self,
+        db: Session,
+        tenant: Tenants,
+        popup: Popups,
+        event: Events,
+        occurrence_start: datetime | None = None,
+    ) -> Humans:
+        from tests.test_event_participants import _give_ticket
+
+        human = _make_human(db, tenant)
+        _give_ticket(db, tenant, popup, human)
+        db.add(
+            EventParticipants(
+                tenant_id=tenant.id,
+                event_id=event.id,
+                profile_id=human.id,
+                occurrence_start=occurrence_start,
+                status=ParticipantStatus.REGISTERED,
+            )
+        )
+        db.commit()
+        return human
+
+    def _call(
+        self, client: TestClient, token: str, method: str, path: str, body=None
+    ) -> set[str]:
+        """Run the request and return who would have been emailed."""
+        send_mock = AsyncMock(return_value=None)
+        with _patch_send_everywhere(send_mock):
+            resp = client.request(
+                method, f"/api/v1/events/{path}", headers=_auth(token), json=body
+            )
+        assert resp.status_code < 300, resp.text
+        return {r["email"] for call in send_mock.await_args_list for r in call.args[2]}
+
+    def test_edit_cancel_and_delete_of_a_past_event(
+        self, client, db, tenant_a, admin_token_tenant_a
+    ) -> None:
+        past = datetime.now(UTC) - timedelta(days=400)
+        for method, suffix, body in (
+            ("PATCH", "", {"title": "Corrected"}),
+            ("POST", "/cancel", None),
+            ("DELETE", "", None),
+        ):
+            popup, event = self._seed(db, tenant_a, past)
+            self._rsvp(db, tenant_a, popup, event)
+            told = self._call(
+                client, admin_token_tenant_a, method, f"{event.id}{suffix}", body
+            )
+            assert told == set(), method
+
+    def test_an_event_still_running_notifies(
+        self, client, db, tenant_a, admin_token_tenant_a
+    ) -> None:
+        popup, event = self._seed(
+            db, tenant_a, datetime.now(UTC) - timedelta(minutes=20)
+        )
+        human = self._rsvp(db, tenant_a, popup, event)
+        told = self._call(
+            client, admin_token_tenant_a, "PATCH", str(event.id), {"title": "Moved"}
+        )
+        assert told == {human.email}
+
+    def test_moving_a_future_event_into_the_past_notifies(
+        self, client, db, tenant_a, admin_token_tenant_a
+    ) -> None:
+        popup, event = self._seed(db, tenant_a, datetime.now(UTC) + timedelta(days=5))
+        human = self._rsvp(db, tenant_a, popup, event)
+        past = datetime.now(UTC) - timedelta(days=5)
+        told = self._call(
+            client,
+            admin_token_tenant_a,
+            "PATCH",
+            str(event.id),
+            {
+                "start_time": past.isoformat(),
+                "end_time": (past + timedelta(hours=1)).isoformat(),
+            },
+        )
+        assert told == {human.email}
+
+    def test_a_running_series_only_notifies_dates_still_to_come(
+        self, client, db, tenant_a, admin_token_tenant_a
+    ) -> None:
+        start = datetime.now(UTC).replace(microsecond=0) - timedelta(days=10)
+        popup, event = self._seed(db, tenant_a, start, "FREQ=WEEKLY;COUNT=4")
+        self._rsvp(db, tenant_a, popup, event, start)
+        upcoming = self._rsvp(db, tenant_a, popup, event, start + timedelta(weeks=2))
+        invited = _make_human(db, tenant_a)
+        _invite(db, event, invited)
+        told = self._call(
+            client, admin_token_tenant_a, "PATCH", str(event.id), {"title": "Renamed"}
+        )
+        assert told == {upcoming.email, invited.email}
+
+    def test_a_finished_series_notifies_nobody(
+        self, client, db, tenant_a, admin_token_tenant_a
+    ) -> None:
+        start = datetime.now(UTC).replace(microsecond=0) - timedelta(days=60)
+        popup, event = self._seed(db, tenant_a, start, "FREQ=WEEKLY;COUNT=4")
+        self._rsvp(db, tenant_a, popup, event, start + timedelta(weeks=1))
+        _invite(db, event, _make_human(db, tenant_a))
+        told = self._call(
+            client, admin_token_tenant_a, "PATCH", str(event.id), {"title": "Renamed"}
+        )
+        assert told == set()

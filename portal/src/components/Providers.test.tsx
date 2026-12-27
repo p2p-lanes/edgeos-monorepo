@@ -22,7 +22,10 @@ vi.mock("@/providers/discountProvider", () => ({ default: passThrough }))
 vi.mock("@/providers/languageProvider", () => ({
   LanguageProvider: passThrough,
 }))
-vi.mock("@/providers/themeProvider", () => ({ default: passThrough }))
+vi.mock("@/providers/themeProvider", () => ({
+  default: passThrough,
+  useResolvedTheme: () => ({}),
+}))
 vi.mock("@/hooks/useResolvedAttendees", () => ({
   default: mocks.resolvedAttendees,
 }))

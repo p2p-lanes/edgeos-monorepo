@@ -41,7 +41,10 @@ const Page = () => {
     return (
       <Permissions>
         <div className="flex flex-col h-full max-w-5xl mx-auto p-6">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1
+            data-edgeos-part="page-title"
+            className="text-2xl font-semibold tracking-tight"
+          >
             {t("attendees.title")}
           </h1>
           <p className="text-sm text-muted-foreground mt-4">
@@ -57,7 +60,10 @@ const Page = () => {
       <Permissions>
         <div className="flex flex-col h-full max-w-5xl mx-auto p-6">
           <div className="flex-none">
-            <h1 className="text-2xl font-semibold tracking-tight">
+            <h1
+              data-edgeos-part="page-title"
+              className="text-2xl font-semibold tracking-tight"
+            >
               {t("attendees.title")}
             </h1>
             <p className="text-sm text-muted-foreground mt-4">

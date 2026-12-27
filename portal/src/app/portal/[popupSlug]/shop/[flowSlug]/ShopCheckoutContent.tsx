@@ -136,7 +136,6 @@ export function ShopCheckoutContent({
       <CheckoutPageClient
         popupSlug={popupSlug}
         flowSlug={canonicalSlug ?? flowSlug}
-        showQuoteStatus
         returnContext="portal"
       />
     </div>

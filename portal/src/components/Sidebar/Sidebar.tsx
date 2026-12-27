@@ -13,7 +13,11 @@ export function BackofficeSidebar({
   if (useHasNoPortalPopups()) return null
 
   return (
-    <Sidebar className="portal-chrome portal-sidebar" {...props}>
+    <Sidebar
+      className="portal-chrome portal-sidebar"
+      data-edgeos-part="sidebar"
+      {...props}
+    >
       <PopupsMenu />
       <ResourcesMenu />
       <FooterMenu />

@@ -118,7 +118,10 @@ function DatePickerSection({
   onCheckOutChange: (date: Date) => void
 }) {
   return (
-    <div className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border p-4 overflow-hidden">
+    <div
+      data-edgeos-part="checkout-card"
+      className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border p-4 overflow-hidden"
+    >
       <div className="flex items-center gap-2 mb-3">
         <Calendar className="w-4 h-4 text-muted-foreground shrink-0" />
         <span className="text-sm font-medium text-foreground">
@@ -747,7 +750,10 @@ function DefaultSectionCard({
     section.image_url || products.find((p) => p.image_url)?.image_url
 
   return (
-    <div className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden">
+    <div
+      data-edgeos-part="checkout-card"
+      className="bg-checkout-card-bg rounded-2xl shadow-sm border border-border overflow-hidden"
+    >
       {section.label && (
         <div className="relative h-28 sm:h-36 bg-gradient-to-br from-muted to-muted/60">
           {heroImage ? (

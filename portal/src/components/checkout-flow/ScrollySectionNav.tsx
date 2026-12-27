@@ -45,6 +45,9 @@ interface ScrollySectionNavProps {
   activeSection: string
   onSectionClick: (sectionId: string) => void
   extraContent?: ReactNode
+  /** Rendered at the row's leading edge, e.g. the standalone checkout's
+   *  "Back to portal" link. */
+  startContent?: ReactNode
   /** Accepted for shared checkout-flow compatibility; the portal nav does not render logos. */
   brandLogoUrl?: string | null
   brandLabel?: string
@@ -55,6 +58,7 @@ export default function ScrollySectionNav({
   activeSection,
   onSectionClick,
   extraContent,
+  startContent,
 }: ScrollySectionNavProps) {
   const {
     isStepComplete,
@@ -160,6 +164,11 @@ export default function ScrollySectionNav({
     <div data-snap-nav className="sticky top-0 z-20">
       <div className="bg-checkout-navbar-bg/85 px-2.5 py-1.5 backdrop-blur-xl">
         <div className="flex items-center gap-1.5">
+          {startContent ? (
+            <div className="shrink-0 text-checkout-badge-title-disabled">
+              {startContent}
+            </div>
+          ) : null}
           <div
             ref={shellRef}
             className={cn("flex min-w-0 flex-1", !compact && "justify-center")}
@@ -205,6 +214,7 @@ export default function ScrollySectionNav({
                         buttonRefs.current[index] = el
                       }}
                       type="button"
+                      data-edgeos-part="checkout-step-pill"
                       onClick={() => onSectionClick(section.id)}
                       aria-current={isActive ? "step" : undefined}
                       aria-invalid={isIncomplete || undefined}

@@ -6,7 +6,7 @@ import {
   resolveStepIcon,
 } from "@edgeos/shared-form-ui"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { GripVertical, Pencil } from "lucide-react"
+import { GripVertical, Lock, Pencil } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { type TicketingStepPublic, TicketingStepsService } from "@/client"
@@ -14,10 +14,19 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import useCustomToast from "@/hooks/useCustomToast"
 import { cn } from "@/lib/utils"
 import { createErrorHandler } from "@/utils"
 import { TEMPLATE_DEFINITIONS } from "./constants"
+import { isConfirmStep } from "./stepOrder"
+
+/** Accessible name of the lock shown instead of a drag handle on confirm. */
+export const CONFIRM_PINNED_LABEL = "Always last"
 
 interface SortableStepCardProps {
   step: TicketingStepPublic
@@ -64,6 +73,7 @@ export function SortableStepCard({
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(step.title)
   const inputRef = useRef<HTMLInputElement>(null)
+  const pinnedLast = isConfirmStep(step)
 
   const {
     attributes,
@@ -72,7 +82,13 @@ export function SortableStepCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: step.id })
+  } = useSortable({
+    id: step.id,
+    // Review & Confirm is always the last step: it can't be dragged, and
+    // nothing can be dropped on it, so a step dragged to the bottom lands
+    // right before it.
+    disabled: pinnedLast,
+  })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -128,15 +144,34 @@ export function SortableStepCard({
         selected && "border-primary ring-1 ring-primary",
       )}
     >
-      {/* Drag handle */}
-      <button
-        type="button"
-        className="cursor-grab text-muted-foreground hover:text-foreground shrink-0"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical className="h-4 w-4" />
-      </button>
+      {/* Drag handle, or a lock on the step pinned last */}
+      {pinnedLast ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              role="img"
+              aria-label={CONFIRM_PINNED_LABEL}
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so keyboard users get the tooltip
+              tabIndex={0}
+              className="text-muted-foreground/70 shrink-0"
+            >
+              <Lock className="h-4 w-4" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            {CONFIRM_PINNED_LABEL}: Review &amp; Confirm can't be moved
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <button
+          type="button"
+          className="cursor-grab text-muted-foreground hover:text-foreground shrink-0"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      )}
 
       {/* Step icon */}
       {iconResolution.kind === "literal" ? (

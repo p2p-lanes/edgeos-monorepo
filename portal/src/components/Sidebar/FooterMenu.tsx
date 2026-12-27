@@ -12,15 +12,49 @@ import {
 
 const REPO_URL = "https://github.com/p2p-lanes/EdgeOS"
 
-async function getGitHubStars() {
+const STARS_CACHE_KEY = "edgeos:github-stars"
+const STARS_CACHE_TTL_MS = 60 * 60 * 1000
+
+function readCachedStars(): number | null {
+  try {
+    const raw = window.sessionStorage.getItem(STARS_CACHE_KEY)
+    if (!raw) return null
+    const { count, at } = JSON.parse(raw) as { count?: unknown; at?: unknown }
+    if (typeof count !== "number" || typeof at !== "number") return null
+    return Date.now() - at < STARS_CACHE_TTL_MS ? count : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The repo's star count, or null when GitHub can't give one. GitHub answers
+ * a rate-limited or failed request with an error body that has no
+ * `stargazers_count`; reading it as a count rendered an empty star badge.
+ * The count is kept for the session so every page load doesn't spend the
+ * visitor's small unauthenticated GitHub quota.
+ */
+async function getGitHubStars(): Promise<number | null> {
+  const cached = readCachedStars()
+  if (cached !== null) return cached
   try {
     const response = await fetch(
       "https://api.github.com/repos/p2p-lanes/EdgeOS",
     )
-    const data = await response.json()
-    return data.stargazers_count as number
-  } catch (error) {
-    console.error("Error fetching GitHub stars:", error)
+    if (!response.ok) return null
+    const data = (await response.json()) as { stargazers_count?: unknown }
+    const count = data.stargazers_count
+    if (typeof count !== "number") return null
+    try {
+      window.sessionStorage.setItem(
+        STARS_CACHE_KEY,
+        JSON.stringify({ count, at: Date.now() }),
+      )
+    } catch {
+      // Storage full or blocked: the count still shows, just uncached.
+    }
+    return count
+  } catch {
     return null
   }
 }
@@ -41,7 +75,7 @@ const FooterMenu = () => {
   }, [])
 
   return (
-    <SidebarFooter>
+    <SidebarFooter data-edgeos-part="sidebar-footer">
       <SidebarMenu>
         {stars !== null && (
           <SidebarMenuItem>

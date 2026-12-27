@@ -158,4 +158,118 @@ describe("OpenCheckoutThankYouPage", () => {
       flowSlug: "checkout",
     })
   })
+
+  describe("thank-you config shapes", () => {
+    function renderWithTheme(themeConfig: Record<string, unknown>) {
+      mockUseTenant.mockReturnValue(portalModeTenant)
+      mockUseCheckoutRuntime.mockReturnValue({
+        data: { popup: {}, theme_config: themeConfig },
+      })
+      return render(<OpenCheckoutThankYouPage />)
+    }
+
+    function section(container: HTMLElement) {
+      return container.querySelector('[data-screen="thank-you"]') as HTMLElement
+    }
+
+    it("renders the flat v2 fields the Studio writes", () => {
+      mockSearchParams.set(
+        "data",
+        btoa(
+          JSON.stringify({
+            first_name: "Taylor",
+            items: [{ title: "Full month", qty: 1 }],
+          }),
+        ),
+      )
+      const { container } = renderWithTheme({
+        thank_you: {
+          background_color: "#101820",
+          text_color: "#fefefe",
+          accent_color: "#f2aa4c",
+          cta_label: "Open my passes, {first_name}",
+          cta_url: "https://example.com/passes",
+          show_order_summary: true,
+        },
+      })
+
+      expect(section(container).style.backgroundColor).toBe("rgb(16, 24, 32)")
+      const cta = screen.getByRole("button", {
+        name: "Open my passes, Taylor",
+      })
+      expect(cta.style.backgroundColor).toBe("rgb(242, 170, 76)")
+      expect(
+        screen.getByText("openCheckout.thank_you_order_summary"),
+      ).toBeTruthy()
+    })
+
+    it("still renders the nested shape", () => {
+      const { container } = renderWithTheme({
+        thank_you: {
+          background: { color: "#000000" },
+          cta: { label: "Back home" },
+          icon: { show: false },
+        },
+      })
+
+      expect(section(container).style.backgroundColor).toBe("rgb(0, 0, 0)")
+      expect(screen.getByRole("button", { name: "Back home" })).toBeTruthy()
+      expect(container.querySelector("[data-thank-you-icon]")).toBeNull()
+    })
+
+    it("prefers the nested value when both shapes set the same field", () => {
+      renderWithTheme({
+        thank_you: { cta_label: "Flat label", cta: { label: "Nested label" } },
+      })
+
+      expect(screen.getByRole("button", { name: "Nested label" })).toBeTruthy()
+      expect(screen.queryByText("Flat label")).toBeNull()
+    })
+
+    it("hides the order summary unless the theme turns it on", () => {
+      mockSearchParams.set(
+        "data",
+        btoa(JSON.stringify({ items: [{ title: "Full month", qty: 1 }] })),
+      )
+      renderWithTheme({ thank_you: { title: "Done" } })
+
+      expect(
+        screen.queryByText("openCheckout.thank_you_order_summary"),
+      ).toBeNull()
+    })
+
+    it("renders a custom icon image from icon_url", () => {
+      const { container } = renderWithTheme({
+        thank_you: { icon_url: "https://cdn.example.com/icon.svg" },
+      })
+
+      const icon = container.querySelector("[data-thank-you-icon] img")
+      expect(icon?.getAttribute("src")).toBe("https://cdn.example.com/icon.svg")
+    })
+
+    it("ignores an unsafe CTA URL and keeps the default destination", () => {
+      renderWithTheme({
+        thank_you: { cta_label: "Go", cta_url: "javascript:alert(1)" },
+      })
+
+      screen.getByRole("button", { name: "Go" }).click()
+      expect(mockPush).toHaveBeenCalledWith("/portal/summer-fest")
+    })
+
+    it("paints the theme's thank-you background and marks the title", () => {
+      const { container } = renderWithTheme({
+        backgrounds: { thank_you: { type: "solid", color: "#336699" } },
+        thank_you: { title: "Done" },
+      })
+
+      const layer = section(container).querySelector(
+        '[data-edgeos-part="background-layer"]',
+      ) as HTMLElement
+      expect(layer.parentElement).toBe(section(container))
+      expect(layer.style.backgroundColor).toBe("rgb(51, 102, 153)")
+      expect(
+        container.querySelector('[data-edgeos-part="page-title"]')?.textContent,
+      ).toBe("Done")
+    })
+  })
 })

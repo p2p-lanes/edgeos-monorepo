@@ -1,17 +1,4 @@
-"""A flow chooses how its checkout looks.
-
-Design: sdd/sales-flows-rediseno. `theme_config` lived only on the popup, so
-every flow of a gathering sold under the same colours even though they
-already differ in their steps, their form and their emails.
-
-Scenarios:
-- A new flow copies the gathering's theme, so nothing changes the day it is
-  created.
-- Restyling one flow leaves the gathering and every other flow alone.
-- A flow with no theme of its own uses no overrides — it does NOT read the
-  gathering's, which is the read-through this redesign removed everywhere.
-- The checkout runtime reports the flow's theme, not the popup's.
-"""
+"""Flow overrides are independent, and checkout inherits live published themes."""
 
 import uuid
 
@@ -44,8 +31,8 @@ def _make_popup(db: Session, tenant: Tenants, *, theme: dict | None = None) -> P
     return popup
 
 
-class TestCopyAtCreation:
-    def test_a_new_flow_starts_from_the_gatherings_theme(
+class TestInheritanceAtCreation:
+    def test_a_new_flow_tracks_the_gatherings_theme(
         self, db: Session, tenant_a: Tenants
     ) -> None:
         """Nothing changes for a buyer on the day a flow is created."""
@@ -57,7 +44,19 @@ class TestCopyAtCreation:
         db.commit()
         db.refresh(flow)
 
-        assert flow.theme_config == WARM
+        from app.api.checkout.crud import runtime_for_slug
+
+        assert flow.theme_config is None
+        assert (
+            runtime_for_slug(db, popup.slug, tenant_a.id, flow.slug).theme_config
+            == WARM
+        )
+        popup.theme_config = COOL
+        db.commit()
+        assert (
+            runtime_for_slug(db, popup.slug, tenant_a.id, flow.slug).theme_config
+            == COOL
+        )
 
     def test_a_gathering_with_no_theme_gives_none(
         self, db: Session, tenant_a: Tenants
@@ -95,6 +94,7 @@ class TestIndependence:
             db, popup_id=popup.id, tenant_id=tenant_a.id, sale_type="direct"
         )
         db.commit()
+        first.theme_config = WARM
         second = self._second_flow(db, popup)
         sales_flows_crud.seed_config(db, second, popup.id, start_from=str(first.id))
         db.commit()
@@ -108,32 +108,31 @@ class TestIndependence:
         assert second.theme_config == WARM
         assert popup.theme_config == WARM
 
-    def test_a_flow_without_a_theme_reads_no_overrides(
-        self, db: Session, tenant_a: Tenants
-    ) -> None:
-        """The read-through this redesign removed. An empty theme means no
-        overrides, never "ask the gathering"."""
-        popup = _make_popup(db, tenant_a, theme=WARM)
-        bare = self._second_flow(db, popup)
-
-        assert bare.theme_config is None
-
 
 class TestCheckoutRuntime:
-    def test_the_runtime_reports_the_flow_theme(
-        self, db: Session, tenant_a: Tenants
-    ) -> None:
+    def test_the_runtime_reports_the_effective_theme(self, db: Session) -> None:
         from app.api.checkout.crud import runtime_for_slug
 
-        popup = _make_popup(db, tenant_a, theme=WARM)
+        tenant = Tenants(
+            name="Theme tenant",
+            slug=f"theme-{uuid.uuid4().hex[:8]}",
+            theme_config={
+                "radius": "8px",
+                "colors": {"primary": "#000", "accent_color": "#abc"},
+            },
+        )
+        db.add(tenant)
+        db.commit()
+        popup_theme = {"colors": {"primary": "#123", "accent_color": "#456"}}
+        popup = _make_popup(db, tenant, theme=popup_theme)
         flow = seed_default_steps(db, popup, sale_type="direct")
         flow.theme_config = COOL
-        db.add(flow)
         db.commit()
 
-        runtime = runtime_for_slug(db, popup.slug, tenant_a.id, flow.slug)
+        runtime = runtime_for_slug(db, popup.slug, tenant.id, flow.slug)
 
-        assert runtime.theme_config == COOL
-        assert runtime.popup.theme_config == WARM, (
-            "the gathering keeps its own for the portal pages outside checkout"
-        )
+        assert runtime.theme_config == {
+            "radius": "8px",
+            "colors": {"primary": "#2a7f8f", "accent_color": "#456"},
+        }
+        assert runtime.popup.theme_config == popup_theme

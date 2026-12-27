@@ -22,6 +22,7 @@ from app.api.event_settings.schemas import PublishPermission
 from app.api.group.models import GroupMembers, Groups
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 from app.core.security import create_access_token
 from tests._flow_helpers import group_flow_id
@@ -33,6 +34,7 @@ def _auth(token: str) -> dict[str, str]:
 
 def _make_popup(db: Session, tenant: Tenants) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"Cal Regress {uuid.uuid4().hex[:6]}",
         slug=f"cal-regress-{uuid.uuid4().hex[:8]}",
         tenant_id=tenant.id,

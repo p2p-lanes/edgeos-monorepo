@@ -27,11 +27,13 @@ export function FormHeader() {
   return (
     <div className="flex flex-col md:flex-row gap-6">
       {city.image_url ? (
-        <div className="relative flex items-center w-full md:min-h-[190px] md:w-[20vw] md:max-w-[240px]">
+        <div className="relative flex h-48 w-full items-center md:h-auto md:min-h-[190px] md:w-[20vw] md:max-w-[240px]">
+          {/* contain, not cover: gathering art is often a cut-out
+              illustration that must not lose its top or bottom. */}
           <Image
             src={city.image_url}
             alt={city.name}
-            className="object-cover dark:invert rounded-2xl"
+            className="rounded-2xl object-contain"
             fill
             sizes="(max-width: 768px) 100vw, 20vw"
             {...imageOptimization(city.image_url)}
@@ -39,13 +41,16 @@ export function FormHeader() {
         </div>
       ) : (
         <div className="flex items-center justify-center w-full md:min-h-[190px] md:w-[20vw] md:max-w-[240px] rounded-2xl bg-gradient-to-br from-neutral-200 to-neutral-300">
-          <span className="text-4xl font-bold text-neutral-400">
+          <span className="text-4xl font-bold text-muted-foreground">
             {city.name?.charAt(0) ?? "?"}
           </span>
         </div>
       )}
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight text-heading">
+        <h1
+          data-edgeos-part="page-title"
+          className="text-3xl font-bold tracking-tight text-heading"
+        >
           {city.name}
         </h1>
         <p className="text-md text-heading-secondary">{city.tagline}</p>

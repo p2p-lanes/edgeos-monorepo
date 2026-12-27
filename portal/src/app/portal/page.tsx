@@ -13,7 +13,9 @@ const Page = () => {
   useEffect(() => {
     const city = getCity()
     if (popupsLoaded && city) {
-      router.push(`/portal/${city.slug}`)
+      // replace, not push: Back from the gathering must not land on this
+      // redirect page and bounce forward again.
+      router.replace(`/portal/${city.slug}`)
     }
   }, [popupsLoaded, getCity, router])
 

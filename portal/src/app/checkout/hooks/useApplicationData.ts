@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ApplicationPortalPublic, HumanSelfPublic } from "@/client"
 import { ApplicationsService, HumansService } from "@/client"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
+import { readSessionToken } from "@/lib/auth-session"
 import { queryKeys } from "@/lib/query-keys"
 import type { ApplicationFormSchema } from "@/types/form-schema"
 import {
@@ -132,8 +133,7 @@ export const useApplicationData = ({
     queryKey: [...queryKeys.applications.mine(), "checkout", groupPopupCityId],
     queryFn: async (): Promise<ExtendedApplicationData | null> => {
       if (!schema) return null
-      const token = window?.localStorage?.getItem("token")
-      if (!token) return null
+      if (!readSessionToken()) return null
 
       const human = await HumansService.getCurrentHumanInfo()
       if (!human?.email) return null

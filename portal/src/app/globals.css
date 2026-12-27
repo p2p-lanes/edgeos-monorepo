@@ -80,6 +80,15 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-muted: var(--success-muted);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-muted: var(--warning-muted);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-muted: var(--info-muted);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -96,8 +105,11 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Follows the theme's body font, so `font-sans` elements inside a local
+     theme scope (checkout) use it too: `@theme inline` compiles utilities to
+     this value, so overriding `--font-sans` alone would never reach them. */
+  --font-sans: var(--theme-font-family, var(--font-geist-sans));
+  --font-mono: var(--theme-font-mono-family, var(--font-geist-mono));
   --font-pp-mono: "PPRightGroteskMono", monospace;
   --animate-fade-in-down: fade-in-down 0.5s ease-out;
   --animate-slide-down: slide-down 200ms ease-out;
@@ -165,6 +177,19 @@
   --accent-foreground: oklch(0.279 0.041 260);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.975 0.005 285);
+  /* Status tokens: theme-aware replacements for hardcoded green/amber/blue. */
+  --success: #15803d;
+  --success-foreground: #ffffff;
+  --success-muted: #f0fdf4;
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --warning-muted: #fffbeb;
+  --info: #1d4ed8;
+  --info-foreground: #ffffff;
+  --info-muted: #eff6ff;
+  /* Layout rhythm, driven by `data-density` on <html>. */
+  --portal-section-gap: 1.5rem;
+  --portal-card-padding: 1.5rem;
   /* Stronger border so card edges are clearly visible against the page. */
   --border: oklch(0.86 0.01 260);
   --input: oklch(0.88 0.008 260);
@@ -236,6 +261,15 @@
   --accent-foreground: oklch(0.975 0.005 285);
   --destructive: oklch(0.45 0.2 27);
   --destructive-foreground: oklch(0.975 0.005 285);
+  --success: #22c55e;
+  --success-foreground: #052e16;
+  --success-muted: #052e16;
+  --warning: #f59e0b;
+  --warning-foreground: #1c1917;
+  --warning-muted: #451a03;
+  --info: #60a5fa;
+  --info-foreground: #0f172a;
+  --info-muted: #172554;
   /* Border sits above the card surface so edges are visible against it. */
   --border: oklch(0.33 0.025 260);
   --input: oklch(0.305 0.03 260);
@@ -403,53 +437,30 @@
   animation: fadeInRight 0.3s ease-out forwards;
 }
 
-/* Portal navigation must not inherit the active checkout flow's tokens.
-   ThemeProvider updates the document root for checkout content, while this
-   local scope keeps the persistent portal chrome intentionally light. */
-.portal-chrome {
-  --background: #f5f5f5;
-  --foreground: oklch(0.145 0 0);
-  --heading: oklch(0.145 0 0);
-  --heading-secondary: oklch(0.556 0.01 260);
-  --body: oklch(0.145 0 0);
-  --pass-title: oklch(0.145 0 0);
-  --pass-text: oklch(0.556 0.01 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.205 0.015 285);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.205 0.015 285);
-  --primary: oklch(0.279 0.041 260);
-  --primary-foreground: oklch(0.975 0.005 285);
-  --secondary: oklch(0.96 0.005 285);
-  --secondary-foreground: oklch(0.279 0.041 260);
-  --muted: oklch(0.958 0.005 285);
-  --muted-foreground: oklch(0.556 0.01 260);
-  --accent: oklch(0.958 0.005 285);
-  --accent-foreground: oklch(0.279 0.041 260);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.975 0.005 285);
-  --border: oklch(0.86 0.01 260);
-  --input: oklch(0.88 0.008 260);
-  --ring: oklch(0.205 0.015 285);
-  --chart-1: oklch(0.646 0.222 41);
-  --chart-2: oklch(0.6 0.118 185);
-  --chart-3: oklch(0.398 0.07 227);
-  --chart-4: oklch(0.828 0.189 84);
-  --chart-5: oklch(0.769 0.188 70);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.37 0.01 260);
-  --sidebar-primary: oklch(0.205 0.015 260);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.95 0.008 260);
-  --sidebar-accent-foreground: oklch(0.205 0.015 260);
-  --sidebar-border: oklch(0.88 0.01 260);
-  --sidebar-ring: oklch(0.548 0.22 260);
-  --nav-text: oklch(0.145 0 0);
-  --nav-text-secondary: oklch(0.556 0.01 260);
+/* Portal chrome follows the active theme.
+   ThemeProvider writes the tenant + gathering palette to <html> (and the
+   root layout already ships the tenant palette in the SSR <style>), while a
+   sales flow's checkout theme stays on its own local wrapper. So the chrome
+   simply inherits whatever <html> carries: EdgeOS defaults when nothing is
+   configured, the organizer's palette otherwise. `.portal-chrome` is kept as
+   a marker for the persistent shell (header, sidebar, popovers).
+
+   Layered (base), not unlayered: an unlayered `color` here beat every
+   Tailwind `text-*` utility on the same element, so the sidebar's
+   `text-sidebar-foreground` and the popovers' `text-popover-foreground` were
+   silently replaced by the body ink, which made sidebar items invisible on
+   dark sidebars. In the base layer it is only the fallback colour. */
+@layer base {
+  .portal-chrome {
+    color: var(--foreground);
+  }
 }
 
-.portal-chrome.portal-sidebar,
-.portal-chrome .portal-sidebar {
+/* Signature EdgeOS navy sidebar, only while no custom palette is active.
+   `data-theme-palette="custom"` is set on <html> by the root layout and by
+   ThemeProvider whenever a theme defines colours, at which point the sidebar
+   reads the theme's own `--sidebar*` tokens. */
+:root:not([data-theme-palette="custom"]) .portal-sidebar {
   --sidebar: oklch(0.21 0.04 260);
   --sidebar-foreground: oklch(0.93 0.01 260);
   --sidebar-primary: oklch(0.7 0.16 250);
@@ -458,12 +469,17 @@
   --sidebar-accent-foreground: oklch(0.98 0.005 260);
   --sidebar-border: oklch(0.32 0.04 260);
   --sidebar-ring: oklch(0.7 0.16 250);
+  --nav-text: var(--sidebar-foreground);
+  --nav-text-secondary: oklch(0.75 0.025 260);
+}
+
+/* Popovers and tooltips that belong to the sidebar wear its surface. */
+.portal-sidebar {
   --popover: var(--sidebar);
   --popover-foreground: var(--sidebar-foreground);
   --accent: var(--sidebar-accent);
   --accent-foreground: var(--sidebar-accent-foreground);
   --nav-text: var(--sidebar-foreground);
-  --nav-text-secondary: oklch(0.75 0.025 260);
 }
 
 .portal-sidebar [data-sidebar="content"] {
@@ -507,6 +523,173 @@
   }
 }
 
+/* ─────────────────────────────────────────────────────────────────────────
+   Theme style attributes (set on <html> by the root layout + ThemeProvider,
+   or on a local ThemeProvider wrapper). Kept unlayered on purpose: they must
+   beat the component's own Tailwind utilities (`border`, `shadow`,
+   `bg-primary`), which live in the utilities layer.
+
+   The card and button style rules are wrapped in `:where(...)`, which gives
+   them zero specificity (0,0,0). Cascade layers are compared before
+   specificity, so an unlayered rule still beats anything in
+   `@layer utilities` whatever its specificity: the built-in styles keep
+   overriding the component utilities. But any unlayered Custom CSS an admin
+   or agent writes (`[data-edgeos-part="card"]`, 0,1,0) now beats the
+   built-in style without `!important` or specificity hacks, regardless of
+   which stylesheet comes first.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* Density → layout rhythm */
+[data-density="compact"] {
+  --portal-section-gap: 1rem;
+  --portal-card-padding: 1rem;
+}
+[data-density="comfortable"] {
+  --portal-section-gap: 1.5rem;
+  --portal-card-padding: 1.5rem;
+}
+[data-density="airy"] {
+  --portal-section-gap: 2.25rem;
+  --portal-card-padding: 2rem;
+}
+
+/* Card styles (Card renders `.portal-theme-card`) */
+:where([data-card-style="flat"] .portal-theme-card) {
+  border-color: transparent;
+  box-shadow: none;
+  background-color: color-mix(in oklab, var(--card) 70%, var(--muted) 30%);
+}
+:where([data-card-style="bordered"] .portal-theme-card) {
+  border-width: 1px;
+  border-color: var(--border);
+  box-shadow: none;
+}
+:where([data-card-style="elevated"] .portal-theme-card) {
+  border-color: color-mix(in oklab, var(--border) 45%, transparent);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 8px 24px -6px rgb(0 0 0 / 0.12);
+}
+:where([data-card-style="glass"] .portal-theme-card) {
+  border-color: color-mix(in oklab, var(--border) 80%, transparent);
+  background-color: color-mix(in oklab, var(--card) 62%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 32px -12px rgb(0 0 0 / 0.18);
+}
+:where([data-card-style="brutalist"] .portal-theme-card) {
+  border: 2px solid var(--border);
+  box-shadow: 4px 4px 0 var(--border);
+}
+
+/* Notched pass tickets (AttendeeTicket) are cut with a CSS mask, which also
+   clips the card's box-shadow. Their wrapper redraws the card style's shadow
+   as a drop-shadow, which follows the notches. Glass is left out: a filter on
+   the wrapper would break the card's backdrop blur. */
+:where([data-card-style="elevated"] .portal-ticket-shadow[data-notched]) {
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.04))
+    drop-shadow(0 6px 12px rgb(0 0 0 / 0.1));
+}
+:where([data-card-style="brutalist"] .portal-ticket-shadow[data-notched]) {
+  filter: drop-shadow(4px 4px 0 var(--border));
+}
+
+/* Primary button styles (primary buttons render `.portal-btn-primary`).
+   `solid` is the component default and needs no rule; destructive,
+   secondary, outline and ghost variants never carry the class. */
+:where([data-button-style="soft"] .portal-btn-primary) {
+  background-color: color-mix(in oklab, var(--primary) 14%, transparent);
+  color: var(--primary);
+  box-shadow: none;
+}
+:where([data-button-style="soft"] .portal-btn-primary:hover) {
+  background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+:where([data-button-style="outline"] .portal-btn-primary) {
+  background-color: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  box-shadow: none;
+}
+:where([data-button-style="outline"] .portal-btn-primary:hover) {
+  background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+:where([data-button-style="gradient"] .portal-btn-primary) {
+  background-image: linear-gradient(
+    135deg,
+    var(--primary) 0%,
+    color-mix(in oklab, var(--primary) 55%, var(--accent)) 100%
+  );
+  color: var(--primary-foreground);
+}
+:where([data-button-style="gradient"] .portal-btn-primary:hover) {
+  filter: brightness(1.06);
+}
+
+/* Badge styles (Badge and the Studio preview StatusPill render
+   `[data-edgeos-part="badge"]`). */
+:where([data-badge-style="pill"] [data-edgeos-part="badge"]) {
+  border-radius: 9999px;
+}
+:where([data-badge-style="rounded"] [data-edgeos-part="badge"]) {
+  border-radius: var(--radius);
+}
+:where([data-badge-style="square"] [data-edgeos-part="badge"]) {
+  border-radius: 0px;
+}
+:where([data-badge-style="outline"] [data-edgeos-part="badge"]) {
+  border-radius: var(--radius);
+  background-color: transparent;
+  border-width: 1px;
+  border-style: solid;
+  border-color: currentColor;
+}
+
+/* Checkout watermark visibility (live checkout and the Studio preview). */
+:where(
+    [data-checkout-watermark="hidden"] [data-edgeos-part="checkout-watermark"]
+  ) {
+  display: none;
+}
+
+/* Heading typography. Each rule only applies when the theme sets the token
+   (the matching data attribute is emitted alongside the CSS variable), so
+   headings keep their Tailwind weights and sizes by default. */
+[data-heading-weight]
+  :is(h1, h2, h3, h4, h5, h6):not([data-skin-typography] *) {
+  font-weight: var(--theme-heading-weight);
+}
+[data-heading-tracking]
+  :is(h1, h2, h3, h4, h5, h6):not([data-skin-typography] *) {
+  letter-spacing: var(--theme-heading-tracking);
+}
+/* `--theme-font-heading-scale` (1–3) enlarges headings proportionally: h1
+   takes the full factor, h2 and h3 progressively less, body-sized h4–h6 stay
+   put. `zoom` scales whatever Tailwind size the heading already has. */
+[data-heading-scale] h1:not([data-skin-typography] *) {
+  zoom: var(--theme-font-heading-scale);
+}
+[data-heading-scale] h2:not([data-skin-typography] *) {
+  zoom: calc(1 + (var(--theme-font-heading-scale) - 1) * 0.6);
+}
+[data-heading-scale] h3:not([data-skin-typography] *) {
+  zoom: calc(1 + (var(--theme-font-heading-scale) - 1) * 0.3);
+}
+
+/* `floating_sidebar` shell: a detached, rounded panel with a soft shadow. */
+.portal-sidebar[data-variant="floating"] [data-sidebar="sidebar"] {
+  border-radius: calc(var(--radius) + 0.5rem);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 12px 32px -8px rgb(0 0 0 / 0.22);
+}
+
+/* Eyebrows: small labels above headings (`.portal-eyebrow`) */
+[data-uppercase-eyebrows="true"] .portal-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -532,6 +715,17 @@
     font-family: var(
       --theme-font-heading-family,
       var(--theme-font-family, var(--font-sans))
+    );
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(
+      --theme-font-mono-family,
+      var(--font-geist-mono),
+      ui-monospace,
+      monospace
     );
   }
   button,

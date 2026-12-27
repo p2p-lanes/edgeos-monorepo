@@ -1,5 +1,10 @@
 "use client"
 
+import {
+  isSafeMediaUrl,
+  mergeThemeConfigs,
+  type ThemeConfig,
+} from "@edgeos/shared-theme"
 import { CheckCircle, Clock, Home, Ticket } from "lucide-react"
 import Image from "next/image"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -9,12 +14,15 @@ import { useCheckoutRuntime } from "@/app/checkout/[popupSlug]/hooks/useCheckout
 import {
   decodeOrderData,
   interpolate,
-  type ThankYouTheme,
 } from "@/app/checkout/[popupSlug]/thank-you/orderData"
+import { ThemeBackgroundLayer } from "@/components/ThemeBackgroundLayer"
 import { Button } from "@/components/ui/button"
 import { usePaymentReturnConfirmation } from "@/hooks/checkout/usePaymentReturnConfirmation"
+import { getRegistryIcon } from "@/lib/checkoutStepIcons"
 import { imageOptimization } from "@/lib/image-optimization"
+import { readThankYouConfig } from "@/lib/thank-you-config"
 import { useTenant } from "@/providers/tenantProvider"
+import { useResolvedTheme } from "@/providers/themeProvider"
 import FaviconOverride from "./FaviconOverride"
 
 type FlowThankYouContentProps = {
@@ -53,8 +61,19 @@ function ThankYouContent({
   const flowSlug = searchParams.get("flow") || "checkout"
   const { data: runtime } = useCheckoutRuntime(params.popupSlug, { flowSlug })
   const popup = runtime?.popup as { favicon_url?: string | null } | undefined
-  const theme = (runtime?.theme_config as { thank_you?: ThankYouTheme } | null)
-    ?.thank_you
+  // The runtime's theme is the backend-resolved tenant -> gathering -> flow
+  // stack; without it (still loading, or no flow) the page falls back to the
+  // document theme the portal already applies.
+  const documentTheme = useResolvedTheme()
+  const runtimeTheme = runtime?.theme_config as ThemeConfig | null | undefined
+  const effectiveTheme = useMemo(
+    () => (runtimeTheme ? mergeThemeConfigs(runtimeTheme) : documentTheme),
+    [runtimeTheme, documentTheme],
+  )
+  const theme = useMemo(
+    () => readThankYouConfig(effectiveTheme.thank_you),
+    [effectiveTheme],
+  )
   const order = useMemo(
     () => decodeOrderData(searchParams.get("data")),
     [searchParams],
@@ -72,7 +91,7 @@ function ThankYouContent({
   const confirmed = !confirmation || confirmation.state === "approved"
   const title = !confirmed
     ? t(`portalThankYou.${confirmation.state}_title`)
-    : theme?.title
+    : theme.title
       ? interpolate(theme.title, vars)
       : t(
           context === "portal"
@@ -81,25 +100,27 @@ function ThankYouContent({
         )
   const description = !confirmed
     ? t(`portalThankYou.${confirmation.state}_description`)
-    : theme?.description
+    : theme.description
       ? interpolate(theme.description, vars)
       : t(
           context === "portal"
             ? "portalThankYou.description"
             : "openCheckout.thank_you_description",
         )
-  const background = theme?.background
+  const backgroundImageUrl = isSafeMediaUrl(theme.backgroundImageUrl)
+    ? theme.backgroundImageUrl
+    : undefined
   const outerStyle: CSSProperties =
-    !background?.image_url && background?.color
-      ? { backgroundColor: background.color }
+    !backgroundImageUrl && theme.backgroundColor
+      ? { backgroundColor: theme.backgroundColor }
       : {}
   const showSummary =
-    Boolean(theme?.show_order_summary) && (order?.items?.length ?? 0) > 0
+    Boolean(theme.showOrderSummary) && (order?.items?.length ?? 0) > 0
   const defaultCtaShow =
     context === "portal" || tenant?.landing_mode !== "checkout"
-  const ctaShow = theme?.cta?.show ?? defaultCtaShow
-  const ctaLabel = theme?.cta?.label
-    ? interpolate(theme.cta.label, vars)
+  const ctaShow = theme.ctaShow ?? defaultCtaShow
+  const ctaLabel = theme.ctaLabel
+    ? interpolate(theme.ctaLabel, vars)
     : t(
         context === "portal"
           ? "portalThankYou.passes_cta"
@@ -109,42 +130,71 @@ function ThankYouContent({
     context === "portal"
       ? `/portal/${params.popupSlug}/passes`
       : `/portal/${params.popupSlug}`
-  const ctaUrl = theme?.cta?.url || defaultCtaUrl
+  // Only http(s) and site-relative links: the URL comes from theme config.
+  const customCtaUrl = isSafeMediaUrl(theme.ctaUrl) ? theme.ctaUrl : undefined
+  const ctaUrl = customCtaUrl || defaultCtaUrl
+  const iconUrl = isSafeMediaUrl(theme.iconUrl) ? theme.iconUrl : undefined
+  const ConfirmedIcon = getRegistryIcon(theme.iconName) ?? CheckCircle
 
   return (
     <section
-      className="relative flex min-h-full w-full items-center justify-center bg-background px-6 py-12"
+      data-screen="thank-you"
+      className="relative flex min-h-full w-full items-center justify-center overflow-hidden bg-background px-6 py-12"
       style={outerStyle}
     >
-      {background?.image_url && (
+      <ThemeBackgroundLayer
+        background={effectiveTheme.backgrounds?.thank_you}
+      />
+      {backgroundImageUrl && (
         <Image
-          src={background.image_url}
+          src={backgroundImageUrl}
           alt=""
           fill
           priority
           sizes="100vw"
           className="object-cover"
-          {...imageOptimization(background.image_url)}
+          {...imageOptimization(backgroundImageUrl)}
         />
       )}
       <FaviconOverride url={popup?.favicon_url ?? null} />
       <div
         className="relative w-full max-w-xl rounded-2xl border bg-card p-8 text-center shadow-sm sm:p-12"
-        style={theme?.text_color ? { color: theme.text_color } : {}}
+        style={theme.textColor ? { color: theme.textColor } : {}}
       >
-        {(theme?.icon?.show ?? true) && (
+        {(theme.iconShow ?? true) && (
           <div
-            className={`mx-auto mb-4 flex size-16 items-center justify-center rounded-full ${confirmed ? "bg-emerald-100 text-emerald-600" : "bg-muted text-muted-foreground"}`}
-            style={theme?.icon?.color ? { color: theme.icon.color } : {}}
+            data-thank-you-icon=""
+            className={`mx-auto mb-4 flex size-16 items-center justify-center overflow-hidden rounded-full ${confirmed ? "bg-emerald-100 text-emerald-600" : "bg-muted text-muted-foreground"}`}
+            style={
+              theme.iconColor
+                ? { color: theme.iconColor }
+                : theme.accentColor
+                  ? { color: theme.accentColor }
+                  : {}
+            }
           >
-            {confirmed ? (
-              <CheckCircle className="size-9" aria-hidden="true" />
+            {confirmed && iconUrl ? (
+              // Plain <img>: admin-picked icons come from arbitrary hosts.
+              // biome-ignore lint/performance/noImgElement: arbitrary tenant media host
+              <img
+                src={iconUrl}
+                alt=""
+                className="size-10 object-contain"
+                decoding="async"
+              />
+            ) : confirmed ? (
+              <ConfirmedIcon className="size-9" aria-hidden="true" />
             ) : (
               <Clock className="size-9" aria-hidden="true" />
             )}
           </div>
         )}
-        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+        <h1
+          data-edgeos-part="page-title"
+          className="text-3xl font-semibold tracking-tight"
+        >
+          {title}
+        </h1>
         <p
           className="mx-auto mt-3 max-w-lg text-sm text-muted-foreground"
           aria-live="polite"
@@ -197,14 +247,14 @@ function ThankYouContent({
           <Button
             className="mt-8"
             onClick={() => {
-              if (theme?.cta?.url) window.location.href = theme.cta.url
+              if (customCtaUrl) window.location.href = customCtaUrl
               else router.push(ctaUrl)
             }}
             style={
-              theme?.accent_color ? { backgroundColor: theme.accent_color } : {}
+              theme.accentColor ? { backgroundColor: theme.accentColor } : {}
             }
           >
-            {!theme?.cta?.url &&
+            {!customCtaUrl &&
               (context === "portal" ? (
                 <Ticket className="size-4" aria-hidden="true" />
               ) : (

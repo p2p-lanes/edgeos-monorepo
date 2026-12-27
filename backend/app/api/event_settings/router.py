@@ -8,7 +8,9 @@ from app.api.event_settings.schemas import (
     EventSettingsPublic,
     EventSettingsUpdate,
 )
+from app.api.popup.crud import popups_crud
 from app.api.popup.guards import CallerToken, ensure_api_key_popup
+from app.api.popup.status import is_popup_unpublished
 from app.core.dependencies.users import (
     CurrentHuman,
     CurrentUser,
@@ -16,6 +18,7 @@ from app.core.dependencies.users import (
     HumanTenantSession,
     TenantSession,
 )
+from app.services.calendar_access import open_calendar_ids
 
 router = APIRouter(prefix="/event-settings", tags=["event-settings"])
 
@@ -106,12 +109,22 @@ def update_event_settings(
 def get_portal_event_settings(
     popup_id: uuid.UUID,
     db: HumanTenantSession,
-    _: CurrentHuman,
+    current_human: CurrentHuman,
     token_payload: CallerToken,
 ) -> EventSettingsPublic | None:
-    """Get event settings for a popup (portal). Returns null if not configured."""
+    """Get event settings for a popup (portal). Returns null if not configured.
+
+    ``event_enabled`` answers for the caller: people who cannot open the whole
+    calendar cannot add events to it either.
+    """
     ensure_api_key_popup(token_payload, popup_id)
     settings = crud.event_settings_crud.get_by_popup_id(db, popup_id)
     if not settings:
         return None
-    return EventSettingsPublic.model_validate(settings)
+    model = EventSettingsPublic.model_validate(settings)
+    popup = popups_crud.get(db, popup_id)
+    if popup is not None and not is_popup_unpublished(popup):
+        model.event_enabled = model.event_enabled and bool(
+            open_calendar_ids(db, [popup], current_human.id)
+        )
+    return model

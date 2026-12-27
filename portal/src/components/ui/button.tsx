@@ -10,15 +10,17 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // `portal-btn-primary` lets the theme's `data-button-style`
+        // (soft / outline / gradient) restyle primary buttons only.
         default:
-          "bg-primary text-primary-foreground shadow hover:bg-primary/90",
+          "portal-btn-primary bg-primary text-primary-foreground shadow hover:bg-primary/90",
         destructive:
           "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline:
           "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-neutral-200 hover:text-accent-foreground",
+        ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -44,8 +46,10 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
+    const isPrimary = variant === "default" || variant == null
     return (
       <Comp
+        data-edgeos-part={isPrimary ? "button-primary" : undefined}
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
@@ -73,12 +77,13 @@ const ButtonAnimated: React.FC<ButtonAnimatedProps> = ({
   // with every page that renders a button.
   return (
     <button
+      data-edgeos-part={variant === "default" ? "button-primary" : undefined}
       {...props}
       disabled={loading || props.disabled}
       className={cn(
         "inline-flex items-center justify-center rounded-md text-sm font-medium transition-[color,background-color,border-color,box-shadow,scale] duration-200 hover:scale-[1.02] active:scale-[0.98] active:duration-100 focus:shadow-[0_0_0_2px_rgba(66,153,225,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none",
         {
-          "bg-primary text-primary-foreground hover:bg-primary/90":
+          "portal-btn-primary bg-primary text-primary-foreground hover:bg-primary/90":
             variant === "default",
           "border border-input bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground":
             variant === "outline",

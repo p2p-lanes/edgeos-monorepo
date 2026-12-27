@@ -33,6 +33,7 @@ from app.api.event_venue.models import EventVenues, VenueWeeklyHours
 from app.api.event_venue.schemas import VenueBookingMode, VenueStatus
 from app.api.human.models import Humans
 from app.api.popup.models import Popups
+from app.api.popup.schemas import PopupStatus
 from app.api.tenant.models import Tenants
 
 # ---------------------------------------------------------------------------
@@ -53,6 +54,7 @@ def _make_popup(
     end_date: datetime | None = None,
 ) -> Popups:
     popup = Popups(
+        status=PopupStatus.active,
         name=f"TZ Test {uuid.uuid4().hex[:6]}",
         slug=f"tz-events-{uuid.uuid4().hex[:10]}",
         tenant_id=tenant.id,
@@ -448,14 +450,14 @@ class TestPortalCreateEvent:
             db,
             tenant_a,
             tz="America/Los_Angeles",
-            start_date=datetime(2026, 6, 1, tzinfo=UTC),
-            end_date=datetime(2026, 6, 30, tzinfo=UTC),
+            start_date=datetime(2036, 6, 1, tzinfo=UTC),
+            end_date=datetime(2036, 6, 30, tzinfo=UTC),
         )
         human = _make_human(db, tenant_a)
         token = _human_token(human)
 
-        start = datetime(2026, 6, 4, 13, 0, tzinfo=la).astimezone(UTC)
-        end = datetime(2026, 6, 4, 14, 0, tzinfo=la).astimezone(UTC)
+        start = datetime(2036, 6, 4, 13, 0, tzinfo=la).astimezone(UTC)
+        end = datetime(2036, 6, 4, 14, 0, tzinfo=la).astimezone(UTC)
 
         # Route prefix is /events, route path is /portal/events → full path
         # is /api/v1/events/portal/events.
@@ -539,8 +541,8 @@ class TestNaiveDatetimeRejected:
 
         la = ZoneInfo("America/Los_Angeles")
         popup = _make_popup(db, tenant_a, tz="America/Los_Angeles")
-        start = datetime(2026, 6, 4, 13, 0, tzinfo=la).astimezone(UTC)
-        end = datetime(2026, 6, 4, 14, 0, tzinfo=la).astimezone(UTC)
+        start = datetime(2036, 6, 4, 13, 0, tzinfo=la).astimezone(UTC)
+        end = datetime(2036, 6, 4, 14, 0, tzinfo=la).astimezone(UTC)
 
         create_resp = client.post(
             "/api/v1/events",

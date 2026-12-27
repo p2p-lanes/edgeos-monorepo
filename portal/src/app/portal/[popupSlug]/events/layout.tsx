@@ -6,6 +6,7 @@ import { Loader } from "@/components/ui/Loader"
 import { useApplicationsQuery } from "@/hooks/useGetApplications"
 import { useHumanPopupAccess } from "@/hooks/useHumanPopupAccess"
 import { useParticipationQuery } from "@/hooks/useParticipationQuery"
+import { isCalendarGranted } from "@/lib/calendar-access"
 import { hasAcceptedPopupParticipation } from "@/lib/popup-participation"
 import { isPopupEnded } from "@/lib/popup-status"
 import { useApplication } from "@/providers/applicationProvider"
@@ -40,7 +41,8 @@ export default function EventsLayout({
   // and ticket grants are resolved by the backend access ladder.
   const isEligible = isEnded
     ? endedAccess.state === "allowed"
-    : popupAccess.state === "allowed" ||
+    : isCalendarGranted(city) ||
+      popupAccess.state === "allowed" ||
       hasAcceptedPopupParticipation(getApplicationsForPopup(), participation)
 
   const stillLoading =

@@ -249,6 +249,9 @@ class HumanProfileStatsPopup(BaseModel):
     # The IANA timezone the gathering's calendar days are read in (UTC when
     # its event settings set none).
     timezone: str = "UTC"
+    # Closed by the organizer or past its last day. Only ended gatherings
+    # count as attended and add to the total days.
+    ended: bool
     location: str | None = None
     image_url: str | None = None
     total_days: int
@@ -279,6 +282,7 @@ class HumanProfileStats(BaseModel):
     """Aggregate stats for the current human's profile page."""
 
     popups: list[HumanProfileStatsPopup]
+    # Ticket days over ended gatherings.
     total_days: int
     events_attended: int = 0
     events_hosted: int = 0

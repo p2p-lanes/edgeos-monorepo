@@ -160,6 +160,4 @@ def test_outbound_webhook(
     text, data = test_order_details(popup, time_zone)
     # Do not hold a transaction open while waiting for the destination.
     db.rollback()
-    result = run_async(deliver, target, text, data, test=True)
-    assert result is not None  # TEST deliveries do not claim a payment.
-    return result
+    return run_async(deliver, target, text, data, test=True)

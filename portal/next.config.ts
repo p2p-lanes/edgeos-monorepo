@@ -31,7 +31,11 @@ const nextConfig: NextConfig = {
       },
     ]
   },
-  transpilePackages: ["@edgeos/shared-form-ui", "@edgeos/shared-events"],
+  transpilePackages: [
+    "@edgeos/shared-form-ui",
+    "@edgeos/shared-events",
+    "@edgeos/shared-theme",
+  ],
   env: {
     NEXT_PUBLIC_API_URL:
       process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",

@@ -1,7 +1,7 @@
 import uuid
-from typing import NoReturn
+from typing import Annotated, NoReturn
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -32,15 +32,19 @@ from app.api.sales_flow.schemas import (
 )
 from app.api.shared.enums import ApplicationLayout
 from app.api.shared.response import ListModel, PaginationLimit, PaginationSkip, Paging
+from app.api.shared.theme import ThemeEditor, published_tenant_theme
+from app.api.shared.theme_schemas import ThemeDraftUpdate, ThemeStateResponse
 from app.api.ticketing_step.constants import seed_confirm_step_for_flow
 from app.core.concurrency import run_async
 from app.core.dependencies.users import (
+    CurrentAdmin,
     CurrentHuman,
     CurrentOperator,
     CurrentWriter,
     HumanTenantSession,
     OperatorOrApiKey_ProductsRead,
     OperatorOrApiKeySession_ProductsRead,
+    SessionDep,
     TenantSession,
 )
 from app.services.restrictions.schemas import assert_restriction_rule_allowed_for_type
@@ -674,3 +678,46 @@ def delete_sales_flow(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="This sales flow is still in use and cannot be deleted",
         ) from exc
+
+
+def _sales_flow_theme(
+    flow_id: uuid.UUID,
+    request: Request,
+    _: CurrentAdmin,
+    db: TenantSession,
+    main_db: SessionDep,
+) -> ThemeEditor:
+    flow = db.get(SalesFlows, flow_id, with_for_update=request.method != "GET")
+    if flow is None:
+        raise HTTPException(status_code=404, detail="Sales flow not found")
+    popup = db.get(Popups, flow.popup_id)
+    if popup is None or popup.tenant_id != flow.tenant_id:
+        raise HTTPException(status_code=404, detail="Popup not found")
+    return ThemeEditor(
+        db, flow, (published_tenant_theme(main_db, flow.tenant_id), popup.theme_config)
+    )
+
+
+SalesFlowTheme = Annotated[ThemeEditor, Depends(_sales_flow_theme)]
+
+
+@router.get("/{flow_id}/theme")
+def get_sales_flow_theme(editor: SalesFlowTheme) -> ThemeStateResponse:
+    return editor.state()
+
+
+@router.put("/{flow_id}/theme/draft")
+def save_sales_flow_theme_draft(
+    body: ThemeDraftUpdate, editor: SalesFlowTheme
+) -> ThemeStateResponse:
+    return editor.save_draft(body.theme_config)
+
+
+@router.post("/{flow_id}/theme/publish")
+def publish_sales_flow_theme(editor: SalesFlowTheme) -> ThemeStateResponse:
+    return editor.publish()
+
+
+@router.delete("/{flow_id}/theme/draft")
+def discard_sales_flow_theme_draft(editor: SalesFlowTheme) -> ThemeStateResponse:
+    return editor.save_draft(None)

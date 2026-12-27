@@ -391,6 +391,15 @@ class TicketingStepUpdate(BaseModel):
         return self
 
 
+class TicketingStepReorderRequest(BaseModel):
+    """The new order of every step of one sales flow."""
+
+    popup_id: uuid.UUID
+    sales_flow_id: uuid.UUID
+    # Every step of the flow exactly once; step_ids[i] gets order = i.
+    step_ids: list[uuid.UUID]
+
+
 class CopyStepsToFlowRequest(BaseModel):
     """Which flow to copy the checkout steps from."""
 

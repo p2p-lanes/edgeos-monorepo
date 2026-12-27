@@ -181,7 +181,10 @@ export function OtherPurchasedProducts({
               )}
               {product.checkInCode &&
                 (used ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                  <span
+                    data-edgeos-part="badge"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground"
+                  >
                     <CircleCheck className="size-3.5" />
                     {t("passes.other_product_used")}
                   </span>

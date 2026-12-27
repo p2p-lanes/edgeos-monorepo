@@ -11,6 +11,7 @@ import {
   type ApplicationUpdate,
   HumansService,
 } from "@/client"
+import { readSessionToken } from "@/lib/auth-session"
 import { splitForCreate, splitForUpdate } from "@/lib/form-data-splitter"
 import { queryKeys } from "@/lib/query-keys"
 import type { ApplicationFormSchema } from "@/types/form-schema"
@@ -306,8 +307,7 @@ const useCheckoutState = ({
         (error.status === 400 || error.status === 409)
       ) {
         try {
-          const token = window?.localStorage?.getItem("token")
-          if (token) {
+          if (readSessionToken()) {
             const result = await ApplicationsService.listMyApplications()
             const existingApp = findCheckoutApplication(
               result.results,

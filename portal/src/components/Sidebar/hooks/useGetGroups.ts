@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
-import { GroupsService } from "@/client"
+import { useMemo } from "react"
+import { GroupsService, type MyGroupPublic } from "@/client"
 import { useIsAuthenticated } from "@/hooks/useIsAuthenticated"
 import { queryKeys } from "@/lib/query-keys"
 
@@ -22,3 +23,19 @@ export function useGroupsQuery() {
 }
 
 export default useGroupsQuery
+
+/**
+ * The person's groups for one popup. Empty while the groups are loading, so
+ * callers can treat "no groups yet" and "no groups" the same way and avoid
+ * rendering empty containers.
+ */
+export function usePopupGroups(
+  popupId: string | null | undefined,
+): MyGroupPublic[] {
+  const { data } = useGroupsQuery()
+  return useMemo(
+    () =>
+      popupId ? (data ?? []).filter((group) => group.popup_id === popupId) : [],
+    [data, popupId],
+  )
+}
