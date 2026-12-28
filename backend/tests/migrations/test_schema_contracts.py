@@ -108,3 +108,50 @@ def test_outbound_webhooks_are_tenant_isolated(test_engine: Engine) -> None:
             ).scalar_one()
             assert count == visible
         tx.rollback()
+
+
+def test_policies_take_the_tenant_from_the_login(test_engine: Engine) -> None:
+    """A policy that reads app.tenant_id directly trusts a client-set value.
+
+    If this fails for a new table, create its policy with
+    add_tenant_table_permissions() instead of writing it by hand.
+    """
+    with test_engine.connect() as connection:
+        policies = connection.exec_driver_sql(
+            "SELECT tablename, policyname, qual, with_check FROM pg_policies "
+            "WHERE schemaname = 'public'"
+        ).all()
+    assert policies
+    offenders = [
+        f"{table}.{policy}"
+        for table, policy, *expressions in policies
+        # A missing WITH CHECK falls back to USING.
+        if any(
+            "app_effective_tenant_id()" not in expression
+            or "current_setting" in expression
+            for expression in expressions
+            if expression is not None
+        )
+    ]
+    assert offenders == []
+
+
+def test_relations_open_to_tenant_logins_have_rls(test_engine: Engine) -> None:
+    """Without RLS, a grant to a tenant role exposes every tenant's rows."""
+    with test_engine.connect() as connection:
+        offenders = (
+            connection.exec_driver_sql("""
+            SELECT DISTINCT c.relname
+            FROM pg_class c
+            CROSS JOIN (VALUES ('tenant_role'), ('tenant_viewer_role')) AS r(role)
+            WHERE c.relnamespace = 'public'::regnamespace
+              AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+              AND NOT c.relrowsecurity
+              AND (has_any_column_privilege(r.role, c.oid, 'SELECT, INSERT, UPDATE')
+                   OR has_table_privilege(r.role, c.oid, 'DELETE'))
+            ORDER BY c.relname
+            """)
+            .scalars()
+            .all()
+        )
+    assert offenders == []
