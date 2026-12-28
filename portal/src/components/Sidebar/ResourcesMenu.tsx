@@ -1,4 +1,3 @@
-import { ArrowUpRight } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
@@ -17,11 +16,14 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   useSidebar,
 } from "./SidebarComponents"
+import SidebarExternalLink, {
+  isRenderableSidebarLink,
+  type SidebarExternalLinkConfig,
+} from "./SidebarExternalLink"
 import ResourceMenuItem from "./StatusResource/ResourceMenuItem"
 
 const statusColor = (status: string) => {
@@ -122,7 +124,7 @@ const ResourcesMenu = () => {
               title?: string
               group?: "commerce" | "checkouts" | "community"
               items: string[]
-              links?: { id: string; label: string; url: string }[]
+              links?: SidebarExternalLinkConfig[]
             }
           | { id: string; type: "item"; resource: string }
         )[]
@@ -247,16 +249,12 @@ const ResourcesMenu = () => {
     title?: string
     group?: ResourceGroup
     items: string[]
-    links?: { id: string; label: string; url: string }[]
+    links?: SidebarExternalLinkConfig[]
   }) => {
     const children = section.items.flatMap((key) =>
       renderResource(key, section.id),
     )
-    const links = (section.links ?? []).filter(
-      (link) =>
-        link.url.trim() !== "" &&
-        !/^(javascript|data|vbscript):/i.test(link.url.trim()),
-    )
+    const links = (section.links ?? []).filter(isRenderableSidebarLink)
     if (children.length === 0 && links.length === 0) return null
     const labelId = `portal-navigation-${section.id}`
     return (
@@ -274,33 +272,9 @@ const ResourcesMenu = () => {
         <SidebarGroupContent className="pt-1">
           <SidebarMenu>
             {children}
-            {links.map((link) => {
-              // A link saved without a label still needs an accessible name.
-              const label = link.label.trim() || link.url.trim()
-              return (
-                <SidebarMenuItem key={link.id}>
-                  <SidebarMenuButton asChild tooltip={label} className="py-5">
-                    <a
-                      data-edgeos-part="nav-item"
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={label}
-                    >
-                      {/* Same leading icon slot as the other items, so labels
-                          line up and the collapsed sidebar still shows it. */}
-                      <ArrowUpRight
-                        aria-hidden="true"
-                        className="mr-2 size-4"
-                      />
-                      <span className="group-data-[collapsible=icon]:hidden">
-                        {label}
-                      </span>
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )
-            })}
+            {links.map((link) => (
+              <SidebarExternalLink key={link.id} link={link} />
+            ))}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>

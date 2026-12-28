@@ -5474,9 +5474,7 @@ export type PopupCreate = {
     theme_config?: ({
     [key: string]: unknown;
 } | null);
-    sidebar_config?: ({
-    [key: string]: unknown;
-} | null);
+    sidebar_config?: (PopupSidebarConfig | null);
     favicon_url?: (string | null);
     default_language?: string;
     supported_languages?: Array<(string)>;
@@ -5638,6 +5636,34 @@ export type PopupReviewerUpdate = {
     weight_multiplier?: (number | null);
 };
 
+export type PopupSidebarConfig = {
+    layout: Array<(PopupSidebarSection | PopupSidebarItem)>;
+    hidden_items?: Array<(string)>;
+    [key: string]: unknown | string;
+};
+
+export type PopupSidebarItem = {
+    id: string;
+    type: "item";
+    resource: string;
+};
+
+export type PopupSidebarLink = {
+    id: string;
+    label: string;
+    url: string;
+    icon?: ('house' | 'calendar' | 'map-pin' | 'link' | null);
+};
+
+export type PopupSidebarSection = {
+    id: string;
+    type: "section";
+    title?: (string | null);
+    group?: ('commerce' | 'checkouts' | 'community' | null);
+    items: Array<(string)>;
+    links: Array<PopupSidebarLink>;
+};
+
 export type PopupStatus = 'draft' | 'active' | 'archived' | 'ended';
 
 export type PopupUpdate = {
@@ -5679,9 +5705,7 @@ export type PopupUpdate = {
     theme_config?: ({
     [key: string]: unknown;
 } | null);
-    sidebar_config?: ({
-    [key: string]: unknown;
-} | null);
+    sidebar_config?: (PopupSidebarConfig | null);
     favicon_url?: (string | null);
     default_language?: (string | null);
     supported_languages?: (Array<(string)> | null);

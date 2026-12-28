@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import userEvent, { type UserEvent } from "@testing-library/user-event"
 import { useState } from "react"
 import { describe, expect, it } from "vitest"
 import {
@@ -80,5 +80,94 @@ describe("PopupSidebarEditor", () => {
         name: "Remove Agentic access from section",
       }),
     ).toBeTruthy()
+  })
+})
+
+describe("PopupSidebarEditor links", () => {
+  const addLink = async (
+    user: UserEvent,
+    section: HTMLElement,
+    label: string,
+    url: string,
+  ) => {
+    await user.type(
+      within(section).getByRole("textbox", { name: "New link name" }),
+      label,
+    )
+    await user.type(
+      within(section).getByRole("textbox", { name: "New link URL" }),
+      url,
+    )
+    await user.click(within(section).getByRole("button", { name: "Add link" }))
+  }
+
+  const addSection = async (user: UserEvent) => {
+    await user.click(screen.getByRole("button", { name: "Add section" }))
+    const titles = screen.getAllByRole("textbox", { name: "Section title" })
+    const section = titles[titles.length - 1].closest("li")
+    if (!section) throw new Error("Section is missing")
+    return section
+  }
+
+  it("rejects an invalid new link and explains why", async () => {
+    const user = userEvent.setup()
+    render(<SidebarEditorHarness />)
+    const section = await addSection(user)
+
+    await user.click(within(section).getByRole("button", { name: "Add link" }))
+    expect(within(section).getByText("Enter a link name.")).toBeTruthy()
+    expect(within(section).getByText("Enter a URL.")).toBeTruthy()
+
+    await addLink(user, section, "Venue", "http://example.com")
+    expect(
+      within(section).getByText("Enter a full URL starting with https://."),
+    ).toBeTruthy()
+    expect(
+      within(section).queryByRole("textbox", { name: "Link URL for Venue" }),
+    ).toBeNull()
+  })
+
+  it("flags invalid edits to an existing link", async () => {
+    const user = userEvent.setup()
+    render(<SidebarEditorHarness />)
+    const section = await addSection(user)
+    await addLink(user, section, "Venue", "https://example.com")
+
+    const url = within(section).getByRole("textbox", {
+      name: "Link URL for Venue",
+    })
+    await user.clear(url)
+    await user.type(url, "https://user:pw@example.com")
+    expect(url).toHaveAttribute("aria-invalid", "true")
+    expect(
+      within(section).getByText("URL can't include a username or password."),
+    ).toBeTruthy()
+  })
+
+  it("sets an icon and reorders links within a section", async () => {
+    const user = userEvent.setup()
+    render(<SidebarEditorHarness />)
+    const section = await addSection(user)
+    await addLink(user, section, "First", "https://one.example")
+    await addLink(user, section, "Second", "https://two.example")
+
+    await user.selectOptions(
+      within(section).getByRole("combobox", { name: "Icon for Second" }),
+      "Map pin",
+    )
+    await user.click(
+      within(section).getByRole("button", { name: "Move Second up" }),
+    )
+
+    const names = within(section)
+      .getAllByRole("textbox", { name: /^Link name for / })
+      .map((input) => (input as HTMLInputElement).value)
+    expect(names).toEqual(["Second", "First"])
+    expect(
+      within(section).getByRole("combobox", { name: "Icon for Second" }),
+    ).toHaveValue("map-pin")
+    expect(
+      within(section).getByRole("button", { name: "Move Second up" }),
+    ).toBeDisabled()
   })
 })

@@ -95,7 +95,12 @@ let configuredSidebar: {
         type: "section"
         title: string
         items: string[]
-        links?: { id: string; label: string; url: string }[]
+        links?: {
+          id: string
+          label: string
+          url: string
+          icon?: "house" | "calendar" | "map-pin" | "link" | null
+        }[]
       }
     | { id: string; type: "item"; resource: string }
   )[]
@@ -401,11 +406,11 @@ describe("ResourcesMenu", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["Home", "Application", "Passes", "Payments"])
-    const externalLink = screen.getByRole("link", { name: "Venue website" })
+    const externalLink = screen.getByRole("link", { name: /^Venue website/ })
     expect(externalLink.getAttribute("target")).toBe("_blank")
     expect(externalLink.getAttribute("rel")).toBe("noopener noreferrer")
     expect(externalLink.querySelector("svg.lucide-arrow-up-right")).toBeTruthy()
-    expect(externalLink.textContent).toBe("Venue website")
+    expect(externalLink.textContent).toBe("Venue website (opens in a new tab)")
     const navigation = screen.getByRole("navigation", {
       name: "Portal navigation",
     })
@@ -484,8 +489,12 @@ describe("ResourcesMenu", () => {
 
     render(<ResourcesMenu />)
 
-    const link = screen.getByRole("link", { name: "https://example.com/stay" })
-    expect(link.textContent).toBe("https://example.com/stay")
+    const link = screen.getByRole("link", {
+      name: "https://example.com/stay (opens in a new tab)",
+    })
+    expect(link.textContent).toBe(
+      "https://example.com/stay (opens in a new tab)",
+    )
   })
 
   it("renders the configured groups section when the person has a group for this popup", () => {
@@ -531,6 +540,131 @@ describe("ResourcesMenu", () => {
 
     expect(screen.getByRole("heading", { name: "Community" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Builders" })).toBeTruthy()
+  })
+
+  it("renders configured links in order with icons, safe target/rel, and drops unsafe ones", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "external",
+          type: "section",
+          title: "Venue links",
+          items: [],
+          links: [
+            {
+              id: "a",
+              label: "Map",
+              url: "https://example.com/map",
+              icon: "map-pin",
+            },
+            { id: "b", label: "Plain", url: "https://example.com/plain" },
+            { id: "c", label: "Http", url: "http://example.com" },
+            { id: "d", label: "Script", url: "javascript:alert(1)" },
+            { id: "e", label: "Creds", url: "https://user:pw@example.com" },
+            { id: "f", label: "Space", url: "https://example.com/a b" },
+            { id: "g", label: "Backslash", url: "https://example.com\\evil" },
+            { id: "h", label: "Relative", url: "/portal/summit" },
+            { id: "i", label: "Control", url: "https://example.com/\u0007" },
+            {
+              id: "j",
+              label: "Long",
+              url: `https://example.com/${"a".repeat(2048)}`,
+            },
+            {
+              id: "l",
+              label: "Cal",
+              url: "https://example.com/cal",
+              icon: "calendar",
+            },
+          ],
+        },
+      ],
+    }
+
+    const { container } = render(<ResourcesMenu />)
+
+    const links = screen.getAllByRole("link")
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Map (opens in a new tab)",
+      "Plain (opens in a new tab)",
+      "Cal (opens in a new tab)",
+    ])
+    for (const link of links) {
+      expect(link.getAttribute("target")).toBe("_blank")
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+    }
+    expect(links[0].getAttribute("href")).toBe("https://example.com/map")
+    expect(links[0].querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    )
+    // Every link renders a leading icon (default: link) and a trailing indicator.
+    for (const link of links) {
+      const svgs = link.querySelectorAll("svg")
+      expect(svgs).toHaveLength(2)
+      for (const svg of svgs) {
+        expect(svg.getAttribute("aria-hidden")).toBe("true")
+      }
+      const indicator = svgs[1]
+      expect(indicator.getAttribute("class")).toContain("ml-auto")
+      expect(indicator.getAttribute("class")).toContain(
+        "group-data-[collapsible=icon]:hidden",
+      )
+      expect(link.querySelector(".sr-only")?.textContent).toBe(
+        " (opens in a new tab)",
+      )
+    }
+    // Links without an icon fall back to the "link" icon; chosen icons win.
+    expect(links[1].querySelector("svg")?.getAttribute("class")).toContain(
+      "lucide-link",
+    )
+    expect(links[0].querySelector("svg")?.getAttribute("class")).toContain(
+      "lucide-map-pin",
+    )
+    expect(container.querySelectorAll("svg")).toHaveLength(6)
+  })
+
+  it("closes the mobile sheet on external link click without intercepting navigation", () => {
+    configuredSidebar = {
+      layout: [
+        {
+          id: "external",
+          type: "section",
+          title: "Venue links",
+          items: [],
+          links: [{ id: "a", label: "Venue", url: "https://example.com" }],
+        },
+      ],
+    }
+
+    render(<ResourcesMenu />)
+
+    const notPrevented = fireEvent.click(
+      screen.getByRole("link", { name: /^Venue/ }),
+    )
+
+    expect(notPrevented).toBe(true)
+    expect(navigation.setOpenMobile).toHaveBeenCalledWith(false)
+    expect(navigation.push).not.toHaveBeenCalled()
+  })
+
+  it("shows links when Home is replaced by a custom page", () => {
+    includeCheckoutResources = false
+    configuredSidebar = {
+      layout: [
+        {
+          id: "external",
+          type: "section",
+          title: "Venue links",
+          items: [],
+          links: [{ id: "a", label: "Venue", url: "https://example.com" }],
+        },
+      ],
+    }
+
+    render(<ResourcesMenu />)
+
+    expect(screen.getByRole("link", { name: /^Venue/ })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Home" })).toBeNull()
   })
 
   it("places Home outside sections and hides selected community options", () => {
