@@ -4945,6 +4945,7 @@ export type ParticipantStatus = 'registered' | 'checked_in' | 'cancelled';
 export type PaymentCreate = {
     application_id?: (string | null);
     popup_id?: (string | null);
+    attribution?: (UtmAttribution | null);
     products: Array<PaymentProductRequest_Input>;
     recipients?: Array<PaymentRecipientRequest>;
     coupon_code?: (string | null);
@@ -7514,6 +7515,13 @@ export type UserUpdate = {
 export type UserVerify = {
     email: string;
     code: string;
+};
+
+export type UtmAttribution = {
+    utm_source?: (string | null);
+    utm_medium?: (string | null);
+    utm_campaign?: (string | null);
+    utm_content?: (string | null);
 };
 
 export type ValidationError = {

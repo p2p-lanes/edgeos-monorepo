@@ -11,6 +11,7 @@ import uuid
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
+import pytest
 from sqlmodel import Session
 
 from app.api.application.models import Applications
@@ -226,6 +227,55 @@ def _create_payment(db: Session, application: Applications, product, attendee):
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("source", "snapshot"),
+    [
+        (None, None),
+        (["invalid"], None),
+        (
+            {"utm_source": "mapped", "fbclid": "private"},
+            {"attribution": {"utm_source": "mapped"}},
+        ),
+        (
+            {"utm_source": "a\x00b", "utm_campaign": "x" * 300, "utm_content": 42},
+            {"attribution": {"utm_source": "ab", "utm_campaign": "x" * 256}},
+        ),
+    ],
+)
+def test_application_sale_source_and_winning_group(
+    db: Session, tenant_a: Tenants, source, snapshot
+):
+    from tests.api.payment._pending_hold_helpers import make_coupon
+
+    popup = _make_popup(db, tenant_a)
+    popup.allows_coupons = True
+    human = _make_human(db, tenant_a)
+    group = _make_group(db, tenant_a, popup, discount_percentage=Decimal("20"))
+    application = _make_application(db, tenant_a, popup, human, group_id=group.id)
+    attendee = _make_attendee(db, tenant_a, popup, application)
+    product = _make_product(db, tenant_a, popup, price=Decimal("100"))
+    coupon = make_coupon(db, popup)
+    request = {
+        "application_id": application.id,
+        "products": [
+            {"product_id": product.id, "attendee_id": attendee.id, "quantity": 1}
+        ],
+        "coupon_code": coupon.code,
+    }
+    if source is not None:
+        request["attribution"] = source
+    obj = PaymentCreate.model_validate(request)
+    with patch("app.services.simplefi.get_simplefi_client") as factory:
+        factory.return_value.create_payment.return_value = _fake_simplefi_response()
+        payment, _ = payments_crud.create_payment(db, obj)
+    db.refresh(payment)
+    assert payment.amount == Decimal("80")
+    assert payment.discount_value == Decimal("20")
+    assert payment.coupon_code is None
+    assert payment.group_id == group.id
+    assert payment.buyer_snapshot == snapshot
 
 
 class TestInviteDiscountAtPayment:

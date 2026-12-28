@@ -473,6 +473,10 @@ def test_simplefi_webhook_replay_delivers_one_event_per_match(
             "ticket_count": 1,
             "sale_time": payload["created_at"],
             "time_zone": "UTC",
+            "coupon_code": None,
+            "discount_value": None,
+            "group": None,
+            "attribution": None,
         }
         assert payment.external_id.encode() not in requests["/popup"].content
     assert payload["text"].endswith(" UTC")

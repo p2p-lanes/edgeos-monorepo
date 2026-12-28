@@ -62,7 +62,9 @@ def payment():
         payment_type=PaymentType.PASS_PURCHASE.value,
         granted_by_user_id=None,
         buyer_snapshot={"name": "Private Buyer", "email": "buyer@example.invalid"},
-        coupon_code="PRIVATE-COUPON",
+        coupon_code=None,
+        discount_value=None,
+        group=None,
         external_id="private-external-id",
         products_snapshot=[
             line,
@@ -77,7 +79,7 @@ def payment():
     )
 
 
-def test_schedule_snapshots_public_order_info(payment, target, monkeypatch):
+def _schedule(payment, target, monkeypatch):
     session = Mock()
     session.exec.return_value.all.return_value = [
         (target.id, target.url_encrypted, target.signing_secret_encrypted)
@@ -95,6 +97,11 @@ def test_schedule_snapshots_public_order_info(payment, target, monkeypatch):
     assert sender is webhooks.deliver
     assert destination.id == target.id
     assert destination.tenant_id == payment.tenant_id
+    return text, data
+
+
+def test_schedule_snapshots_public_order_info(payment, target, monkeypatch):
+    text, data = _schedule(payment, target, monkeypatch)
     assert text == (
         "*Edge City NY 2027* — $1,500.00 USD\n"
         "1 × Pin &amp; sticker\n2 × Weekend &lt;pass&gt;\n"
@@ -112,6 +119,10 @@ def test_schedule_snapshots_public_order_info(payment, target, monkeypatch):
         "ticket_count": 2,
         "time_zone": "America/New_York",
         "sale_time": SALE_TIME.isoformat(),
+        "coupon_code": None,
+        "discount_value": None,
+        "group": None,
+        "attribution": None,
         "items": [
             {
                 "product_id": str(payment.products_snapshot[2].product_id),
@@ -132,10 +143,82 @@ def test_schedule_snapshots_public_order_info(payment, target, monkeypatch):
         "buyer@example.invalid",
         "Private Attendee",
         "Private Answer",
-        "PRIVATE-COUPON",
         "private-external-id",
     ):
         assert private not in text + json.dumps(data)
+
+
+@pytest.mark.parametrize(
+    ("coupon", "group", "discount", "lines"),
+    [
+        ("SAVE10", False, "10.00", ["Code: SAVE10 (10% off)"]),
+        (None, True, "20", ["Group: Alumni &amp; Friends"]),
+        (
+            "SAVE10",
+            True,
+            "10",
+            ["Code: SAVE10 (10% off)", "Group: Alumni &amp; Friends"],
+        ),
+        (None, False, "30", []),
+    ],
+)
+def test_sale_discounts(payment, target, monkeypatch, coupon, group, discount, lines):
+    payment.coupon_code = coupon
+    payment.discount_value = Decimal(discount)
+    if group:
+        payment.group = SimpleNamespace(
+            id=uuid4(), name="Alumni & Friends", slug="alumni"
+        )
+    text, data = _schedule(payment, target, monkeypatch)
+    assert text.splitlines()[5:] == lines
+    assert data["coupon_code"] == coupon
+    assert data["discount_value"] == str(int(Decimal(discount)))
+    if group:
+        assert data["group"] == {
+            "id": str(payment.group.id),
+            "name": "Alumni & Friends",
+            "slug": "alumni",
+        }
+    else:
+        assert data["group"] is None
+
+
+def test_sale_source(payment, target, monkeypatch):
+    utm = {
+        "utm_campaign": "spring-launch",
+        "utm_medium": "email",
+        "utm_source": "newsletter",
+        "utm_content": "footer",
+    }
+    payment.buyer_snapshot["attribution"] = {
+        **utm,
+        "fbclid": "private",
+        "anonymous_id": "private",
+        "landing_segment": "private",
+        "buyer_email": "private",
+        "name": "private",
+    }
+    text, data = _schedule(payment, target, monkeypatch)
+    assert data["attribution"] == utm
+    assert text.splitlines()[5:] == [
+        "Source: newsletter / email / spring-launch / footer"
+    ]
+
+
+def test_hostile_sale_source(payment, target, monkeypatch):
+    payment.buyer_snapshot["attribution"] = {
+        "utm_source": "<!channel>\n<@U1> @here <https://evil.com|click> & www.evil.com",
+        "utm_campaign": "x" * 500,
+        "utm_content": "buyer@example.invalid",
+        "utm_medium": ["not text"],
+    }
+    text, data = _schedule(payment, target, monkeypatch)
+    assert text.splitlines()[5:] == [
+        "Source: &lt;!channel&gt; &lt;＠U1&gt; ＠here &lt;https：//evil．com|click&gt; &amp; www．evil．com / "
+        + "x" * 80
+    ]
+    assert data["attribution"]["utm_campaign"] == "x" * 256
+    assert "buyer@example.invalid" not in json.dumps(data)
 
 
 @pytest.mark.parametrize("reason", ["free", "fee", "grant", "no_match"])

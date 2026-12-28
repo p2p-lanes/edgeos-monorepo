@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/client"
+import { captureAttribution } from "@/lib/attribution"
 import {
   type BuyerIdentity,
   buildBuyerIdentity,
@@ -53,9 +54,6 @@ vi.mock("@/helpers/checkout", () => ({
     `${url}?locale=${locale}`,
 }))
 vi.mock("@/lib/browser-navigation", () => ({ navigateBrowser }))
-vi.mock("@/lib/attribution", () => ({
-  getAttribution: () => ({}),
-}))
 vi.mock("@/lib/google-analytics", () => ({
   trackGABeginCheckout,
   trackGAPurchase: vi.fn(),
@@ -177,6 +175,7 @@ describe("usePaymentSubmit public purchase payload", () => {
   beforeEach(() => {
     purchaseOpenTicketing.mockClear()
     createMyPayment.mockClear()
+    window.localStorage.clear()
     paymentToasts.success.mockClear()
     paymentToasts.error.mockClear()
     telemetry.trackPortalTelemetry.mockClear()
@@ -408,6 +407,10 @@ describe("usePaymentSubmit public purchase payload", () => {
   })
 
   it("sends application context and follows the backend destination", async () => {
+    captureAttribution(
+      new URLSearchParams("utm_source=mapped&utm_medium=story&fbclid=private"),
+    )
+    captureAttribution(new URLSearchParams("code=login"))
     const redirectUrl = "https://brand.example/thanks?lang=en&sig=signature"
     createMyPayment.mockResolvedValueOnce({
       status: "approved",
@@ -423,9 +426,11 @@ describe("usePaymentSubmit public purchase payload", () => {
       await result.current.submitPayment()
     })
 
-    expect(createMyPayment.mock.calls[0]?.[0].requestBody).toMatchObject({
-      locale: "en",
-      return_context: "portal",
+    const body = createMyPayment.mock.calls[0]?.[0].requestBody
+    expect(body).toMatchObject({ locale: "en", return_context: "portal" })
+    expect(body.attribution).toEqual({
+      utm_source: "mapped",
+      utm_medium: "story",
     })
     expect(navigateBrowser).toHaveBeenCalledWith(redirectUrl)
   })
