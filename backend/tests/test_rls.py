@@ -1,15 +1,24 @@
 import uuid
+from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.sql import SQL, Identifier, Literal
 from sqlmodel import Session, select
 from testcontainers.postgres import PostgresContainer
 
-from app.api.popup.models import Popups
+from app.api.human.models import Humans
+from app.api.popup.models import PopupHomePages, Popups
 from app.api.shared.enums import CredentialType
 from app.api.tenant.credential_models import TenantCredentials
 from app.api.tenant.models import Tenants
+from app.api.third_party_app.models import ThirdPartyApps
+from app.api.third_party_sso.models import (
+    PopupThirdPartyApps,
+    ThirdPartyAuthorizationCodes,
+)
 from app.api.user.models import Users
 from app.utils.encryption import decrypt
 
@@ -716,3 +725,112 @@ class TestSessionUserRLS:
         ids = [p["id"] for p in response.json()["results"]]
         assert str(popup_tenant_a.id) in ids
         assert str(popup_tenant_b.id) not in ids
+
+
+HAND_WRITTEN_POLICY_TABLES = (
+    "popup_home_pages",
+    "popup_third_party_apps",
+    "third_party_authorization_codes",
+)
+
+
+@pytest.fixture
+def popups_with_home_and_sso(
+    db: Session, tenant_a: Tenants, tenant_b: Tenants
+) -> Generator[dict[uuid.UUID, uuid.UUID]]:
+    """One row per tenant in each table above. Maps tenant id to popup id."""
+    popup_ids: dict[uuid.UUID, uuid.UUID] = {}
+    created: list[Popups | Humans | ThirdPartyApps] = []
+    for tenant in (tenant_a, tenant_b):
+        suffix = uuid.uuid4().hex
+        popup = Popups(name=f"RLS {suffix}", slug=f"rls-{suffix}", tenant_id=tenant.id)
+        human = Humans(email=f"rls-{suffix}@test.com", tenant_id=tenant.id)
+        app = ThirdPartyApps(
+            tenant_id=tenant.id, name=f"RLS {suffix}", key_hash=suffix, prefix="rls"
+        )
+        db.add_all([popup, human, app])
+        db.flush()
+        db.add_all(
+            [
+                PopupHomePages(popup_id=popup.id, tenant_id=tenant.id, html="original"),
+                PopupThirdPartyApps(
+                    popup_id=popup.id, app_id=app.id, tenant_id=tenant.id
+                ),
+                ThirdPartyAuthorizationCodes(
+                    code_hash=suffix,
+                    tenant_id=tenant.id,
+                    human_id=human.id,
+                    app_id=app.id,
+                    popup_id=popup.id,
+                    redirect_uri="https://example.com/callback",
+                    code_challenge="challenge",
+                    scopes=[],
+                    expires_at=datetime.now(UTC) + timedelta(minutes=1),
+                ),
+            ]
+        )
+        popup_ids[tenant.id] = popup.id
+        created += [popup, human, app]
+    db.commit()
+
+    yield popup_ids
+
+    # The rows in the tables under test go with these (ON DELETE CASCADE).
+    db.rollback()
+    for row in created:
+        db.delete(row)
+    db.commit()
+
+
+class TestSessionUserRLSOnLaterTables:
+    """Tables created after a5601e8133cb, whose policies were written by hand."""
+
+    @pytest.mark.parametrize("table", HAND_WRITTEN_POLICY_TABLES)
+    @pytest.mark.parametrize("credential_type", list(CredentialType))
+    def test_client_set_tenant_does_not_change_visible_rows(
+        self,
+        db: Session,
+        postgres_container: PostgresContainer,
+        tenant_a: Tenants,
+        tenant_b: Tenants,
+        popups_with_home_and_sso: dict[uuid.UUID, uuid.UUID],
+        credential_type: CredentialType,
+        table: str,
+    ) -> None:
+        dsn = _get_tenant_dsn(db, postgres_container, tenant_a.id, credential_type)
+        query = SQL("SELECT popup_id FROM {}").format(Identifier(table))
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            before = {row[0] for row in conn.execute(query)}
+            conn.execute(
+                SQL("SET app.tenant_id = {}").format(Literal(str(tenant_b.id)))
+            )
+            after = {row[0] for row in conn.execute(query)}
+
+        assert popups_with_home_and_sso[tenant_b.id] not in after
+        assert popups_with_home_and_sso[tenant_a.id] in before
+        assert after == before
+
+    def test_client_set_tenant_does_not_allow_writes(
+        self,
+        db: Session,
+        postgres_container: PostgresContainer,
+        tenant_a: Tenants,
+        tenant_b: Tenants,
+        popups_with_home_and_sso: dict[uuid.UUID, uuid.UUID],
+    ) -> None:
+        dsn = _get_tenant_dsn(db, postgres_container, tenant_a.id, CredentialType.CRUD)
+        update = "UPDATE popup_home_pages SET html = 'changed' WHERE popup_id = %s"
+        with psycopg.connect(dsn) as conn:
+            conn.execute(
+                SQL("SET app.tenant_id = {}").format(Literal(str(tenant_b.id)))
+            )
+            own = conn.execute(update, (popups_with_home_and_sso[tenant_a.id],))
+            other = conn.execute(update, (popups_with_home_and_sso[tenant_b.id],))
+            assert (own.rowcount, other.rowcount) == (1, 0)
+
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(
+                    "UPDATE popup_home_pages SET tenant_id = %s WHERE popup_id = %s",
+                    (tenant_b.id, popups_with_home_and_sso[tenant_a.id]),
+                )
+            conn.rollback()
