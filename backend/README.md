@@ -186,8 +186,14 @@ alembic history
 Row-Level Security ensures tenant isolation:
 
 1. All tenant-scoped tables have a `tenant_id` column
-2. `TenantSession` sets `app.tenant_id` via PostgreSQL `SET` command
-3. RLS policies filter rows: `tenant_id = current_setting('app.tenant_id')::uuid`
+2. RLS policies filter rows: `tenant_id = (SELECT public.app_effective_tenant_id())`
+3. `app_effective_tenant_id()` resolves the tenant from the database login
+   (`session_user`). It uses the `app.tenant_id` setting only for logins that belong
+   to no tenant. Policies must never read `app.tenant_id` directly: the client controls it
+
+In the migration that creates a tenant-scoped table, call
+`add_tenant_table_permissions("my_table")` (`app/alembic/utils.py`). It sets the grants,
+RLS and policy; don't write the policy by hand.
 
 ```python
 # Automatic tenant filtering
