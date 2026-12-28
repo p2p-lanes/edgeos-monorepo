@@ -220,7 +220,9 @@ export function ProductForm({ defaultValues, onSuccess }: ProductFormProps) {
       image_url: defaultValues?.image_url ?? "",
       images: defaultValues?.images ?? [],
       category: (defaultValues?.category ?? "ticket") as ProductCategory,
-      duration_type: (defaultValues?.duration_type ?? "full") as TicketDuration,
+      duration_type: (defaultValues
+        ? (defaultValues.duration_type ?? null)
+        : "full") as TicketDuration | null,
       requires_check_in:
         defaultValues?.requires_check_in ??
         (defaultValues?.category ?? "ticket") === "ticket",
@@ -927,16 +929,26 @@ export function ProductForm({ defaultValues, onSuccess }: ProductFormProps) {
                             description="How long the ticket is valid"
                           >
                             <Select
-                              value={field.state.value}
+                              value={field.state.value ?? "unspecified"}
                               onValueChange={(val) =>
-                                field.handleChange(val as TicketDuration)
+                                field.handleChange(
+                                  val === "unspecified"
+                                    ? null
+                                    : (val as TicketDuration),
+                                )
                               }
                               disabled={readOnly}
                             >
-                              <SelectTrigger className="w-auto text-sm">
+                              <SelectTrigger
+                                aria-label="Duration"
+                                className="w-auto text-sm"
+                              >
                                 <SelectValue placeholder="Select duration" />
                               </SelectTrigger>
                               <SelectContent>
+                                <SelectItem value="unspecified">
+                                  Not specified
+                                </SelectItem>
                                 {TICKET_DURATIONS.map((dur) => (
                                   <SelectItem key={dur.value} value={dur.value}>
                                     {dur.label}

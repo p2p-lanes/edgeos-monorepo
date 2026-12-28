@@ -24,7 +24,7 @@ roles: operator
    - "Exclusive".
    - "Insurance Eligible".
    - "Requires Check-in".
-5. For tickets, set "Duration".
+5. For tickets, set "Duration", or choose "Not specified" to leave it unset. New tickets default to "Full Event"; editing an existing product preserves its saved duration, including an unset value.
 6. Optionally set a "Sale Window" ("Sale Starts At" / "Sale Ends At", in the gathering's time zone).
 7. Click "Create Product".
 

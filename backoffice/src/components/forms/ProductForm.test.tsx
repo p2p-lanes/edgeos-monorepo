@@ -135,6 +135,56 @@ describe("ProductForm — ticket-as-first-class-entity (Phase 8.2)", () => {
     ).not.toBeInTheDocument()
   })
 
+  it.each([
+    null,
+    "week",
+    "full",
+  ] as const)("preserves ticket duration %s when only renaming an existing product", async (duration) => {
+    const user = userEvent.setup()
+    render(
+      <ProductForm
+        defaultValues={{
+          ...editProduct()!,
+          category: "ticket",
+          duration_type: duration,
+        }}
+        onSuccess={vi.fn()}
+      />,
+      { wrapper: makeWrapper() },
+    )
+    await user.type(
+      await screen.findByPlaceholderText(/product name/i),
+      " renamed",
+    )
+    await user.click(screen.getByRole("button", { name: /save changes/i }))
+    await waitFor(() => expect(mockUpdateProduct).toHaveBeenCalledOnce())
+    expect(mockUpdateProduct.mock.calls[0]?.[0].requestBody.duration_type).toBe(
+      duration,
+    )
+  })
+
+  it("allows clearing a previously specified ticket duration", async () => {
+    const user = userEvent.setup()
+    render(
+      <ProductForm
+        defaultValues={{
+          ...editProduct()!,
+          category: "ticket",
+          duration_type: "full",
+        }}
+        onSuccess={vi.fn()}
+      />,
+      { wrapper: makeWrapper() },
+    )
+    await user.click(await screen.findByRole("combobox", { name: "Duration" }))
+    await user.click(screen.getByRole("option", { name: "Not specified" }))
+    await user.click(screen.getByRole("button", { name: /save changes/i }))
+    await waitFor(() => expect(mockUpdateProduct).toHaveBeenCalledOnce())
+    expect(
+      mockUpdateProduct.mock.calls[0]?.[0].requestBody.duration_type,
+    ).toBeNull()
+  })
+
   it("creates a product without a fulfillment payload field", async () => {
     const user = userEvent.setup()
     render(<ProductForm onSuccess={vi.fn()} />, { wrapper: makeWrapper() })
