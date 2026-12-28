@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/node:24-alpine AS build
+FROM node:24-alpine AS build
 RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
 
 WORKDIR /app
@@ -10,7 +10,7 @@ RUN pnpm install --frozen-lockfile --filter ai-service...
 COPY ai-service ./ai-service
 RUN pnpm --filter ai-service build
 
-FROM public.ecr.aws/docker/library/node:24-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 

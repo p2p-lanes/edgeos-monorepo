@@ -1,5 +1,5 @@
 # Stage 0: Build the portal
-FROM public.ecr.aws/docker/library/node:20-alpine AS build-stage
+FROM node:20-alpine AS build-stage
 RUN corepack enable && corepack prepare pnpm@10.30.3 --activate
 
 WORKDIR /app
@@ -26,7 +26,7 @@ RUN pnpm --filter portal run build
 
 
 # Stage 1: Production runtime
-FROM public.ecr.aws/docker/library/node:20-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 

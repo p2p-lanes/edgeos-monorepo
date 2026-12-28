@@ -1,5 +1,5 @@
 # Stage 0, "build-stage", based on Node + pnpm, to build and compile the backoffice
-FROM public.ecr.aws/docker/library/node:20-alpine AS build-stage
+FROM node:20-alpine AS build-stage
 RUN corepack enable && corepack prepare pnpm@10.30.3 --activate
 
 WORKDIR /app
@@ -28,7 +28,7 @@ RUN node backoffice/scripts/precompress.mjs backoffice/dist
 
 
 # Stage 1, based on Nginx, to have only the compiled app, ready for production with Nginx
-FROM public.ecr.aws/docker/library/nginx:1.28-alpine
+FROM nginx:1.28-alpine
 
 COPY --from=build-stage /app/backoffice/dist/ /usr/share/nginx/html
 
